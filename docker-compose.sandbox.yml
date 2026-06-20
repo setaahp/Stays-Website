@@ -1,0 +1,37 @@
+# PostgreSQL + Redis ایزوله برای تست راه‌اندازی از صفر (پورت غیر از 5432/6379 پیش‌فرض)
+# اجرا: docker compose -f docker-compose.sandbox.yml up -d
+# یا: npm run sandbox:up
+
+services:
+  postgres-sandbox:
+    image: postgres:16-alpine
+    container_name: integrated-systems-pg-sandbox
+    restart: unless-stopped
+    ports:
+      - "${SANDBOX_PG_PORT:-5433}:5432"
+    environment:
+      POSTGRES_USER: "${SANDBOX_PG_USER:-postgres}"
+      POSTGRES_PASSWORD: "${SANDBOX_PG_PASSWORD:-sandbox-dev}"
+      POSTGRES_DB: postgres
+    volumes:
+      - integrated-systems-pg-sandbox-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SANDBOX_PG_USER:-postgres}"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+
+  redis-sandbox:
+    image: redis:7-alpine
+    container_name: integrated-systems-redis-sandbox
+    restart: unless-stopped
+    ports:
+      - "${SANDBOX_REDIS_PORT:-6380}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  integrated-systems-pg-sandbox-data:

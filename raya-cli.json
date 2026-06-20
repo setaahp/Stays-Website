@@ -1,0 +1,25 @@
+{
+    "registry_url": "",
+    "packages": {
+        "sso-service": {
+            "type": "data-service",
+            "id": "medu-is/general/00-sso"
+        },
+        "sso-frontend": {
+            "type": "web-ui",
+            "id": "medu-is/general/00-mf-sso"
+        },
+        "base-entity-service": {
+            "type": "data-service",
+            "id": "medu-is/general/02-base-entity"
+        },
+        "flow-admin-service": {
+            "type": "data-service",
+            "id": "medu-is/general/03-1-flow-admin"
+        },
+        "flow-runtime-service": {
+            "type": "data-service",
+            "id": "medu-is/general/03-2-flow-runtime"
+        }
+    }
+}

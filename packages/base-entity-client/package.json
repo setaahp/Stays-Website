@@ -1,0 +1,27 @@
+{
+  "name": "@integrated-systems/base-entity-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "کلاینت HTTP داخلی base-entity برای lookupهای service-to-service",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "require": "./dist/index.js",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepare": "npm run build"
+  },
+  "dependencies": {
+    "@integrated-systems/vocational-school-access": "*"
+  },
+  "devDependencies": {
+    "typescript": "~5.6.0"
+  }
+}

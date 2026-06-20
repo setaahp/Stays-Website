@@ -1,0 +1,103 @@
+#!/usr/bin/env node
+/**
+ * ابزار مشترک اسکریپت‌های sandbox
+ */
+import { readFileSync, existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+export const REPO_ROOT = resolve(__dirname, '../..');
+
+export function loadSandboxConfig() {
+  const defaultsPath = join(__dirname, 'config.defaults.env');
+  const localPath = join(__dirname, 'config.local.env');
+  const env = { ...process.env };
+
+  for (const file of [defaultsPath, localPath]) {
+    if (!existsSync(file)) continue;
+    for (const line of readFileSync(file, 'utf8').split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq <= 0) continue;
+      const key = trimmed.slice(0, eq).trim();
+      const val = trimmed.slice(eq + 1).trim();
+      if (!(key in env)) env[key] = val;
+    }
+  }
+  return env;
+}
+
+export function pgUrl(cfg, dbName) {
+  const host = cfg.SANDBOX_PG_HOST || '127.0.0.1';
+  const port = cfg.SANDBOX_PG_PORT || '5433';
+  const user = encodeURIComponent(cfg.SANDBOX_PG_USER || 'postgres');
+  const pass = encodeURIComponent(cfg.SANDBOX_PG_PASSWORD || 'sandbox-dev');
+  return `postgresql://${user}:${pass}@${host}:${port}/${dbName}`;
+}
+
+export function psqlEnv(cfg) {
+  return {
+    ...process.env,
+    PGPASSWORD: cfg.SANDBOX_PG_PASSWORD || 'sandbox-dev',
+    PGHOST: cfg.SANDBOX_PG_HOST || '127.0.0.1',
+    PGPORT: String(cfg.SANDBOX_PG_PORT || '5433'),
+    PGUSER: cfg.SANDBOX_PG_USER || 'postgres',
+  };
+}
+
+export function run(cmd, args, opts = {}) {
+  const res = spawnSync(cmd, args, {
+    stdio: 'inherit',
+    cwd: REPO_ROOT,
+    ...opts,
+  });
+  if (res.status !== 0) {
+    process.exit(res.status ?? 1);
+  }
+}
+
+export function runPsqlFile(cfg, dbName, sqlPath) {
+  const env = psqlEnv(cfg);
+  run('psql', ['-v', 'ON_ERROR_STOP=1', '-d', dbName, '-f', sqlPath], { env });
+}
+
+/** ایجاد دیتابیس در صورت نبود — بدون \\gexec (با psql -c کار نمی‌کند) */
+export function ensureDatabase(cfg, dbName) {
+  const env = psqlEnv(cfg);
+  const check = spawnSync(
+    'psql',
+    ['-d', 'postgres', '-tAc', `SELECT 1 FROM pg_database WHERE datname = '${dbName}'`],
+    { env, encoding: 'utf8' },
+  );
+  if (check.status !== 0) {
+    process.exit(check.status ?? 1);
+  }
+  if (check.stdout?.trim() === '1') {
+    console.log(`  ✓ ${dbName} (موجود)`);
+    return;
+  }
+  console.log(`  + ایجاد ${dbName}…`);
+  run('psql', ['-d', 'postgres', '-c', `CREATE DATABASE ${dbName}`], { env });
+}
+
+export async function sleep(ms) {
+  await new Promise((r) => setTimeout(r, ms));
+}
+
+export async function waitForPostgres(cfg, attempts = 40) {
+  const env = psqlEnv(cfg);
+  for (let i = 0; i < attempts; i++) {
+    const res = spawnSync('psql', ['-d', 'postgres', '-c', 'SELECT 1'], {
+      env,
+      stdio: 'pipe',
+      encoding: 'utf8',
+    });
+    if (res.status === 0) return;
+    await sleep(500);
+  }
+  console.error('PostgreSQL sandbox آماده نشد. docker compose را بررسی کنید.');
+  process.exit(1);
+}

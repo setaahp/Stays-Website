@@ -1,0 +1,25 @@
+{
+  "name": "@integrated-systems/vocational-school-access",
+  "version": "0.1.0",
+  "private": true,
+  "description": "فیلتر نقش‌های مدرسه‌ای UPRO به هنرستان (sida2.stagetype_id 12/15) با کش مسیر",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "require": "./dist/index.js",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepare": "npm run build",
+    "test": "npm run build && node --import tsx --test src/filter.test.ts src/httpResolver.test.ts src/internshipAccess.test.ts"
+  },
+  "devDependencies": {
+    "typescript": "~5.6.0"
+  }
+}

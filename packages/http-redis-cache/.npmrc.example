@@ -1,0 +1,3 @@
+# کپی به .npmrc (لوکال یا CI) — آدرس رجیستری npm خصوصی را با محیط خودتان عوض کنید.
+@integrated-systems:registry=https://npm.example.test/
+//npm.example.test/:_authToken=${NPM_TOKEN}
