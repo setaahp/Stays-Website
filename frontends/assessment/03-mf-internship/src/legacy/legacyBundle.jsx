@@ -6572,7 +6572,7 @@ const Actions = {
 
 
 
-/* ===== components/AdvancedFilterPanel.jsx ===== */
+/* ===== components\AdvancedFilterPanel.jsx ===== */
 function AdvancedFilterPanel({
   title,
   subtitle,
@@ -6714,7 +6714,7 @@ function AdvancedFilterPanel({
 
 
 
-/* ===== components/ApprovalActions.jsx ===== */
+/* ===== components\ApprovalActions.jsx ===== */
 // ===================== APPROVAL ACTIONS =====================
 // Standard action buttons for approval workflow pages
 
@@ -7004,7 +7004,7 @@ function ApprovalActions({
 
 
 
-/* ===== components/ApprovalTimeline.jsx ===== */
+/* ===== components\ApprovalTimeline.jsx ===== */
 // ===================== APPROVAL TIMELINE =====================
 // Vertical timeline showing the approval chain status
 
@@ -7284,7 +7284,7 @@ function ApprovalTimeline({ request, entries }) {
 
 
 
-/* ===== components/Badge.jsx ===== */
+/* ===== components\Badge.jsx ===== */
 // ===================== BADGE =====================
 
 function Badge({ children, variant = "default", className = "" }) {
@@ -7338,7 +7338,7 @@ function StatusBadge({ status }) {
 
 
 
-/* ===== components/Btn.jsx ===== */
+/* ===== components\Btn.jsx ===== */
 // ===================== BUTTON =====================
 
 function Btn({
@@ -7394,7 +7394,7 @@ function Btn({
 
 
 
-/* ===== components/Card.jsx ===== */
+/* ===== components\Card.jsx ===== */
 // ===================== CARD =====================
 
 function decodeUnicodeEscapes(input) {
@@ -7995,7 +7995,7 @@ function DashboardInfoList({ items, className = "" }) {
 
 
 
-/* ===== components/Divider.jsx ===== */
+/* ===== components\Divider.jsx ===== */
 // ===================== DIVIDER =====================
 
 function Divider({ className = "" }) {
@@ -8004,7 +8004,7 @@ function Divider({ className = "" }) {
 
 
 
-/* ===== components/EmptyState.jsx ===== */
+/* ===== components\EmptyState.jsx ===== */
 // ===================== EMPTY STATE =====================
 
 function EmptyState({ icon = "inbox", title, description, action }) {
@@ -8030,7 +8030,7 @@ function EmptyState({ icon = "inbox", title, description, action }) {
 
 
 
-/* ===== components/Input.jsx ===== */
+/* ===== components\Input.jsx ===== */
 // ===================== INPUT =====================
 
 function Input({
@@ -8181,7 +8181,7 @@ function DateInput(props) {
 
 
 
-/* ===== components/Modal.jsx ===== */
+/* ===== components\Modal.jsx ===== */
 // ===================== MODAL =====================
 
 function Modal({
@@ -8297,7 +8297,7 @@ function ConfirmModal({
 
 
 
-/* ===== components/NotificationBell.jsx ===== */
+/* ===== components\NotificationBell.jsx ===== */
 // ===================== NOTIFICATION BELL =====================
 
 function NotificationBell({ userId }) {
@@ -8606,7 +8606,7 @@ function NotificationBell({ userId }) {
 
 
 
-/* ===== components/PersianDatePicker.jsx ===== */
+/* ===== components\PersianDatePicker.jsx ===== */
 // ===================== PERSIAN DATE PICKER =====================
 
 function toPersianDigits(value) {
@@ -9262,7 +9262,7 @@ function PersianDatePicker({
 
 
 
-/* ===== components/ProgressBar.jsx ===== */
+/* ===== components\ProgressBar.jsx ===== */
 // ===================== PROGRESS BAR =====================
 
 function ProgressBar({ value, max, color = "blue", label }) {
@@ -9294,7 +9294,7 @@ function ProgressBar({ value, max, color = "blue", label }) {
 
 
 
-/* ===== components/SlaTimer.jsx ===== */
+/* ===== components\SlaTimer.jsx ===== */
 // ===================== SLA TIMER =====================
 // Visual SLA countdown indicator
 
@@ -9340,7 +9340,7 @@ function SlaTimer({ assignedAt, startAt, slaHours }) {
 
 
 
-/* ===== components/Stars.jsx ===== */
+/* ===== components\Stars.jsx ===== */
 // ===================== STARS =====================
 
 function Stars({ rating, total, onRate }) {
@@ -9373,7 +9373,7 @@ function Stars({ rating, total, onRate }) {
 
 
 
-/* ===== components/Table.jsx ===== */
+/* ===== components\Table.jsx ===== */
 // ===================== TABLE =====================
 
 function Table({
@@ -9547,7 +9547,7 @@ function Table({
 
 
 
-/* ===== components/Toast.jsx ===== */
+/* ===== components\Toast.jsx ===== */
 // ===================== TOAST =====================
 
 function ToastContainer() {
@@ -9621,7 +9621,7 @@ function ToastContainer() {
 
 
 
-/* ===== features/auth/Auth.jsx ===== */
+/* ===== features\auth\Auth.jsx ===== */
 // ===================== AUTH / LOGIN =====================
 
 /** فقط وقتی true باشد صفحهٔ ورود تستی (seed) نمایش داده می‌شود — از LegacyAppHost ست می‌شود. */
@@ -10640,7 +10640,7 @@ function LoginPage() {
 
 
 
-/* ===== features/expert/CertificateApprovePage.jsx ===== */
+/* ===== features\expert\CertificateApprovePage.jsx ===== */
 // ===================== CERTIFICATE APPROVE PAGE =====================
 
 function CertificateApprovePage() {
@@ -11121,7 +11121,7 @@ function CertificateApprovePage() {
 
 
 
-/* ===== features/expert/CourseApprovalPage.jsx ===== */
+/* ===== features\expert\CourseApprovalPage.jsx ===== */
 // ===================== COURSE APPROVAL PAGE =====================
 
 function CourseApprovalPage({ user }) {
@@ -11250,7 +11250,7 @@ function CourseApprovalPage({ user }) {
 
 
 
-/* ===== features/expert/ExpertDashboard.jsx ===== */
+/* ===== features\expert\ExpertDashboard.jsx ===== */
 // ===================== EXPERT DASHBOARD =====================
 
 function ExpertDashboard({ user }) {
@@ -11738,7 +11738,7 @@ function ExpertDashboard({ user }) {
 
 
 
-/* ===== features/expert/ExpertReportsPage.jsx ===== */
+/* ===== features\expert\ExpertReportsPage.jsx ===== */
 // ===================== EXPERT REPORTS PAGE =====================
 
 function ExpertReportsPage() {
@@ -11902,7 +11902,7 @@ function ExpertReportsPage() {
 
 
 
-/* ===== features/layout/Layout.jsx ===== */
+/* ===== features\layout\Layout.jsx ===== */
 // ===================== LAYOUT =====================
 
 const NAV_ITEMS = {
@@ -12466,7 +12466,7 @@ function Layout({ children, user: userProp, activeRoute: activeRouteProp }) {
 
 
 
-/* ===== features/manager/CertificateIssuePage.jsx ===== */
+/* ===== features\manager\CertificateIssuePage.jsx ===== */
 // ===================== CERTIFICATE ISSUE PAGE =====================
 
 function CertificateIssuePage() {
@@ -12569,7 +12569,7 @@ function CertificateIssuePage() {
 
 
 
-/* ===== features/manager/ClassManagementPage.jsx ===== */
+/* ===== features\manager\ClassManagementPage.jsx ===== */
 // ===================== CLASS MANAGEMENT PAGE =====================
 
 function ClassManagementPage() {
@@ -12724,7 +12724,7 @@ function ClassManagementPage() {
 
 
 
-/* ===== features/manager/GradeManagementPage.jsx ===== */
+/* ===== features\manager\GradeManagementPage.jsx ===== */
 // ===================== GRADE MANAGEMENT PAGE =====================
 
 function GradeManagementPage() {
@@ -12863,7 +12863,7 @@ function GradeManagementPage() {
 
 
 
-/* ===== features/manager/HRManagementPage.jsx ===== */
+/* ===== features\manager\HRManagementPage.jsx ===== */
 // ===================== HR MANAGEMENT PAGE =====================
 
 function HRManagementPage() {
@@ -12965,7 +12965,7 @@ function HRManagementPage() {
 
 
 
-/* ===== features/manager/LocationReviewPage.jsx ===== */
+/* ===== features\manager\LocationReviewPage.jsx ===== */
 // ===================== LOCATION REVIEW PAGE =====================
 
 function LocationReviewPage() {
@@ -13344,7 +13344,7 @@ function LocationReviewPage() {
 
 
 
-/* ===== features/manager/ManagerDashboard.jsx ===== */
+/* ===== features\manager\ManagerDashboard.jsx ===== */
 // ===================== MANAGER DASHBOARD =====================
 
 function ManagerDashboard({ user }) {
@@ -13692,7 +13692,7 @@ function ManagerDashboard({ user }) {
 
 
 
-/* ===== features/manager/ReportsReviewPage.jsx ===== */
+/* ===== features\manager\ReportsReviewPage.jsx ===== */
 // ===================== REPORTS REVIEW PAGE =====================
 
 function ReportsReviewPage() {
@@ -13782,7 +13782,7 @@ function ReportsReviewPage() {
 
 
 
-/* ===== features/manager/StudentsDirectoryPage.jsx ===== */
+/* ===== features\manager\StudentsDirectoryPage.jsx ===== */
 // ===================== STUDENTS DIRECTORY PAGE (MANAGER) =====================
 
 function StudentsDirectoryPage() {
@@ -14603,7 +14603,7 @@ function StudentsDirectoryPage() {
 
 
 
-/* ===== features/manager/TimingPermissionCreatePage.jsx ===== */
+/* ===== features\manager\TimingPermissionCreatePage.jsx ===== */
 // ===================== TIMING PERMISSION CREATE PAGE (MANAGER) =====================
 // Case-file based creation flow using the same form UI/details as TimingPermissionPage
 
@@ -15946,7 +15946,7 @@ function TimingPermissionCreatePage({ user }) {
 
 
 
-/* ===== features/manager/TimingPermissionPage.jsx ===== */
+/* ===== features\manager\TimingPermissionPage.jsx ===== */
 // ===================== TIMING PERMISSION PAGE (MANAGER) =====================
 // Manager submits and tracks timing/scheduling permission requests
 
@@ -19093,7 +19093,7 @@ function TimingPermissionPage() {
 
 
 
-/* ===== features/router/AppRouter.jsx ===== */
+/* ===== features\router\AppRouter.jsx ===== */
 /**
  * Application Router
  * Handles hash-based routing and page rendering
@@ -19344,7 +19344,7 @@ function AppRouter({ user }) {
 
 
 
-/* ===== features/shared/ActionFeedbackPage.jsx ===== */
+/* ===== features\shared\ActionFeedbackPage.jsx ===== */
 // ===================== ACTION FEEDBACK PAGE =====================
 // Unified outcome page for high-impact create/register flows
 
@@ -19530,7 +19530,7 @@ function ActionFeedbackPage() {
 
 
 
-/* ===== features/shared/HqSettingsPage.jsx ===== */
+/* ===== features\shared\HqSettingsPage.jsx ===== */
 // ===================== HQ SETTINGS PAGE =====================
 
 function HqSettingsPage({ user }) {
@@ -19753,7 +19753,7 @@ function HqSettingsPage({ user }) {
 
 
 
-/* ===== features/shared/InternshipPlacesBankPage.jsx ===== */
+/* ===== features\shared\InternshipPlacesBankPage.jsx ===== */
 // ===================== INTERNSHIP PLACES BANK PAGE =====================
 
 function InternshipPlacesBankPage({ user }) {
@@ -19993,7 +19993,7 @@ function InternshipPlacesBankPage({ user }) {
 
 
 
-/* ===== features/shared/NotificationsPage.jsx ===== */
+/* ===== features\shared\NotificationsPage.jsx ===== */
 // ===================== NOTIFICATIONS PAGE =====================
 
 function NotificationsPage({ user }) {
@@ -20200,7 +20200,7 @@ function NotificationsPage({ user }) {
 
 
 
-/* ===== features/shared/RequestManagementPage.jsx ===== */
+/* ===== features\shared\RequestManagementPage.jsx ===== */
 // ===================== REQUEST MANAGEMENT PAGE =====================
 
 // Role-to-task map kept close to the page because the page is the single
@@ -20990,7 +20990,7 @@ function RequestManagementPage({ user }) {
 
 
 
-/* ===== features/shared/TimingPermissionApprovalDetailPage.jsx ===== */
+/* ===== features\shared\TimingPermissionApprovalDetailPage.jsx ===== */
 // ===================== TIMING PERMISSION APPROVAL DETAIL PAGE =====================
 
 function TimingPermissionApprovalDetailPage() {
@@ -21608,7 +21608,7 @@ function TimingPermissionApprovalDetailPage() {
 
 
 
-/* ===== features/shared/TimingPermissionApprovalPage.jsx ===== */
+/* ===== features\shared\TimingPermissionApprovalPage.jsx ===== */
 // ===================== TIMING PERMISSION APPROVAL PAGE =====================
 // Shared list page for region expert, province expert, and HQ
 
@@ -22135,7 +22135,7 @@ function TimingPermissionApprovalPage() {
 
 
 
-/* ===== features/shared/TrainingCentersPage.jsx ===== */
+/* ===== features\shared\TrainingCentersPage.jsx ===== */
 // ===================== TRAINING CENTERS PAGE =====================
 
 function TrainingCentersPage({ user }) {
@@ -22369,7 +22369,7 @@ function TrainingCentersPage({ user }) {
 
 
 
-/* ===== features/student/CertificatePage.jsx ===== */
+/* ===== features\student\CertificatePage.jsx ===== */
 // ===================== CERTIFICATE PAGE =====================
 
 function CertificatePage({ user }) {
@@ -22484,7 +22484,7 @@ function CertificatePage({ user }) {
 
 
 
-/* ===== features/student/DailyReportsPage.jsx ===== */
+/* ===== features\student\DailyReportsPage.jsx ===== */
 // ===================== DAILY REPORTS PAGE =====================
 
 function DailyReportsPage({ user }) {
@@ -22781,7 +22781,7 @@ function DailyReportsPage({ user }) {
 
 
 
-/* ===== features/student/ExperiencesPage.jsx ===== */
+/* ===== features\student\ExperiencesPage.jsx ===== */
 // ===================== EXPERIENCES PAGE =====================
 
 function ExperiencesPage({ user }) {
@@ -22908,7 +22908,7 @@ function ExperiencesPage({ user }) {
 
 
 
-/* ===== features/student/InternshipLocationPage.jsx ===== */
+/* ===== features\student\InternshipLocationPage.jsx ===== */
 // ===================== INTERNSHIP LOCATION PAGE (WIZARD) =====================
 
 function InternshipLocationPage({ user }) {
@@ -23896,7 +23896,7 @@ function InternshipLocationPage({ user }) {
 
 
 
-/* ===== features/student/StudentDashboard.jsx ===== */
+/* ===== features\student\StudentDashboard.jsx ===== */
 // ===================== STUDENT DASHBOARD =====================
 
 function StudentDashboard({ user }) {
@@ -24230,7 +24230,7 @@ function StudentDashboard({ user }) {
 
 
 
-/* ===== features/student/SurveyPage.jsx ===== */
+/* ===== features\student\SurveyPage.jsx ===== */
 // ===================== SURVEY PAGE =====================
 
 function SurveyPage({ user }) {
@@ -24332,7 +24332,7 @@ function SurveyPage({ user }) {
 
 
 
-/* ===== features/supervisor/LocationVerificationPage.jsx ===== */
+/* ===== features\supervisor\LocationVerificationPage.jsx ===== */
 // ===================== LOCATION VERIFICATION PAGE =====================
 // Supervisor verifies internship locations in person
 
@@ -24588,7 +24588,7 @@ function LocationVerificationPage({ user }) {
 
 
 
-/* ===== features/supervisor/SupervisorDashboard.jsx ===== */
+/* ===== features\supervisor\SupervisorDashboard.jsx ===== */
 // ===================== SUPERVISOR DASHBOARD =====================
 
 function SupervisorDashboard({ user }) {
@@ -24846,7 +24846,7 @@ function SupervisorDashboard({ user }) {
 
 
 
-/* ===== features/supervisor/SupervisorGradeEntry.jsx ===== */
+/* ===== features\supervisor\SupervisorGradeEntry.jsx ===== */
 // ===================== SUPERVISOR GRADE ENTRY =====================
 
 function SupervisorGradeEntry() {
@@ -25000,7 +25000,7 @@ function SupervisorGradeEntry() {
 
 
 
-/* ===== features/supervisor/SupervisorReportsPage.jsx ===== */
+/* ===== features\supervisor\SupervisorReportsPage.jsx ===== */
 // ===================== SUPERVISOR REPORTS PAGE =====================
 
 function SupervisorReportsPage() {
@@ -25139,7 +25139,7 @@ function SupervisorReportsPage() {
 
 
 
-/* ===== features/supervisor/SurveyResultsPage.jsx ===== */
+/* ===== features\supervisor\SurveyResultsPage.jsx ===== */
 // ===================== SURVEY RESULTS PAGE =====================
 
 function SurveyResultsPage() {
