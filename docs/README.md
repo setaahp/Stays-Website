@@ -22,6 +22,7 @@
 | 10 | [پکیج‌های مشترک](10-packages.md) | shared-ui و وابستگی‌ها |
 | 11 | [عیب‌یابی](11-troubleshooting.md) | خطاهای رایج |
 | 12 | [راه‌اندازی sandbox](12-sandbox-fresh-setup.md) | PostgreSQL/Redis روی پورت جدا + seed دمو |
+| 13 | [Stays — اجاره اقامتگاه](13-stays-assessment.md) | محصول assessment: API، UI، دمو، seed، فلوها |
 
 ## شروع سریع
 

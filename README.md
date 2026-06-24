@@ -28,6 +28,7 @@ Shell: **http://localhost:5173**
 10. [پکیج‌های مشترک](docs/10-packages.md)
 11. [عیب‌یابی](docs/11-troubleshooting.md)
 12. [راه‌اندازی sandbox](docs/12-sandbox-fresh-setup.md)
+13. [Stays — (Assessment)](docs/13-stays-assessment.md)
 
 ## پورت‌های مهم (Development)
 
@@ -35,6 +36,8 @@ Shell: **http://localhost:5173**
 |--------|------|
 | Shell | **5173** |
 | Gateway | 4000 |
+| Stays (MF) | **3024** (`/stays`) |
+| Stays API | **4013** | http://localhost:4013/api/v1/stays (also via Gateway **4000**) |
 | SSO API | 3002 |
 | IAM API | 3003 |
 | mf-login | 5176 |
