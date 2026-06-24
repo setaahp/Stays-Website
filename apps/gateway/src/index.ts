@@ -11,6 +11,7 @@ import { accessControlMiddleware } from './middleware/accessControl';
 import { internshipVocationalRolesMiddleware } from './middleware/internshipVocationalRoles';
 import { apiRegistryMiddleware } from './middleware/apiRegistry';
 import { apiProxy } from './routes/proxy';
+import { staysProxy } from './routes/staysProxy';
 import { batchHandler } from './routes/batch';
 import { getApiPrefix, getSsoUrl, getIamUrl } from './config/services';
 import { loadPathPatternConfigs, startPathPatternsRefreshInterval } from './services/pathPatternsCache';
@@ -263,6 +264,9 @@ app.get(`${getApiPrefix()}/session/flow-workspace`, (req, res) => {
 app.post(`${getApiPrefix()}/batch`, authMiddleware, (req, res, next) => {
   batchHandler(req, res).catch(next);
 });
+
+/** Stays assessment — own auth; bypass platform SSO middleware. */
+app.use(`${getApiPrefix()}/stays`, staysProxy);
 
 // پروکسی API: انقضای impersonation (قبل از auth تا session.user به‌روز شود) → احراز هویت → ثبت/وضعیت API → کنترل دسترسی → پروکسی
 app.use(

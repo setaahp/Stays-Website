@@ -28,6 +28,7 @@ IAM_URL=http://localhost:3003
 BASE_ENTITY_URL=http://localhost:4001
 BASE_ENTITY_INTERNAL_SECRET=${internalSecret}
 INTERNSHIP_URL=http://localhost:4012
+STAYS_URL=http://localhost:4013
 FLOW_RUNTIME_URL=http://localhost:4021
 FLOW_ADMIN_URL=http://localhost:4020
 FLOW_MONITOR_URL=http://localhost:4022
