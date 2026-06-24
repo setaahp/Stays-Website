@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [react()],
   base: '/base-entity/',
   server: {
+    host: true,
     port: 5182,
     proxy: {
       '/api': { target: 'http://localhost:4000', changeOrigin: true },

@@ -16,6 +16,7 @@ export default defineConfig({
   plugins: [react()],
   base: '/internship/',
   server: {
+    host: true,
     port: 3022,
     strictPort: true,
     hmr: {
