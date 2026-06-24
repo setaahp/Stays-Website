@@ -119,27 +119,57 @@ router.post('/verify', requireAuth, async (_req, res) => {
 /** Demo/testing — switch between guest and host sandbox accounts */
 router.post('/demo-switch', async (req, res) => {
   const role = (req.body as { role?: string }).role === 'host' ? 'host' : 'guest';
-  const username = role === 'host' ? 'user_host_01' : 'user_guest_01';
   const wantHost = role === 'host';
-  const row = await pool.query(
-    `SELECT id, email, username, password_hash, full_name, is_host FROM stays.users
-     WHERE username = $1
-        OR email = $2`,
-    [username, role === 'host' ? 'host@stays.demo' : 'guest@stays.demo'],
-  );
-  let user = row.rows[0];
+
+  const usernameCandidates = wantHost
+    ? ['demo_host', 'user_host_01']
+    : ['demo_guest', 'user_guest_01'];
+  const emailCandidates = wantHost
+    ? ['host@stays.demo', 'host@test.stays.sandbox']
+    : ['guest@stays.demo', 'guest@test.stays.sandbox'];
+
+  let user: Record<string, unknown> | undefined;
+
+  for (const username of usernameCandidates) {
+    const row = await pool.query(
+      `SELECT id, email, username, password_hash, full_name, is_host FROM stays.users
+       WHERE username = $1 LIMIT 1`,
+      [username],
+    );
+    if (row.rows[0]) {
+      user = row.rows[0];
+      break;
+    }
+  }
+
+  if (!user) {
+    for (const email of emailCandidates) {
+      const row = await pool.query(
+        `SELECT id, email, username, password_hash, full_name, is_host FROM stays.users
+         WHERE email = $1 LIMIT 1`,
+        [email],
+      );
+      if (row.rows[0]) {
+        user = row.rows[0];
+        break;
+      }
+    }
+  }
+
   if (!user) {
     return res.status(404).json({ ok: false, error: 'Demo user not found — restart stays API to seed' });
   }
-  if (user.is_host !== wantHost) {
+
+  if (Boolean(user.is_host) !== wantHost) {
     await pool.query('UPDATE stays.users SET is_host = $1 WHERE id = $2', [wantHost, user.id]);
     user = { ...user, is_host: wantHost };
   }
+
   const token = signToken({
-    id: user.id,
-    email: user.email,
-    full_name: user.full_name,
-    is_host: user.is_host,
+    id: user.id as number,
+    email: user.email as string,
+    full_name: user.full_name as string,
+    is_host: user.is_host as boolean,
   });
   return res.json({
     ok: true,
