@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { workflowHref } from '../utils/workflowBase'
 import {
   Box,
@@ -84,6 +84,7 @@ interface FlowUsage {
 
 export default function Tasks() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [tasks, setTasks] = useState<TaskSpec[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -164,6 +165,12 @@ export default function Tasks() {
   useEffect(() => {
     fetchTasks();
   }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const search = params.get('search');
+    if (search) setSearchTerm(search);
+  }, [location.search]);
 
   const filteredTasks = useMemo(() => {
     return tasks.filter((task) => {

@@ -41,6 +41,19 @@ function workflowTrailingSlashRedirect(publicBase: string): Plugin {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const pathOnly = req.url?.split('?')[0] ?? '';
+        const query = req.url?.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+
+        // Fix doubled base from shell/nginx bookmarks: /workflow/workflow/... → /workflow/...
+        const dupPrefix = `${root}/workflow/`;
+        if (root && pathOnly.startsWith(dupPrefix)) {
+          let rest = pathOnly.slice(dupPrefix.length);
+          if (rest === 'tasks' || rest.startsWith('tasks/')) rest = `specs/${rest}`;
+          res.statusCode = 302;
+          res.setHeader('Location', `${publicBase}${rest}${query}`);
+          res.end();
+          return;
+        }
+
         if (root && pathOnly === root) {
           res.statusCode = 302;
           res.setHeader('Location', publicBase);
@@ -60,6 +73,7 @@ export default defineConfig(({ command, mode }) => {
     plugins: [react(), workflowTrailingSlashRedirect(base)],
     base,
     server: {
+      host: true,
       port: 3020,
       open: base,
       proxy: {

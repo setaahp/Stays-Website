@@ -40,8 +40,12 @@ import {
   Download as ExportIcon,
   Code as JsonIcon,
 } from '@mui/icons-material'
-import { flowSpecsApi, type FlowSpec } from '../api'
+import { flowSpecsApi, domainsApi, type FlowSpec } from '../api'
 import { ReadOnlyJsonPreviewModal } from '../components/ReadOnlyJsonPreviewModal'
+import {
+  StaysFlowCatalogPanel,
+  type StaysFlowCatalogDiagram,
+} from '../components/stays/StaysFlowCatalogPanel'
 
 export default function FlowSpecs() {
   const navigate = useNavigate()
@@ -61,6 +65,9 @@ export default function FlowSpecs() {
   const [jsonPreviewTitle, setJsonPreviewTitle] = useState('')
   const [jsonPreviewText, setJsonPreviewText] = useState('')
   const [jsonPreviewSubtitle, setJsonPreviewSubtitle] = useState('')
+  const [staysDiagram, setStaysDiagram] = useState<StaysFlowCatalogDiagram | null>(null)
+  const [catalogFlows, setCatalogFlows] = useState<FlowSpec[]>([])
+  const [highlightFlowKey, setHighlightFlowKey] = useState<string | null>(null)
 
   const fetchDomains = async () => {
     try {
@@ -118,6 +125,33 @@ export default function FlowSpecs() {
   useEffect(() => {
     fetchArchivedFlows()
   }, [selectedDomain])
+
+  useEffect(() => {
+    if (selectedDomain !== 'stays') {
+      setStaysDiagram(null)
+      setCatalogFlows([])
+      setHighlightFlowKey(null)
+      return
+    }
+    domainsApi
+      .get('stays')
+      .then((res) => {
+        const cfg = res.data.config as { flowCatalogDiagram?: StaysFlowCatalogDiagram } | undefined
+        setStaysDiagram(cfg?.flowCatalogDiagram ?? null)
+      })
+      .catch(() => setStaysDiagram(null))
+
+    flowSpecsApi
+      .list({ domain: 'stays', status: 'DRAFT,PUBLISHED', limit: 100, page: 1 })
+      .then((res) => setCatalogFlows(res.data.items))
+      .catch(() => setCatalogFlows([]))
+  }, [selectedDomain])
+
+  useEffect(() => {
+    if (!highlightFlowKey) return
+    const el = document.getElementById(`flow-row-${highlightFlowKey}`)
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [highlightFlowKey, flows])
 
   const handlePublish = async (id: string) => {
     try {
@@ -301,6 +335,33 @@ export default function FlowSpecs() {
         </Alert>
       )}
 
+      {selectedDomain === 'stays' && !staysDiagram && (
+        <Alert severity="info" sx={{ mb: 3 }}>
+          نمودار فلوهای Stays در دامنه یافت نشد. برای لینک‌های واقعی،{' '}
+          <code>npm run sandbox:seed</code> را اجرا کنید (فایل{' '}
+          <code>03-flow-stays-workflow.sql</code>).
+        </Alert>
+      )}
+
+      {selectedDomain === 'stays' && staysDiagram && (
+        <StaysFlowCatalogPanel
+          diagram={staysDiagram}
+          flows={catalogFlows.length ? catalogFlows : flows}
+          onViewFlow={(id) => navigate(workflowHref(`specs/flows/${id}`))}
+          onEditFlow={(id) => navigate(workflowHref(`specs/flows/${id}/edit`))}
+          onHighlightFlowKey={(key) => {
+            setHighlightFlowKey(key)
+            setExpandedFlowKeys((prev) => new Set(prev).add(key))
+          }}
+          onOpenFormsSearch={(q) =>
+            navigate(workflowHref(`specs/forms?search=${encodeURIComponent(q)}`))
+          }
+          onOpenTasksSearch={(q) =>
+            navigate(workflowHref(`specs/tasks?search=${encodeURIComponent(q)}`))
+          }
+        />
+      )}
+
       <Paper
         elevation={0}
         sx={{
@@ -380,8 +441,11 @@ export default function FlowSpecs() {
                         <TableRow 
                           key={flow.id} 
                           hover
+                          id={`flow-row-${flow.key}`}
                           sx={{
                             bgcolor: isSubRow ? (theme) => theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.02)' : undefined,
+                            outline: highlightFlowKey === flow.key ? '2px solid' : undefined,
+                            outlineColor: highlightFlowKey === flow.key ? 'primary.main' : undefined,
                           }}
                         >
                           <TableCell sx={{ width: 40, p: 0.5 }}>

@@ -51,6 +51,7 @@ function WorkflowStudioContent() {
     if (path.includes('specs/rules')) return { type: 'rules' }
     if (path.includes('specs/forms')) return { type: 'forms' }
     if (path.includes('specs/tasks')) return { type: 'tasks' }
+    if (path === 'tasks' || path.startsWith('tasks?')) return { type: 'tasks' }
     return { type: 'dashboard' }
   }
 

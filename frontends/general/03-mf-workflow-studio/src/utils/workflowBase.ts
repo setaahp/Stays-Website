@@ -16,12 +16,28 @@ export function workflowHref(path = ''): string {
  */
 export function workflowRelativePath(pathname: string): string {
   const baseSlash = import.meta.env.BASE_URL
-  if (pathname.startsWith(baseSlash)) {
-    return pathname.slice(baseSlash.length)
+  let relative = pathname
+
+  // Shell/nginx sometimes produces /workflow/workflow/... — normalize to single base
+  const dup = `${WORKFLOW_BASE}/workflow/`
+  if (relative.startsWith(dup)) {
+    relative = `${WORKFLOW_BASE}/${relative.slice(dup.length)}`
   }
-  if (pathname === WORKFLOW_BASE) return ''
-  if (pathname.startsWith(`${WORKFLOW_BASE}/`)) {
-    return pathname.slice(WORKFLOW_BASE.length + 1)
+
+  if (relative.startsWith(baseSlash)) {
+    return normalizeTasksAlias(relative.slice(baseSlash.length))
   }
-  return pathname.replace(/^\//, '')
+  if (relative === WORKFLOW_BASE) return ''
+  if (relative.startsWith(`${WORKFLOW_BASE}/`)) {
+    return normalizeTasksAlias(relative.slice(WORKFLOW_BASE.length + 1))
+  }
+  return normalizeTasksAlias(relative.replace(/^\//, ''))
+}
+
+/** Legacy bookmarks: /workflow/tasks → specs/tasks */
+function normalizeTasksAlias(segment: string): string {
+  if (segment === 'tasks' || segment.startsWith('tasks?')) {
+    return `specs/${segment}`
+  }
+  return segment
 }
