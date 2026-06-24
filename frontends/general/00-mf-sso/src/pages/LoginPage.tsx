@@ -17,6 +17,15 @@ import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 const API_LOGIN = '/api/v1/sso/login';
 const API_AUTH_CONFIG = '/api/v1/sso/auth-config';
 
+const SHELL_ORIGIN = (() => {
+  const raw = (import.meta.env.VITE_SHELL_URL as string | undefined) ?? 'http://localhost:5173/';
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return 'http://localhost:5173';
+  }
+})();
+
 type ExternalProvider = {
   id: string;
   displayName: string;
@@ -28,6 +37,18 @@ type AuthConfig = {
   passwordLoginDisabledMessageFa: string;
   externalProviders: ExternalProvider[];
 };
+
+function resolvePostLoginUrl(returnUrlParam: string | null): string {
+  const raw = (returnUrlParam ?? '').trim();
+  if (!raw || raw === '/') {
+    return `${SHELL_ORIGIN}/`;
+  }
+  if (/^https?:\/\//i.test(raw)) {
+    return raw;
+  }
+  const path = raw.startsWith('/') ? raw : `/${raw}`;
+  return `${SHELL_ORIGIN}${path}`;
+}
 
 function resolveReturnToPath(returnUrl: string): string {
   const raw = String(returnUrl ?? '').trim() || '/';
@@ -56,7 +77,10 @@ export function LoginPage() {
   const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
   const autoRedirectDone = useRef(false);
 
-  const returnUrl = searchParams.get('returnUrl') || '/';
+  const returnUrl = useMemo(
+    () => resolvePostLoginUrl(searchParams.get('returnUrl')),
+    [searchParams],
+  );
 
   const externalProviders = authConfig?.externalProviders ?? [];
   const passwordLoginEnabled = authConfig?.passwordLoginEnabled !== false;
