@@ -1,0 +1,242 @@
+import type { PoolClient } from 'pg';
+import type { WorkflowType } from './workflowSteps.js';
+import type { WizardFormData } from './workflowValidation.js';
+
+function activityLabel(data: WizardFormData): string {
+  const p = data.offering_profile ?? {};
+  if (p.activity_preset === 'custom' && p.activity_custom?.trim()) return p.activity_custom.trim();
+  return p.activity_preset ?? 'Service';
+}
+
+function autoTitle(data: WizardFormData, type: WorkflowType): string {
+  if (data.title?.trim()) return data.title.trim();
+  const city = data.city?.trim() ?? '';
+  if (type === 'experience' || type === 'service') {
+    const act = activityLabel(data);
+    if (act && city) return `${act} in ${city}`;
+    if (act) return act;
+  }
+  const pt = (data.property_type ?? 'apartment').replace(/_/g, ' ');
+  const room =
+    data.room_type === 'entire_place'
+      ? 'Entire'
+      : data.room_type === 'private_room'
+        ? 'Private room in'
+        : 'Shared room in';
+  if (!city) return 'Draft listing';
+  return `${room} ${pt} in ${city}`;
+}
+
+function buildDescription(data: WizardFormData, type: WorkflowType): string {
+  const parts: string[] = [];
+  const p = data.offering_profile ?? {};
+  if (type === 'experience' || type === 'service') {
+    if (p.category) parts.push(`Category: ${p.category}`);
+    const act = activityLabel(data);
+    if (act) parts.push(`Activity: ${act}`);
+  }
+  if (data.description?.trim()) parts.push(data.description.trim());
+  if (p.extra_notes?.trim()) parts.push(p.extra_notes.trim());
+  return parts.join('\n\n');
+}
+
+function serviceTypesFromForm(data: WizardFormData) {
+  const p = data.offering_profile ?? {};
+  const id = p.activity_preset === 'custom' ? 'custom' : p.activity_preset || 'service';
+  return [{ id, label: activityLabel(data), price: data.price_per_night ?? 0 }];
+}
+
+function serviceAreaFromForm(data: WizardFormData) {
+  const city = data.city?.trim() ?? '';
+  if (!city) return { type: 'cities', cities: [] };
+  return { type: 'cities', cities: [city, city.toLowerCase()] };
+}
+
+export function mergedFormFromSessionData(
+  type: WorkflowType,
+  data: Record<string, unknown>,
+): WizardFormData {
+  const merged: WizardFormData = {
+    offering_type: type,
+    offering_profile: {},
+    property_type: 'apartment',
+    room_type: 'entire_place',
+    title: '',
+    description: '',
+    city: '',
+    country: 'Iran',
+    address: '',
+    latitude: null,
+    longitude: null,
+    amenities: [],
+    photos: [],
+    max_guests: 2,
+    bedrooms: 1,
+    beds: 1,
+    baths: 1,
+    price_per_night: 50,
+    cleaning_fee: 0,
+    instant_book: false,
+    cancellation_policy: 'moderate',
+    available_from: '',
+    blocked_dates: [],
+    session_starts_at: '',
+    session_capacity: 8,
+  };
+
+  for (const stepData of Object.values(data)) {
+    if (!stepData || typeof stepData !== 'object') continue;
+    const s = stepData as WizardFormData;
+    if (s.offering_type) merged.offering_type = s.offering_type;
+    if (s.offering_profile) {
+      merged.offering_profile = { ...merged.offering_profile, ...s.offering_profile };
+    }
+    Object.assign(merged, {
+      ...s,
+      offering_profile: merged.offering_profile,
+    });
+  }
+  merged.offering_type = type;
+  return merged;
+}
+
+export async function syncListingDraft(
+  client: PoolClient,
+  hostId: number,
+  type: WorkflowType,
+  sessionData: Record<string, unknown>,
+  listingId: number | null,
+): Promise<number> {
+  const form = mergedFormFromSessionData(type, sessionData);
+  const title = autoTitle(form, type);
+  const description = buildDescription(form, type);
+  const offering = type;
+
+  const payload = {
+    title,
+    description,
+    property_type: offering === 'experience' ? form.offering_profile?.category : form.property_type,
+    room_type: form.room_type,
+    city: form.city,
+    country: form.country,
+    address: form.address,
+    latitude: form.latitude,
+    longitude: form.longitude,
+    price_per_night: form.price_per_night,
+    cleaning_fee: form.cleaning_fee,
+    max_guests: form.max_guests,
+    bedrooms: form.bedrooms,
+    beds: form.beds,
+    baths: form.baths,
+    amenities: JSON.stringify(form.amenities ?? []),
+    photos: JSON.stringify(form.photos ?? []),
+    instant_book: offering === 'experience' ? true : Boolean(form.instant_book),
+    cancellation_policy: form.cancellation_policy,
+    blocked_dates: JSON.stringify(form.blocked_dates ?? []),
+    available_from: form.available_from || null,
+    offering_type: offering,
+    offering_profile: JSON.stringify(form.offering_profile ?? {}),
+    pricing_model: offering === 'experience' ? 'per_person' : offering === 'service' ? 'flat_session' : 'per_night',
+    service_area: JSON.stringify(offering === 'service' ? serviceAreaFromForm(form) : {}),
+    service_types: JSON.stringify(offering === 'service' ? serviceTypesFromForm(form) : []),
+    duration_minutes: offering === 'experience' ? 180 : null,
+  };
+
+  if (listingId) {
+    const owner = await client.query(
+      'SELECT host_id FROM stays.listings WHERE id = $1 AND listing_status = $2',
+      [listingId, 'draft'],
+    );
+    if (!owner.rows[0] || owner.rows[0].host_id !== hostId) {
+      listingId = null;
+    }
+  }
+
+  if (listingId) {
+    await client.query(
+      `UPDATE stays.listings SET
+        title = $2, description = $3, property_type = $4, room_type = $5,
+        city = $6, country = $7, address = $8, latitude = $9, longitude = $10,
+        price_per_night = $11, cleaning_fee = $12, max_guests = $13, bedrooms = $14,
+        beds = $15, baths = $16, amenities = $17::jsonb, photos = $18::jsonb,
+        instant_book = $19, cancellation_policy = $20, blocked_dates = $21::jsonb,
+        available_from = $22::date, offering_type = $23, offering_profile = $24::jsonb,
+        pricing_model = $25, service_area = $26::jsonb, service_types = $27::jsonb,
+        duration_minutes = $28, updated_at = NOW()
+      WHERE id = $1`,
+      [
+        listingId,
+        payload.title,
+        payload.description,
+        payload.property_type,
+        payload.room_type,
+        payload.city,
+        payload.country,
+        payload.address,
+        payload.latitude,
+        payload.longitude,
+        payload.price_per_night,
+        payload.cleaning_fee,
+        payload.max_guests,
+        payload.bedrooms,
+        payload.beds,
+        payload.baths,
+        payload.amenities,
+        payload.photos,
+        payload.instant_book,
+        payload.cancellation_policy,
+        payload.blocked_dates,
+        payload.available_from,
+        payload.offering_type,
+        payload.offering_profile,
+        payload.pricing_model,
+        payload.service_area,
+        payload.service_types,
+        payload.duration_minutes,
+      ],
+    );
+    return listingId;
+  }
+
+  const row = await client.query<{ id: number }>(
+    `INSERT INTO stays.listings (
+      host_id, title, description, property_type, room_type, city, country, address,
+      latitude, longitude, price_per_night, cleaning_fee, max_guests, bedrooms, beds, baths,
+      amenities, photos, listing_status, is_active, instant_book, cancellation_policy,
+      blocked_dates, available_from, offering_type, offering_profile, pricing_model,
+      service_area, service_types, duration_minutes
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::jsonb,'draft',false,$19,$20,$21::jsonb,$22::date,$23,$24::jsonb,$25,$26::jsonb,$27::jsonb,$28)
+    RETURNING id`,
+    [
+      hostId,
+      payload.title,
+      payload.description,
+      payload.property_type ?? 'apartment',
+      payload.room_type ?? 'entire_place',
+      payload.city ?? '',
+      payload.country ?? 'Iran',
+      payload.address ?? null,
+      payload.latitude,
+      payload.longitude,
+      payload.price_per_night ?? 0,
+      payload.cleaning_fee ?? 0,
+      payload.max_guests ?? 2,
+      payload.bedrooms ?? 1,
+      payload.beds ?? 1,
+      payload.baths ?? 1,
+      payload.amenities,
+      payload.photos,
+      payload.instant_book,
+      payload.cancellation_policy ?? 'moderate',
+      payload.blocked_dates,
+      payload.available_from,
+      payload.offering_type,
+      payload.offering_profile,
+      payload.pricing_model,
+      payload.service_area,
+      payload.service_types,
+      payload.duration_minutes,
+    ],
+  );
+  return row.rows[0]!.id;
+}
