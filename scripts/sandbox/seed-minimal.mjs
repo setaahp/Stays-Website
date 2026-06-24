@@ -20,6 +20,9 @@ const { Client } = require('pg');
 const SQL_ORDER = [
   ['flow_orchestrator', 'databases/sandbox-fresh/01-flow-workspace.sql'],
   ['flow_orchestrator', 'databases/sandbox-fresh/02-flow-internship-workflow.sql'],
+  ['flow_orchestrator', 'databases/sandbox-fresh/03-flow-stays-workflow.sql'],
+  ['flow_orchestrator', 'databases/sandbox-fresh/04-flow-stays-tasks-rules.sql'],
+  ['flow_orchestrator', 'databases/sandbox-fresh/05-flow-stays-enhancements.sql'],
   ['sso_runtime', 'databases/sandbox-fresh/04-sso-internship-iam-app.sql'],
   ['sso_runtime', 'databases/sandbox-fresh/10-sso-workflow-iam-api.sql'],
   ['sso_runtime', 'databases/sandbox-fresh/11-sso-iam-base-entity-api.sql'],
