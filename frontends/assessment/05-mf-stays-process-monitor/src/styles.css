@@ -1,0 +1,273 @@
+:root {
+  font-family: Inter, system-ui, sans-serif;
+  color: #222;
+  background: #f7f7f7;
+  line-height: 1.5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: #7c5cbf;
+}
+
+.app-shell__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 24px;
+  background: #fff;
+  border-bottom: 1px solid #ebebeb;
+}
+
+.app-shell__brand {
+  font-weight: 700;
+}
+
+.app-shell__nav {
+  display: flex;
+  gap: 16px;
+}
+
+.page-pad {
+  padding: 24px;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.panel {
+  background: #fff;
+  border: 1px solid #ebebeb;
+  border-radius: 12px;
+  padding: 20px 24px;
+}
+
+.muted {
+  color: #717171;
+}
+
+.error {
+  color: #c13515;
+}
+
+.mono {
+  font-family: ui-monospace, monospace;
+  font-size: 0.9em;
+}
+
+.back-link {
+  display: inline-block;
+  margin-bottom: 12px;
+  text-decoration: none;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 16px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  background: #fff;
+  color: #222;
+}
+
+.btn-primary {
+  background: #7c5cbf;
+  color: #fff;
+}
+
+.btn-outline {
+  border-color: #ddd;
+}
+
+.btn-sm {
+  padding: 6px 12px;
+  font-size: 0.85rem;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  background: #fff;
+  border: 1px solid #ebebeb;
+  border-radius: 12px;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.data-table th,
+.data-table td {
+  padding: 12px 16px;
+  text-align: left;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.data-table th {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #717171;
+}
+
+.chip {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.chip--draft {
+  background: #f3ecff;
+  color: #7c5cbf;
+}
+
+.chip--completed {
+  background: #e8f5e9;
+  color: #008a05;
+}
+
+.meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 16px;
+  margin: 0 0 24px;
+}
+
+.meta-grid dt {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  color: #717171;
+  margin-bottom: 4px;
+}
+
+.meta-grid dd {
+  margin: 0;
+}
+
+.section-title {
+  margin: 0 0 8px;
+  font-size: 1.1rem;
+}
+
+.section-lead {
+  margin: 0 0 16px;
+  font-size: 0.9rem;
+}
+
+.process-tracker {
+  padding: 16px 0 8px;
+  overflow-x: auto;
+}
+
+.process-tracker--compact .process-tracker__label {
+  font-size: 0.72rem;
+}
+
+.process-tracker__list {
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: min-content;
+}
+
+.process-tracker__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1 0 100px;
+  min-width: 80px;
+  text-align: center;
+}
+
+.process-tracker__marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  z-index: 1;
+}
+
+.process-tracker__item--completed .process-tracker__marker {
+  background: #008a05;
+  color: #fff;
+}
+
+.process-tracker__item--active .process-tracker__marker {
+  background: #7c5cbf;
+  color: #fff;
+  box-shadow: 0 0 0 4px rgba(124, 92, 191, 0.22);
+}
+
+.process-tracker__item--locked .process-tracker__marker {
+  background: #f0f0f0;
+  color: #b0b0b0;
+}
+
+.process-tracker__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.process-tracker__label {
+  margin-top: 8px;
+  font-size: 0.82rem;
+  line-height: 1.25;
+  color: #717171;
+  max-width: 110px;
+}
+
+.process-tracker__item--active .process-tracker__label {
+  color: #7c5cbf;
+  font-weight: 600;
+}
+
+.process-tracker__item--completed .process-tracker__label {
+  color: #222;
+}
+
+.process-tracker__connector {
+  position: absolute;
+  top: 16px;
+  left: calc(50% + 16px);
+  width: calc(100% - 32px);
+  height: 2px;
+  background: #e0e0e0;
+  z-index: 0;
+}
+
+.process-tracker__item--completed .process-tracker__connector {
+  background: #008a05;
+}
+
+.process-tracker__item:last-child .process-tracker__connector {
+  display: none;
+}
