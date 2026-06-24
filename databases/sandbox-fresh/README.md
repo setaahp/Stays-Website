@@ -6,6 +6,8 @@
 |------|---------|--------|
 | `01-flow-workspace.sql` | flow_orchestrator | workspace `ministry-of-education` |
 | `02-flow-internship-workflow.sql` | flow_orchestrator | دامنه + فرم‌ها + فلو `internship.request.approval.v1` |
+| `03-flow-stays-workflow.sql` | flow_orchestrator | دامنه `stays` + فرم‌ها + ۷ فلو |
+| `04-flow-stays-tasks-rules.sql` | flow_orchestrator | `task_specs` + `rule_specs` stays + اتصال taskKey به فلوها |
 | `03`–`06` | sso_runtime | IAM کارورزی، بخش‌های فرانت، قوانین Gateway |
 | `07`–`09` | base_entity_runtime | سازمان/شخص/UPRO دمو |
 
