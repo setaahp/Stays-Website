@@ -17,4 +17,5 @@ export const shellRoutes: ShellRoute[] = [
   { href: '/workflow', label: 'استودیو گردش‌کار', icon: 'account_tree' },
   { href: '/flow-monitor', label: 'پایش فلوها', icon: 'monitoring' },
   { href: '/internship', label: 'کارورزی و کارآموزی', icon: 'engineering' },
+  { href: '/stays', label: 'Stays (اجاره اقامتگاه)', icon: 'cottage' },
 ];

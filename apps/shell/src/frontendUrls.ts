@@ -13,6 +13,8 @@ const FLOW_MONITOR_URL =
   (import.meta.env.VITE_FLOW_MONITOR_URL as string | undefined) ?? 'http://localhost:3023/flow-monitor/';
 const INTERNSHIP_URL =
   (import.meta.env.VITE_INTERNSHIP_URL as string | undefined) ?? 'http://localhost:3022/internship/';
+const STAYS_URL =
+  (import.meta.env.VITE_STAYS_URL as string | undefined) ?? 'http://localhost:3024/stays/';
 
 const urlByPath: Record<string, string> = {
   '/login': LOGIN_URL,
@@ -21,6 +23,7 @@ const urlByPath: Record<string, string> = {
   '/workflow': WORKFLOW_URL,
   '/flow-monitor': FLOW_MONITOR_URL,
   '/internship': INTERNSHIP_URL,
+  '/stays': STAYS_URL,
 };
 
 export function getFrontendUrl(path: string): string | undefined {
