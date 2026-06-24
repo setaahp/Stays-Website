@@ -39,11 +39,16 @@ export function Header() {
         .catch(() => setNewHostRequests(0));
     };
     refresh();
-    const timer = window.setInterval(refresh, 30_000);
+    const timer = window.setInterval(refresh, 8_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
     window.addEventListener(STAYS_NOTIFICATIONS_CHANGED, refresh);
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener(STAYS_NOTIFICATIONS_CHANGED, refresh);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [user?.is_host, user?.id]);
 
@@ -77,7 +82,7 @@ export function Header() {
                 </Link>
               )}
               {isHost ? (
-                <NavFlyout label={en.nav.roleHost}>
+                <NavFlyout label={en.nav.roleHost} badge={newHostRequests > 0}>
                   <Link to="/host/listings" role="menuitem">
                     {en.nav.myListings}
                   </Link>

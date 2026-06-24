@@ -20,12 +20,13 @@ import { calendarDaysFromServer, isDateAvailableForCheckout, isDateAvailableForS
 import type { DayStatus } from '../components/AvailabilityCalendar';
 import { pushRecentListing } from '../utils/recentListings';
 import { compareIso, nightsBetween } from '../utils/dates';
+import { ensureGuestBooker } from '../utils/ensureGuestBooker';
 
 const AMENITY_PREVIEW = 8;
 
 export function ListingDetailPage() {
   const { id } = useParams();
-  const { user } = useAuth();
+  const { user, switchDemoRole } = useAuth();
   const nav = useNavigate();
   const [listing, setListing] = useState<Listing | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -173,6 +174,11 @@ export function ListingDetailPage() {
     setBooking(true);
     setError(null);
     try {
+      const guestOk = await ensureGuestBooker(listing.host_id, user, switchDemoRole);
+      if (!guestOk.ok) {
+        setError(guestOk.error);
+        return;
+      }
       await staysApi.book({
         listing_id: listing.id,
         session_id: payload.session_id,
@@ -201,6 +207,11 @@ export function ListingDetailPage() {
     setBooking(true);
     setError(null);
     try {
+      const guestOk = await ensureGuestBooker(listing.host_id, user, switchDemoRole);
+      if (!guestOk.ok) {
+        setError(guestOk.error);
+        return;
+      }
       await staysApi.book({
         listing_id: listing.id,
         session_id: payload.session_id,
@@ -227,6 +238,11 @@ export function ListingDetailPage() {
     setBooking(true);
     setError(null);
     try {
+      const guestOk = await ensureGuestBooker(listing.host_id, user, switchDemoRole);
+      if (!guestOk.ok) {
+        setError(guestOk.error);
+        return;
+      }
       const res = await staysApi.book({
         listing_id: listing.id,
         check_in: checkIn,

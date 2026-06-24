@@ -174,15 +174,19 @@ export function HostReservationsPage() {
 
 
   useEffect(() => {
-
     reload();
-
-    staysApi
-      .markNotificationsReadByType('booking_request')
-      .then(() => window.dispatchEvent(new Event(STAYS_NOTIFICATIONS_CHANGED)))
-      .catch(() => {});
-
   }, [user]);
+
+  useEffect(() => {
+    if (tab !== 'requests') return;
+    const timer = window.setTimeout(() => {
+      staysApi
+        .markNotificationsReadByType('booking_request')
+        .then(() => window.dispatchEvent(new Event(STAYS_NOTIFICATIONS_CHANGED)))
+        .catch(() => {});
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [tab, user?.id]);
 
 
 

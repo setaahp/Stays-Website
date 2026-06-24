@@ -8,7 +8,7 @@ export function RoleSwitcher() {
 
   const switchRole = async (role: 'guest' | 'host') => {
     await switchDemoRole(role);
-    nav(role === 'host' ? '/host/reservations' : '/trips');
+    nav(role === 'host' ? '/host/listings' : '/trips');
   };
   return (
     <div className="role-switcher" title={en.nav.switchRole}>

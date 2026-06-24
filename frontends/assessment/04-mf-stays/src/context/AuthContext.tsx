@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { staysApi, setToken, getToken, type User } from '../api/client';
+import { STAYS_NOTIFICATIONS_CHANGED } from '../constants/events';
 
 type AuthCtx = {
   user: User | null;
@@ -68,6 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const res = await staysApi.demoSwitch(role);
     setToken(res.token);
     setUser(res.user);
+    window.dispatchEvent(new Event(STAYS_NOTIFICATIONS_CHANGED));
   };
 
   return (
