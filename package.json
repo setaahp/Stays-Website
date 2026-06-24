@@ -17,13 +17,18 @@
     "dev:internship-service": "npm run dev -w internship-service",
     "dev:internship": "npm run dev -w internship-service",
     "dev:mf-internship": "npm run dev -w mf-internship",
+    "dev:mf-stays": "npm run dev -w mf-stays",
+    "dev:stays-api": "npm run dev -w stays-service",
+    "dev:stays": "npm run dev -w stays-service",
+    "db:seed-fresh": "npm run db:seed-fresh -w stays-service",
+    "db:seed-bulk": "npm run db:seed-bulk -w stays-service",
     "dev:mf-sso": "npm run dev -w mf-sso",
     "dev:mf-iam": "npm run dev -w mf-iam",
     "dev:mf-base-entity": "npm run dev -w mf-base-entity",
     "dev:mf-workflow-studio": "npm run dev -w mf-workflow-studio",
     "dev:mf-flow-monitor": "npm run dev -w mf-flow-monitor",
-    "dev:services": "npm run build -w @integrated-systems/vocational-school-access && npm run build -w @integrated-systems/http-redis-cache && npm run build -w @integrated-systems/base-entity-client && concurrently -c auto \"npm run dev:gateway\" \"npm run dev:sso\" \"npm run dev:iam\" \"npm run dev:base-entity\" \"npm run dev:flow-runtime\" \"npm run dev:flow-admin\" \"npm run dev:flow-monitor\" \"npm run dev:internship-service\"",
-    "dev:frontends": "concurrently -c auto \"npm run dev:shell\" \"npm run dev:mf-iam\" \"npm run dev:mf-sso\" \"npm run dev:mf-base-entity\" \"npm run dev:mf-workflow-studio\" \"npm run dev:mf-flow-monitor\" \"npm run dev:mf-internship\"",
+    "dev:services": "npm run build -w @integrated-systems/vocational-school-access && npm run build -w @integrated-systems/http-redis-cache && npm run build -w @integrated-systems/base-entity-client && concurrently -c auto \"npm run dev:gateway\" \"npm run dev:sso\" \"npm run dev:iam\" \"npm run dev:base-entity\" \"npm run dev:flow-runtime\" \"npm run dev:flow-admin\" \"npm run dev:flow-monitor\" \"npm run dev:internship-service\" \"npm run dev:stays-api\"",
+    "dev:frontends": "concurrently -c auto \"npm run dev:shell\" \"npm run dev:mf-iam\" \"npm run dev:mf-sso\" \"npm run dev:mf-base-entity\" \"npm run dev:mf-workflow-studio\" \"npm run dev:mf-flow-monitor\" \"npm run dev:mf-internship\" \"npm run dev:mf-stays\"",
     "dev:frontends:after-gateway": "wait-on -t 120000 http-get://127.0.0.1:4000/health && npm run dev:frontends",
     "dev:stack": "concurrently -c auto \"npm run dev:services\" \"npm run dev:frontends:after-gateway\"",
     "audit:flow-orchestration": "node scripts/audit-flow-orchestration.mjs",
@@ -62,7 +67,9 @@
     "frontends/general/03-mf-workflow-studio",
     "frontends/general/04-mf-flow-monitor",
     "services/assessment/03-internship",
-    "frontends/assessment/03-mf-internship"
+    "frontends/assessment/03-mf-internship",
+    "services/assessment/04-stays",
+    "frontends/assessment/04-mf-stays"
   ],
   "engines": {
     "node": ">=18"
