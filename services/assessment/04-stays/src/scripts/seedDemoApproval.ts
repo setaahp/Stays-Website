@@ -1,7 +1,7 @@
 import { pool } from '../db.js';
 import { photosForCity } from './seedListings.js';
 
-const DEMO_LISTING_TITLE = '[Demo] Host approval test stay';
+const DEMO_LISTING_TITLE = '[آزمایشی] اقامتگاه تأیید میزبان';
 
 const DEMO_AMENITIES = ['wifi', 'kitchen', 'washer', 'ac', 'workspace'];
 

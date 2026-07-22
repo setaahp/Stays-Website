@@ -24,7 +24,9 @@ export function ActivityStep({
   return (
     <div className="host-wizard-stack">
       <p className="muted">
-        {category ? `What exactly will guests do in «${category.label}»?` : 'Pick a category first.'}
+        {category
+          ? `در «${category.label}» مهمان‌ها دقیقاً چه کاری انجام می‌دهند؟`
+          : 'اول یک دسته‌بندی انتخاب کن.'}
       </p>
       <div className="host-wizard-cards host-wizard-cards--2">
         {activities.map((a) => (
@@ -45,17 +47,17 @@ export function ActivityStep({
           className={`host-wizard-card host-wizard-card--compact${preset === 'custom' || custom ? ' is-selected' : ''}`}
           onClick={() => onPresetChange('custom')}
         >
-          <strong>Something else…</strong>
-          <span className="muted host-wizard-card__hint">Describe your own activity</span>
+          <strong>چیز دیگری…</strong>
+          <span className="muted host-wizard-card__hint">فعالیت خودت را توصیف کن</span>
         </button>
       </div>
       {(useCustom || preset === 'custom') && (
         <label className="field">
-          Describe the activity
+          توضیح فعالیت
           <textarea
             className="input"
             rows={4}
-            placeholder="e.g. Private sourdough workshop for couples"
+            placeholder="مثلاً کارگاه خصوصی نان خمیرترش برای زوج‌ها"
             value={custom}
             onChange={(e) => onCustomChange(e.target.value)}
           />

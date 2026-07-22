@@ -14,8 +14,8 @@ const OPTIONS: Array<{
 }> = [
   {
     value: 'home',
-    label: 'Home',
-    hint: 'A place to stay — apartment, house, villa, and more.',
+    label: 'اقامتگاه',
+    hint: 'جایی برای ماندن — آپارتمان، خانه، ویلا و بیشتر.',
     icon: (
       <svg viewBox="0 0 48 48" aria-hidden>
         <path
@@ -31,8 +31,8 @@ const OPTIONS: Array<{
   },
   {
     value: 'experience',
-    label: 'Experience',
-    hint: 'Activities and tours led by local hosts.',
+    label: 'تجربه',
+    hint: 'فعالیت و گشت‌وگذار با میزبان محلی.',
     icon: (
       <svg viewBox="0 0 48 48" aria-hidden>
         <circle cx="24" cy="16" r="6" fill="none" stroke="currentColor" strokeWidth="2.5" />
@@ -49,8 +49,8 @@ const OPTIONS: Array<{
   },
   {
     value: 'service',
-    label: 'Service',
-    hint: 'Chef, massage, training, and other services.',
+    label: 'خدمت',
+    hint: 'آشپزی، ماساژ، آموزش و خدمات دیگر.',
     icon: (
       <svg viewBox="0 0 48 48" aria-hidden>
         <path

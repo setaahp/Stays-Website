@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { fa } from '../i18n/fa';
 
 function Section({ title, children }: { title?: string; children: ReactNode }) {
   return (
@@ -100,61 +101,67 @@ export function ProfileDropdown() {
         <div className="profile-dropdown__panel" role="menu">
           <Section>
             <Item to="/wishlist" onClick={close} active={isActive('/wishlist')}>
-              Wishlists
+              علاقه‌مندی‌ها
             </Item>
             <Item to="/trips" onClick={close} active={isActive('/trips')}>
-              Trips
+              سفرهای من
             </Item>
             <Item to="/messages" onClick={close} active={isActive('/messages')}>
-              Messages
+              پیام‌ها
             </Item>
             <Item to="/notifications" onClick={close} active={isActive('/notifications')}>
-              Notifications
+              اعلان‌ها
             </Item>
           </Section>
 
-          <Section title="Account">
+          <Section title="حساب کاربری">
             <Item to="/profile" onClick={close} active={isActive('/profile')}>
-              Profile
+              پروفایل
             </Item>
             <Item to="/account/settings" onClick={close} active={isActive('/account/settings')}>
-              Account settings
+              تنظیمات حساب
             </Item>
             <Item to="/account/languages" onClick={close} active={isActive('/account/languages')}>
-              Languages &amp; currency
+              زبان و واحد پول
             </Item>
             <Item to="/help" onClick={close} active={isActive('/help')}>
-              Help Center
+              مرکز راهنما
             </Item>
           </Section>
 
-          <Section title="Hosting">
+          <Section title="میزبانی">
             {!isHost && (
               <Item
                 to="/host/new-listing?demo=1"
                 onClick={close}
                 active={isActive('/host/new-listing')}
-                hint="It's easy to start hosting and earn extra income."
+                hint="شروع میزبانی ساده است و می‌تواند درآمد اضافه بسازد."
               >
-                Become a host
+                میزبان شو
               </Item>
             )}
             {isHost && (
-              <Item to="/host/listings" onClick={close} active={isActive('/host/listings')}>
-                Host dashboard
-              </Item>
+              <>
+                <Item to="/host/listings" onClick={close} active={isActive('/host/listings')}>
+                  داشبورد میزبان
+                </Item>
+                <Item to="/host/reservations" onClick={close} active={isActive('/host/reservations')}>
+                  {fa.nav.reservations}
+                </Item>
+                <Item
+                  to="/host/new-listing?demo=1"
+                  onClick={close}
+                  active={isActive('/host/new-listing')}
+                >
+                  {fa.nav.listPlace}
+                </Item>
+              </>
             )}
-            <Item to="/host/refer" onClick={close} active={isActive('/host/refer')}>
-              Refer a Host
-            </Item>
-            <Item to="/host/cohost" onClick={close} active={isActive('/host/cohost')}>
-              Find a co-host
-            </Item>
           </Section>
 
           <Section>
             <Item to="/gift-cards" onClick={close} active={isActive('/gift-cards')}>
-              Gift cards
+              کارت هدیه
             </Item>
           </Section>
 
@@ -168,7 +175,7 @@ export function ProfileDropdown() {
                 logout();
               }}
             >
-              Log out
+              خروج
             </button>
           </div>
         </div>

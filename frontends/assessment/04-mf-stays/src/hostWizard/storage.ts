@@ -11,7 +11,7 @@ export function createEmptyForm(): HostWizardForm {
     title: '',
     description: '',
     city: '',
-    country: 'Iran',
+    country: 'ایران',
     address: '',
     latitude: null,
     longitude: null,

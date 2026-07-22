@@ -21,8 +21,7 @@ $stays_domain_cfg${
       "stays.listing.experience.publish.v1",
       "stays.listing.service.publish.v1",
       "stays.guest.discovery.v1",
-      "stays.profile.security.v1",
-      "stays.host.experience.sessions.v1"
+      "stays.profile.security.v1"
     ],
     "multiRole": [
       "stays.booking.lifecycle.v1",
@@ -32,9 +31,7 @@ $stays_domain_cfg${
       "stays.messaging.inquiry.v1",
       "stays.review.lifecycle.v1"
     ],
-    "hostTools": [
-      "stays.host.experience.sessions.v1"
-    ]
+    "hostTools": []
   },
   "hostBecomeFlow": {
     "master": "stays.host.become.v1",
@@ -82,8 +79,7 @@ $stays_domain_cfg${
       { "flowKey": "stays.guest.discovery.v1", "label": "جستجو و مشاهده (مهمان)" },
       { "flowKey": "stays.booking.cancellation.v1", "label": "کنسلی" },
       { "flowKey": "stays.messaging.inquiry.v1", "label": "پیام پیش از رزرو" },
-      { "flowKey": "stays.review.lifecycle.v1", "label": "نظر و پاسخ میزبان" },
-      { "flowKey": "stays.host.experience.sessions.v1", "label": "مدیریت سانس تجربه" }
+      { "flowKey": "stays.review.lifecycle.v1", "label": "نظر و پاسخ میزبان" }
     ]
   },
   "offeringFlows": {
@@ -93,7 +89,7 @@ $stays_domain_cfg${
   },
   "hostDashboards": {
     "home": "/stays/host/reservations",
-    "experience": "/stays/host/sessions",
+    "experience": "/stays/host/reservations",
     "service": "/stays/host/reservations?tab=service"
   },
   "bookingStateMachine": {

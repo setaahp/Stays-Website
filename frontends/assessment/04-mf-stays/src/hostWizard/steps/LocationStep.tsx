@@ -43,18 +43,18 @@ export function LocationStep({ form, onChange }: Props) {
     <div className="host-wizard-stack">
       <div className="host-wizard-location-grid">
         <label className="field">
-          City
+          شهر
           <input
             className="input"
             value={form.city}
             onChange={(e) => onChange({ city: e.target.value })}
             onBlur={onCityBlur}
-            placeholder="Tehran"
+            placeholder="تهران"
             required
           />
         </label>
         <label className="field">
-          Country
+          کشور
           <input
             className="input"
             value={form.country}
@@ -64,18 +64,18 @@ export function LocationStep({ form, onChange }: Props) {
       </div>
 
       <label className="field">
-        Street address
+        آدرس
         <input
           className="input"
           value={form.address}
           onChange={(e) => onChange({ address: e.target.value })}
-          placeholder="Neighborhood, street, building number"
+          placeholder="محله، خیابان، پلاک"
           required
         />
       </label>
 
       <div className="host-wizard-map">
-        <p className="muted host-wizard-map__hint">Click the map to adjust your pin</p>
+        <p className="muted host-wizard-map__hint">روی نقشه بزن تا موقعیت را تنظیم کنی</p>
         <div
           className="host-wizard-map__surface"
           role="button"
@@ -91,7 +91,7 @@ export function LocationStep({ form, onChange }: Props) {
         <p className="muted host-wizard-map__coords">
           {form.latitude != null && form.longitude != null
             ? `${form.latitude.toFixed(4)}, ${form.longitude.toFixed(4)}`
-            : 'Set a city or click the map'}
+            : 'شهر را وارد کن یا روی نقشه بزن'}
         </p>
       </div>
     </div>

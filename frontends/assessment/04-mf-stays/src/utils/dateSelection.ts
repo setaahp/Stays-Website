@@ -15,19 +15,19 @@ export function selectDateRange(
 
   if (!start || (start && end)) {
     if (snapshot && !isDateAvailableForSelection(picked, snapshot)) {
-      return { checkIn: start, checkOut: end, completed: false, error: 'Those dates are not available' };
+      return { checkIn: start, checkOut: end, completed: false, error: 'این تاریخ‌ها در دسترس نیست' };
     }
     return { checkIn: picked, checkOut: '', completed: false };
   }
   if (compareIso(picked, start) <= 0) {
     if (snapshot && !isDateAvailableForSelection(picked, snapshot)) {
-      return { checkIn: start, checkOut: end, completed: false, error: 'Those dates are not available' };
+      return { checkIn: start, checkOut: end, completed: false, error: 'این تاریخ‌ها در دسترس نیست' };
     }
     return { checkIn: picked, checkOut: '', completed: false };
   }
 
   if (snapshot && !isDateAvailableForCheckout(picked, start, snapshot)) {
-    return { checkIn: start, checkOut: '', completed: false, error: 'Selected range conflicts with existing bookings' };
+    return { checkIn: start, checkOut: '', completed: false, error: 'بازه با رزروهای موجود تداخل دارد' };
   }
 
   return { checkIn: start, checkOut: picked, completed: true };

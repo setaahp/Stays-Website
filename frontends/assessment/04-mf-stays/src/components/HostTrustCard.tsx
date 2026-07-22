@@ -2,14 +2,14 @@ import { Link } from 'react-router-dom';
 import type { HostProfile, SatisfactionScores } from '../api/client';
 
 const DIMENSION_LABELS: Record<string, string> = {
-  cleanliness: 'Cleanliness',
-  walkability: 'Walkability',
-  comfort: 'Comfort',
-  proximity: 'Nearby attractions',
-  hospitality: 'Hospitality',
-  interior: 'Interior space',
-  responsiveness: 'Responsiveness',
-  location: 'Location',
+  cleanliness: 'نظافت',
+  walkability: 'پیاده‌روی‌پذیری',
+  comfort: 'آسایش',
+  proximity: 'نزدیکی به جاذبه‌ها',
+  hospitality: 'مهمان‌نوازی',
+  interior: 'فضای داخلی',
+  responsiveness: 'پاسخ‌گویی',
+  location: 'موقعیت',
 };
 
 type Props = {
@@ -19,7 +19,8 @@ type Props = {
 
 export function HostTrustCard({ host, reviewCount }: Props) {
   const years = new Date().getFullYear() - host.member_since_year;
-  const yearsLabel = years <= 0 ? 'New host' : `${years}+ year${years === 1 ? '' : 's'} hosting`;
+  const yearsLabel =
+    years <= 0 ? 'میزبان تازه' : `${years.toLocaleString('fa-IR')}+ سال میزبانی`;
   const totalReviews = reviewCount ?? host.review_count;
   const scores: Partial<SatisfactionScores> = host.satisfaction_scores ?? {};
   const dimensions = (Object.keys(DIMENSION_LABELS) as Array<keyof SatisfactionScores>).filter(
@@ -39,7 +40,7 @@ export function HostTrustCard({ host, reviewCount }: Props) {
         <div className="host-trust-card__meta">
           <strong className="host-trust-card__name">{host.full_name}</strong>
           <p className="muted host-trust-card__stats">
-            {yearsLabel} · {totalReviews} review{totalReviews === 1 ? '' : 's'} · ★{' '}
+            {yearsLabel} · {totalReviews.toLocaleString('fa-IR')} نظر · ★{' '}
             {Number(host.avg_rating).toFixed(1)}
           </p>
           {host.bio && <p className="host-trust-card__bio">{host.bio}</p>}
@@ -47,8 +48,8 @@ export function HostTrustCard({ host, reviewCount }: Props) {
       </div>
 
       {dimensions.length > 0 && (
-        <div className="host-trust-card__chart" aria-label="Guest satisfaction breakdown">
-          <p className="host-trust-card__chart-title">Guest satisfaction</p>
+        <div className="host-trust-card__chart" aria-label="رضایت مهمان‌ها">
+          <p className="host-trust-card__chart-title">رضایت مهمان‌ها</p>
           <ul className="host-trust-bars">
             {dimensions.map((key) => {
               const value = scores[key] ?? 0;
@@ -59,15 +60,13 @@ export function HostTrustCard({ host, reviewCount }: Props) {
                   <span className="host-trust-bars__track">
                     <span className="host-trust-bars__fill" style={{ width: `${pct}%` }} />
                   </span>
-                  <span className="host-trust-bars__value">{value.toFixed(1)}</span>
+                  <span className="host-trust-bars__value">{Number(value).toFixed(1)}</span>
                 </li>
               );
             })}
           </ul>
         </div>
       )}
-
-      <span className="host-trust-card__link">View host profile →</span>
     </Link>
   );
 }

@@ -25,68 +25,70 @@ export function SignupPage() {
       });
       nav('/');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Sign up failed');
+      setError(err instanceof Error ? err.message : 'ثبت‌نام انجام نشد؛ دوباره تلاش کن.');
     }
   };
 
   return (
     <div className="auth-page">
       <div className="auth-card">
-        <h1>Create your account</h1>
-        <p className="muted">Choose a username — you can log in with it later</p>
+        <h1>شروع سفرت با ساباط</h1>
+        <p className="muted">یک نام کاربری انتخاب کن تا بعداً با همان وارد شوی</p>
         <form onSubmit={submit} className="form-stack" style={{ maxWidth: 'none', marginTop: 20 }}>
           <label className="field">
-            Full name
+            نام کامل
             <input
               className="input"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="Your display name"
+              placeholder="مثلاً محمد رضایی"
               required
             />
           </label>
           <label className="field">
-            Username
+            نام کاربری
             <input
               className="input"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="e.g. sara_travel"
+              placeholder="مثلاً sara_travel"
               autoComplete="username"
             />
           </label>
           <label className="field">
-            Email
+            ایمیل
             <input
               className="input"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
+              autoComplete="email"
               required
             />
           </label>
           <label className="field">
-            Password
+            رمز عبور
             <input
               className="input"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
               required
             />
           </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input type="checkbox" checked={isHost} onChange={(e) => setIsHost(e.target.checked)} /> I want to host
-            homes
+          <label className="field field--check">
+            <input type="checkbox" checked={isHost} onChange={(e) => setIsHost(e.target.checked)} />
+            می‌خواهم میزبان شوم
           </label>
           {error && <p className="error">{error}</p>}
           <button className="btn btn-primary" type="submit">
-            Sign up
+            ساخت حساب
           </button>
         </form>
         <p style={{ marginTop: 16 }}>
-          Already have an account? <Link to="/login">Log in</Link>
+          قبلاً حساب داری؟ <Link to="/login">ورود</Link>
         </p>
       </div>
     </div>

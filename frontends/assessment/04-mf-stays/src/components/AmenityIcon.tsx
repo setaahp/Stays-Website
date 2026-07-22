@@ -176,18 +176,20 @@ const ICON_MAP: Record<string, (props: IconProps) => ReactNode> = {
 };
 
 const LABELS: Record<string, string> = {
-  wifi: 'Wi-Fi',
-  kitchen: 'Kitchen',
-  washer: 'Washer',
-  ac: 'Air conditioning',
-  parking: 'Free parking',
-  pool: 'Pool',
-  breakfast: 'Breakfast',
-  beach_access: 'Beach access',
-  workspace: 'Dedicated workspace',
-  tv: 'TV',
-  heating: 'Heating',
-  elevator: 'Elevator',
+  wifi: 'وای‌فای',
+  kitchen: 'آشپزخانه',
+  washer: 'ماشین لباسشویی',
+  ac: 'کولر',
+  parking: 'پارکینگ',
+  pool: 'استخر',
+  breakfast: 'صبحانه',
+  beach_access: 'دسترسی به ساحل',
+  workspace: 'فضای کار',
+  tv: 'تلویزیون',
+  heating: 'بخاری',
+  elevator: 'آسانسور',
+  yard: 'حیاط',
+  bbq: 'باربیکیو',
 };
 
 type Props = {
@@ -208,5 +210,5 @@ export function AmenityIcon({ name, className }: Props) {
 export function amenityLabel(key: string): string {
   const normalized = key.toLowerCase();
   if (LABELS[normalized]) return LABELS[normalized];
-  return key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  return key.replace(/_/g, ' ');
 }

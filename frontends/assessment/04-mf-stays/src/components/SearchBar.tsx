@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { staysApi, type DestinationSuggestion } from '../api/client';
 import { AvailabilityCalendar } from './AvailabilityCalendar';
 import { selectDateRange } from '../utils/dateSelection';
+import { formatJalaliShort, todayJalali } from '../utils/jalaali';
 import {
   formatWhoLabel,
   GuestCountsPanel,
@@ -24,6 +25,7 @@ type Props = {
     children?: string;
     infants?: string;
     pets?: string;
+    offering_type?: string;
   };
   compact?: boolean;
   stuck?: boolean;
@@ -39,13 +41,9 @@ function SearchIcon() {
 }
 
 function formatShortRange(checkIn: string, checkOut: string) {
-  const fmt = (iso: string) => {
-    const d = new Date(`${iso}T12:00:00`);
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  };
-  if (checkIn && checkOut) return `${fmt(checkIn)} – ${fmt(checkOut)}`;
-  if (checkIn) return `${fmt(checkIn)} – Add dates`;
-  return 'Add dates';
+  if (checkIn && checkOut) return `${formatJalaliShort(checkIn)} – ${formatJalaliShort(checkOut)}`;
+  if (checkIn) return `${formatJalaliShort(checkIn)} – تاریخ خروج`;
+  return 'تاریخ را انتخاب کن';
 }
 
 function loadRecent(): DestinationSuggestion[] {
@@ -85,9 +83,9 @@ export function SearchBar({ initial, compact, stuck }: Props) {
     browse: [],
   });
   const [recent, setRecent] = useState<DestinationSuggestion[]>(loadRecent);
-  const now = new Date();
-  const [calYear, setCalYear] = useState(now.getFullYear());
-  const [calMonth, setCalMonth] = useState(now.getMonth() + 1);
+  const todayJ = todayJalali();
+  const [calYear, setCalYear] = useState(todayJ.year);
+  const [calMonth, setCalMonth] = useState(todayJ.month);
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
@@ -136,6 +134,13 @@ export function SearchBar({ initial, compact, stuck }: Props) {
     q.set('children', String(counts.children));
     q.set('infants', String(counts.infants));
     q.set('pets', String(counts.pets));
+    if (
+      initial?.offering_type === 'home' ||
+      initial?.offering_type === 'experience' ||
+      initial?.offering_type === 'service'
+    ) {
+      q.set('offering_type', initial.offering_type);
+    }
     setActive(null);
     nav(`/search?${q.toString()}`);
   };
@@ -166,31 +171,31 @@ export function SearchBar({ initial, compact, stuck }: Props) {
             className={`search-bar__segment search-bar__segment--where${active === 'where' ? ' is-active' : ''}`}
             onClick={() => setActive('where')}
           >
-            <span className="search-bar__label">Where</span>
+            <span className="search-bar__label">مقصد</span>
             {active === 'where' ? (
               <input
                 className="search-bar__input"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
-                placeholder="Search destinations"
+                placeholder="کجا؟"
                 autoFocus
                 onClick={(e) => e.stopPropagation()}
               />
             ) : (
-              <span className="search-bar__value">{city || 'Search destinations'}</span>
+              <span className="search-bar__value">{city || 'کجا؟'}</span>
             )}
           </button>
           {active === 'where' && (
             <div className="search-bar__popover search-bar__popover--where">
               {recent.length > 0 && !city && (
                 <section className="dest-suggest">
-                  <h3 className="dest-suggest__title">Recent searches</h3>
+                  <h3 className="dest-suggest__title">جستجوهای اخیر</h3>
                   <ul className="dest-suggest__list">
                     {recent.map((d) => (
                       <li key={`${d.city}-${d.country}`}>
                         <button type="button" className="dest-suggest__item" onClick={() => pickDestination(d)}>
                           <span>{d.label}</span>
-                          <span className="muted">{d.listing_count} stays</span>
+                          <span className="muted">{d.listing_count} اقامتگاه</span>
                         </button>
                       </li>
                     ))}
@@ -199,7 +204,7 @@ export function SearchBar({ initial, compact, stuck }: Props) {
               )}
               {destinations.popular.length > 0 && (
                 <section className="dest-suggest">
-                  <h3 className="dest-suggest__title">{city ? 'Matching' : 'Popular destinations'}</h3>
+                  <h3 className="dest-suggest__title">{city ? 'نتایج نزدیک' : 'مقصدهای محبوب'}</h3>
                   <ul className="dest-suggest__list">
                     {(city ? destinations.browse : destinations.popular).map((d) => (
                       <li key={`${d.city}-${d.country}`}>
@@ -207,8 +212,8 @@ export function SearchBar({ initial, compact, stuck }: Props) {
                           <span>{d.label}</span>
                           <span className="muted">
                             {d.booking_count > 0
-                              ? `${d.booking_count} bookings`
-                              : `${d.listing_count} stays`}
+                              ? `${d.booking_count} رزرو`
+                              : `${d.listing_count} اقامتگاه`}
                           </span>
                         </button>
                       </li>
@@ -218,7 +223,7 @@ export function SearchBar({ initial, compact, stuck }: Props) {
               )}
               {!city && destinations.browse.length > destinations.popular.length && (
                 <section className="dest-suggest">
-                  <h3 className="dest-suggest__title">Browse all cities</h3>
+                  <h3 className="dest-suggest__title">همهٔ شهرها</h3>
                   <ul className="dest-suggest__list dest-suggest__list--compact">
                     {destinations.browse.slice(6).map((d) => (
                       <li key={`all-${d.city}-${d.country}`}>
@@ -244,7 +249,7 @@ export function SearchBar({ initial, compact, stuck }: Props) {
             className={`search-bar__segment search-bar__segment--when${active === 'when' ? ' is-active' : ''}`}
             onClick={() => setActive('when')}
           >
-            <span className="search-bar__label">When</span>
+            <span className="search-bar__label">تاریخ</span>
             <span className="search-bar__value">{formatShortRange(checkIn, checkOut)}</span>
           </button>
           {active === 'when' && (
@@ -279,7 +284,7 @@ export function SearchBar({ initial, compact, stuck }: Props) {
             className={`search-bar__segment search-bar__segment--who${active === 'who' ? ' is-active' : ''}`}
             onClick={() => setActive('who')}
           >
-            <span className="search-bar__label">Who</span>
+            <span className="search-bar__label">همراهان</span>
             <span className="search-bar__value">{formatWhoLabel(counts)}</span>
           </button>
           {active === 'who' && (
@@ -293,10 +298,10 @@ export function SearchBar({ initial, compact, stuck }: Props) {
       <button
         type="submit"
         className={`search-bar__btn btn btn-primary${expanded ? ' search-bar__btn--expanded' : ''}`}
-        aria-label="Search"
+        aria-label="جستجو"
       >
         <SearchIcon />
-        {expanded && <span className="search-bar__btn-label">Search</span>}
+        {expanded && <span className="search-bar__btn-label">بزن بریم</span>}
       </button>
     </form>
   );

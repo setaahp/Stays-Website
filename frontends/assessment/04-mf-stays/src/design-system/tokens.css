@@ -1,0 +1,93 @@
+/**
+ * ساباط — Design System Tokens
+ * Palette: فیروزهٔ خاکی (selected)
+ */
+
+:root {
+  /* —— Color —— */
+  --sabat-forest: #2c6b6a;
+  --sabat-forest-deep: #215554;
+  --sabat-olive: #6f9a96;
+  --sabat-sand: #d4a373;
+  --sabat-sand-soft: #ead7c4;
+  --sabat-cream: #f5f7f6;
+  --sabat-cream-deep: #e7efed;
+  --sabat-beige: #ebe6df;
+  --sabat-olive-tint: #d9e8e5;
+  --sabat-white: #ffffff;
+  --sabat-charcoal: #1e2a29;
+  --sabat-warm-gray: #5f6d6b;
+  --sabat-mist: #dce5e3;
+  --sabat-water: #5f9ea3;
+  --sabat-sun: #dcb07a;
+  --sabat-gold: #d4a373;
+  --sabat-error: #b85c4a;
+  --sabat-success: #3d6b54;
+
+  /* Legacy aliases (existing components) */
+  --brand: var(--sabat-forest);
+  --brand-dark: var(--sabat-forest-deep);
+  --brand-soft: #e2f1f0;
+  --lavender: var(--sabat-cream-deep);
+  --text: var(--sabat-charcoal);
+  --muted: var(--sabat-warm-gray);
+  --border: var(--sabat-mist);
+  --bg: var(--sabat-cream);
+  --surface: var(--sabat-cream-deep);
+  --surface-2: var(--sabat-white);
+
+  /* —— Typography —— */
+  --font-display: 'Estedad', 'Vazirmatn', system-ui, sans-serif;
+  --font-body: 'Vazirmatn', system-ui, sans-serif;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-bold: 700;
+  --lh-tight: 1.4;
+  --lh-body: 1.75;
+  --lh-relaxed: 1.9;
+
+  /* —— Spacing scale (8px base) —— */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --space-10: 128px;
+
+  /* —— Radius —— */
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius: 20px;
+  --radius-lg: 28px;
+  --radius-xl: 40px;
+  --radius-pill: 999px;
+  --radius-arch: 50% 50% 0 0 / 28% 28% 0 0;
+
+  /* —— Shadows —— */
+  --shadow-soft: 0 8px 28px rgba(44, 42, 38, 0.06);
+  --shadow: 0 10px 36px rgba(44, 42, 38, 0.08);
+  --shadow-lg: 0 18px 48px rgba(44, 42, 38, 0.12);
+  --shadow-lift: 0 22px 56px rgba(44, 107, 106, 0.16);
+
+  /* —— Motion —— */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast: 180ms;
+  --dur: 320ms;
+  --dur-slow: 560ms;
+  --dur-cinema: 900ms;
+
+  /* —— Layout —— */
+  --container: 1200px;
+  --header-h: 72px;
+  --header-demo-h: 40px;
+
+  font-family: var(--font-body);
+  color: var(--text);
+  background: var(--bg);
+  line-height: var(--lh-body);
+}

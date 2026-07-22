@@ -1,7 +1,7 @@
 import bcrypt from 'bcrypt';
 import { pool } from '../db.js';
-import { ensureBulkListings, refreshDemoListingPhotos } from './seedListings.js';
-import { ensureExperienceServiceListings } from './seedExperiences.js';
+import { ensureBulkListings, localizeExistingHomeListings, refreshDemoListingPhotos } from './seedListings.js';
+import { ensureExperienceServiceListings, localizeExistingOfferings } from './seedExperiences.js';
 import { ensureMockHostData } from './seedMockHosts.js';
 import { ensureRichDemoData } from './seedRichData.js';
 import { ensureDemoApprovalFlow } from './seedDemoApproval.js';
@@ -9,10 +9,10 @@ import { ensureDemoApprovalFlow } from './seedDemoApproval.js';
 const DEMO_PASSWORD = 'stays-demo';
 
 const DEMO_USERS = [
-  { email: 'guest@stays.demo', username: 'demo_guest', full_name: 'Demo Guest', is_host: false },
-  { email: 'host@stays.demo', username: 'demo_host', full_name: 'Arash Moradi', is_host: true },
-  { email: 'host.maryam@stays.demo', username: 'host_maryam', full_name: 'Maryam Kazemi', is_host: true },
-  { email: 'host.reza@stays.demo', username: 'host_reza', full_name: 'Reza Ahmadi', is_host: true },
+  { email: 'guest@stays.demo', username: 'demo_guest', full_name: 'مهمان نمونه', is_host: false },
+  { email: 'host@stays.demo', username: 'demo_host', full_name: 'محمد رضایی', is_host: true },
+  { email: 'host.maryam@stays.demo', username: 'host_maryam', full_name: 'مریم کاظمی', is_host: true },
+  { email: 'host.reza@stays.demo', username: 'host_reza', full_name: 'رضا احمدی', is_host: true },
 ];
 
 export async function seedDemoData(): Promise<void> {
@@ -27,8 +27,10 @@ export async function seedDemoData(): Promise<void> {
     const hostId = host.rows[0]?.id;
     if (hostId) {
       await ensureBulkListings(hostId);
+      await localizeExistingHomeListings(hostId);
       await refreshDemoListingPhotos(hostId);
       await ensureExperienceServiceListings(hostId);
+      await localizeExistingOfferings(hostId);
       const counts = await pool.query<{ offering_type: string; c: number }>(
         `SELECT offering_type, COUNT(*)::int AS c FROM stays.listings WHERE host_id = $1 GROUP BY offering_type`,
         [hostId],
@@ -72,8 +74,10 @@ export async function seedDemoData(): Promise<void> {
   const guestId = userIds.get('guest@stays.demo');
   if (hostId) {
     await ensureBulkListings(hostId);
+    await localizeExistingHomeListings(hostId);
     await refreshDemoListingPhotos(hostId);
     await ensureExperienceServiceListings(hostId);
+    await localizeExistingOfferings(hostId);
     const demoListingId = await ensureDemoApprovalFlow(hostId);
     console.log(`[stays] demo approval listing #${demoListingId} (instant_book=false)`);
   }

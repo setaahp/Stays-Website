@@ -54,7 +54,8 @@ export const STAYS_FORM_ROUTES: Record<string, { page: string; label: string }> 
 
   'stays.booking.service.form.v1': { page: '/listing/:id', label: 'Service request' },
 
-  'stays.host.sessions.form.v1': { page: '/host/sessions', label: 'Session manager' },
+  // Session manager is not a separate host dashboard — reservations covers host inbox
+  'stays.host.sessions.form.v1': { page: '/host/reservations', label: 'Host reservations (sessions via listing)' },
 
   'stays.host.service.queue.form.v1': { page: '/host/reservations', label: 'Service requests' },
 

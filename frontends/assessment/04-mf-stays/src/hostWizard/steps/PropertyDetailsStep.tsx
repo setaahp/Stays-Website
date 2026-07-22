@@ -10,7 +10,7 @@ export function PropertyDetailsStep({ form, onChange }: Props) {
   return (
     <div className="host-wizard-stack">
       <section>
-        <h2 className="host-wizard__subtitle">Which of these best describes your place?</h2>
+        <h2 className="host-wizard__subtitle">کدام مورد جای تو را بهتر توصیف می‌کند؟</h2>
         <div className="host-wizard-cards host-wizard-cards--3">
           {PROPERTY_TYPES.map((pt) => (
             <button
@@ -26,7 +26,7 @@ export function PropertyDetailsStep({ form, onChange }: Props) {
       </section>
 
       <section>
-        <h2 className="host-wizard__subtitle">What type of place will guests have?</h2>
+        <h2 className="host-wizard__subtitle">مهمان چه فضایی در اختیار دارد؟</h2>
         <div className="host-wizard-cards host-wizard-cards--1">
           {ROOM_TYPES.map((rt) => (
             <button
@@ -45,23 +45,23 @@ export function PropertyDetailsStep({ form, onChange }: Props) {
       </section>
 
       <label className="field">
-        Listing title <span className="muted">(optional — we can suggest one later)</span>
+        عنوان آگهی <span className="muted">(اختیاری — بعداً پیشنهاد می‌دهیم)</span>
         <input
           className="input"
           value={form.title}
           onChange={(e) => onChange({ title: e.target.value })}
-          placeholder="Cozy apartment in Tehran"
+          placeholder="آپارتمان دنج در تهران"
         />
       </label>
 
       <label className="field">
-        Description
+        توضیحات
         <textarea
           className="input"
           rows={4}
           value={form.description}
           onChange={(e) => onChange({ description: e.target.value })}
-          placeholder="What makes your place special?"
+          placeholder="چه چیزی جای تو را خاص می‌کند؟"
         />
       </label>
     </div>

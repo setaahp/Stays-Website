@@ -35,7 +35,7 @@ function listingToForm(d: Listing): HostWizardForm {
     title: d.title === 'Draft listing' ? '' : d.title || '',
     description: d.description || '',
     city: d.city || '',
-    country: d.country || 'Iran',
+    country: d.country || 'ایران',
     address: d.address || '',
     latitude: d.latitude ?? null,
     longitude: d.longitude ?? null,
@@ -198,7 +198,7 @@ export function useHostWizard(userId: number | undefined) {
         if (session.listing_id) q.set('draftId', String(session.listing_id));
         setSearch(q, { replace: true });
       } catch (e: unknown) {
-        setError(e instanceof Error ? e.message : 'Could not start workflow');
+        setError(e instanceof Error ? e.message : 'شروع فرایند ممکن نشد');
       } finally {
         setHydrated(true);
       }
@@ -265,7 +265,7 @@ export function useHostWizard(userId: number | undefined) {
         setError(err.message);
         goToStep(err.expected_step as WizardStep, workflowId, draftId);
       } else {
-        setError(err.message || 'Could not advance workflow');
+        setError(err.message || 'ادامهٔ فرایند ممکن نشد');
       }
     } finally {
       setSaving(false);
@@ -281,14 +281,14 @@ export function useHostWizard(userId: number | undefined) {
       await refreshProgress(workflowId, res.data.current_step);
       goToStep(res.data.current_step as WizardStep, workflowId, draftId);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Could not go back');
+      setError(e instanceof Error ? e.message : 'بازگشت ممکن نشد');
     } finally {
       setSaving(false);
     }
   };
 
   const saveDraft = async (nextForm = form): Promise<number> => {
-    if (!workflowId) throw new Error('No active workflow');
+    if (!workflowId) throw new Error('فرایند فعالی وجود ندارد');
     const res = await staysApi.workflowSync(workflowId, {
       step,
       data: formToStepPayload(nextForm),
@@ -306,7 +306,7 @@ export function useHostWizard(userId: number | undefined) {
       clearWizardState();
       nav('/host/listings');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Could not save draft');
+      setError(e instanceof Error ? e.message : 'ذخیرهٔ پیش‌نویس ممکن نشد');
     } finally {
       setSaving(false);
     }
@@ -320,7 +320,7 @@ export function useHostWizard(userId: number | undefined) {
     try {
       await saveDraft(demo);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Could not apply demo data');
+      setError(e instanceof Error ? e.message : 'اعمال دادهٔ نمونه ممکن نشد');
     } finally {
       setSaving(false);
     }
@@ -345,7 +345,7 @@ export function useHostWizard(userId: number | undefined) {
         setError(err.message);
         goToStep(err.expected_step as WizardStep, workflowId, draftId);
       } else {
-        setError(err.message || 'Could not publish');
+        setError(err.message || 'انتشار ممکن نشد');
       }
     } finally {
       setSaving(false);

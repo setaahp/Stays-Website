@@ -25,11 +25,11 @@ export function PhotosStep({ form, onChange }: Props) {
       setFileError(null);
       Array.from(files).forEach((file) => {
         if (!file.type.startsWith('image/')) {
-          setFileError('Only image files are supported.');
+          setFileError('فقط فایل تصویری پشتیبانی می‌شود.');
           return;
         }
         if (file.size > MAX_FILE_BYTES) {
-          setFileError('Image too large (max 800KB). Paste a URL instead.');
+          setFileError('حجم تصویر زیاد است (حداکثر ۸۰۰ کیلوبایت). به‌جای آن لینک بگذار.');
           return;
         }
         const reader = new FileReader();
@@ -83,8 +83,8 @@ export function PhotosStep({ form, onChange }: Props) {
           <path d="M24 8v24M12 20l12-12 12 12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
           <path d="M8 36h32" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
         </svg>
-        <strong>Drag & drop photos here</strong>
-        <span className="muted">or click to browse · JPG, PNG up to 800KB</span>
+        <strong>عکس‌ها را اینجا بکش و رها کن</strong>
+        <span className="muted">یا کلیک کن · JPG، PNG تا ۸۰۰ کیلوبایت</span>
       </div>
 
       <div className="host-wizard-url-row">
@@ -92,7 +92,7 @@ export function PhotosStep({ form, onChange }: Props) {
           className="input"
           value={urlInput}
           onChange={(e) => setUrlInput(e.target.value)}
-          placeholder="Or paste an image URL"
+          placeholder="یا لینک تصویر را بچسبان"
         />
         <button
           type="button"
@@ -102,7 +102,7 @@ export function PhotosStep({ form, onChange }: Props) {
             setUrlInput('');
           }}
         >
-          Add URL
+          افزودن لینک
         </button>
       </div>
 
@@ -112,17 +112,22 @@ export function PhotosStep({ form, onChange }: Props) {
         <div className="host-wizard-photo-grid">
           {form.photos.map((url, i) => (
             <figure key={`${url.slice(0, 32)}-${i}`} className="host-wizard-photo-thumb">
-              <img src={url} alt={`Upload ${i + 1}`} />
-              <button type="button" className="host-wizard-photo-thumb__remove" onClick={() => removeAt(i)} aria-label="Remove">
+              <img src={url} alt={`عکس ${i + 1}`} />
+              <button
+                type="button"
+                className="host-wizard-photo-thumb__remove"
+                onClick={() => removeAt(i)}
+                aria-label="حذف"
+              >
                 ×
               </button>
-              {i === 0 && <span className="host-wizard-photo-thumb__cover">Cover</span>}
+              {i === 0 && <span className="host-wizard-photo-thumb__cover">جلد</span>}
             </figure>
           ))}
         </div>
       )}
 
-      <p className="muted">{form.photos.length} photo{form.photos.length === 1 ? '' : 's'} added</p>
+      <p className="muted">{form.photos.length.toLocaleString('fa-IR')} عکس اضافه شد</p>
     </div>
   );
 }

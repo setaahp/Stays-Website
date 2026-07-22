@@ -9,7 +9,7 @@ const ESSENTIALS = new Set([
   'breakfast',
 ]);
 
-const FEATURES = new Set(['pool', 'parking', 'elevator', 'beach_access']);
+const FEATURES = new Set(['pool', 'parking', 'elevator', 'beach_access', 'yard', 'bbq']);
 
 const SAFETY = new Set([
   'smoke_alarm',
@@ -39,9 +39,9 @@ export function groupAmenities(amenities: string[]): AmenityGroup[] {
   }
 
   const groups: AmenityGroup[] = [];
-  if (essentials.length) groups.push({ title: 'Essentials', items: essentials });
-  if (features.length) groups.push({ title: 'Features', items: features });
-  if (safety.length) groups.push({ title: 'Safety', items: safety });
-  if (more.length) groups.push({ title: 'More', items: more });
+  if (essentials.length) groups.push({ title: 'ضروری‌ها', items: essentials });
+  if (features.length) groups.push({ title: 'امکانات', items: features });
+  if (safety.length) groups.push({ title: 'ایمنی', items: safety });
+  if (more.length) groups.push({ title: 'سایر', items: more });
   return groups;
 }

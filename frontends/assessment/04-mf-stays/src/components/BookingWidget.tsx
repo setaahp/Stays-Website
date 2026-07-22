@@ -8,6 +8,7 @@ import { en, t } from '../i18n/en';
 
 import { selectDateRange } from '../utils/dateSelection';
 import { compareIso, nightsBetween } from '../utils/dates';
+import { formatJalaliShort } from '../utils/jalaali';
 
 
 
@@ -65,8 +66,7 @@ type Props = {
 
 function formatShortDate(iso: string) {
   if (!iso) return '';
-  const d = new Date(`${iso}T12:00:00`);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return formatJalaliShort(iso);
 }
 
 
@@ -396,12 +396,12 @@ export function BookingWidget({
 
         {onMessageToHostChange && (
           <label className="booking-message-host">
-            <span className="booking-date-trigger__label">Message to host</span>
+            <span className="booking-date-trigger__label">پیام به میزبان</span>
             <textarea
               className="input booking-message-host__input"
               rows={2}
               maxLength={500}
-              placeholder="Share arrival time or special requests (optional)"
+              placeholder="ساعت ورود یا درخواست خاص (اختیاری)"
               value={messageToHost}
               onChange={(e) => onMessageToHostChange(e.target.value)}
             />

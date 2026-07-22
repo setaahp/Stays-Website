@@ -7,6 +7,8 @@ import {
   type GuestCounts,
 } from './GuestCountsPicker';
 import { en } from '../i18n/en';
+import { formatJalaliShort } from '../utils/jalaali';
+import { toIsoDate } from '../utils/dates';
 
 type ServiceType = { id: string; label: string; price: number };
 
@@ -26,9 +28,10 @@ type Props = {
 
 function formatSlot(s: ListingSession): string {
   const start = new Date(s.starts_at);
-  const day = start.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-  const time = start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  return `${day} · ${time} — ${s.label ?? 'Available'}`;
+  const iso = toIsoDate(start.getFullYear(), start.getMonth() + 1, start.getDate());
+  const day = formatJalaliShort(iso);
+  const time = start.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
+  return `${day} · ${time} — ${s.label ?? 'آزاد'}`;
 }
 
 export function ServiceBookingWidget({

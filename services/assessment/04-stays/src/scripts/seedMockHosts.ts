@@ -27,29 +27,29 @@ const HOST_PROFILES: HostProfile[] = [
   {
     email: 'host@stays.demo',
     username: 'demo_host',
-    full_name: 'Arash Moradi',
+    full_name: 'محمد رضایی',
     avatar_url: 'https://i.pravatar.cc/150?u=arash-host',
     member_since: '2018-06-12T10:00:00Z',
   },
   {
     email: 'host.maryam@stays.demo',
     username: 'host_maryam',
-    full_name: 'Maryam Kazemi',
+    full_name: 'مریم کاظمی',
     avatar_url: 'https://i.pravatar.cc/150?u=maryam-host',
     member_since: '2020-03-08T10:00:00Z',
   },
   {
     email: 'host.reza@stays.demo',
     username: 'host_reza',
-    full_name: 'Reza Ahmadi',
+    full_name: 'رضا احمدی',
     avatar_url: 'https://i.pravatar.cc/150?u=reza-host',
     member_since: '2022-11-20T10:00:00Z',
   },
 ];
 
 const EXTRA_GUESTS = [
-  { email: 'guest.sara@stays.demo', username: 'guest_sara', full_name: 'Sara Nouri' },
-  { email: 'guest.ali@stays.demo', username: 'guest_ali', full_name: 'Ali Hosseini' },
+  { email: 'guest.sara@stays.demo', username: 'guest_sara', full_name: 'سارا نوری' },
+  { email: 'guest.ali@stays.demo', username: 'guest_ali', full_name: 'علی حسینی' },
 ];
 
 const MARYAM_LISTINGS: HostListingSeed[] = [

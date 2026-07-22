@@ -4,19 +4,24 @@ type Props = {
   offeringLabel: string;
 };
 
+const OFFERING_FA: Record<string, string> = {
+  experience: 'تجربه',
+  service: 'خدمت',
+};
+
 export function NotesStep({ value, onChange, offeringLabel }: Props) {
+  const label = OFFERING_FA[offeringLabel] ?? offeringLabel;
   return (
     <div className="host-wizard-stack">
       <p className="muted">
-        Optional — tell guests anything else about your {offeringLabel}: what to bring, language, accessibility,
-        etc.
+        اختیاری — هر چیزی دربارهٔ {label} که مهمان باید بداند: چه بیاورد، زبان، دسترسی‌پذیری و غیره.
       </p>
       <label className="field">
-        Additional details
+        جزئیات بیشتر
         <textarea
           className="input"
           rows={6}
-          placeholder="Guests should wear comfortable shoes. We speak Persian and English."
+          placeholder="کفش راحت بپوشید. فارسی و انگلیسی صحبت می‌کنیم."
           value={value}
           onChange={(e) => onChange(e.target.value)}
         />

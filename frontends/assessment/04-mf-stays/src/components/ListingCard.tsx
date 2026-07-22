@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import type { Listing } from '../api/client';
+import { fa } from '../i18n/fa';
 
 type Props = {
   listing: Listing;
@@ -10,19 +11,21 @@ type Props = {
 function priceLabel(listing: Listing): { amount: number; unit: string } {
   const offering = listing.offering_type ?? 'home';
   if (offering === 'experience') {
-    return { amount: listing.price_per_night, unit: 'person' };
+    return { amount: listing.price_per_night, unit: fa.card.person };
   }
   if (offering === 'service') {
-    return { amount: listing.price_per_night, unit: 'from' };
+    return { amount: listing.price_per_night, unit: fa.card.from };
   }
-  return { amount: listing.price_per_night, unit: 'night' };
+  return { amount: listing.price_per_night, unit: fa.card.night };
 }
 
 export function ListingCard({ listing, compact, onToggleWishlist }: Props) {
-  const photo = listing.photos?.[0] || 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=800';
+  const photo =
+    listing.photos?.[0] ||
+    'https://images.unsplash.com/photo-1502672260266-1c1ef2d936bb?auto=format&fit=crop&w=800&q=80';
   const rating = listing.avg_rating ? Number(listing.avg_rating).toFixed(1) : null;
   const reviewCount = listing.review_count ?? 0;
-  const locationLine = [listing.city, listing.country].filter(Boolean).join(', ');
+  const locationLine = [listing.city, listing.country].filter(Boolean).join('، ');
   const { amount, unit } = priceLabel(listing);
   const offering = listing.offering_type ?? 'home';
 
@@ -36,7 +39,7 @@ export function ListingCard({ listing, compact, onToggleWishlist }: Props) {
           <button
             type="button"
             className="listing-card__wish"
-            aria-label="Wishlist"
+            aria-label={fa.card.wishlist}
             onClick={(e) => {
               e.preventDefault();
               onToggleWishlist(listing.id, !!listing.is_wishlisted);
@@ -60,12 +63,12 @@ export function ListingCard({ listing, compact, onToggleWishlist }: Props) {
         </div>
         <p className="listing-card__address">{locationLine}</p>
         <p className="listing-card__price">
-          <strong>${amount}</strong>
+          <strong>{amount.toLocaleString('fa-IR')}</strong>
           <span className="muted listing-card__price-unit">
-            {unit === 'from' ? ' from' : ` / ${unit}`}
+            {unit === fa.card.from ? ` ${unit}` : ` / ${unit}`}
           </span>
           {listing.instant_book && offering === 'home' && (
-            <span className="listing-card__badge">Instant</span>
+            <span className="listing-card__badge">{fa.card.instant}</span>
           )}
         </p>
       </Link>

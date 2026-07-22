@@ -89,6 +89,20 @@ router.get('/', optionalAuth, async (req, res) => {
     params.push(roomType);
     i++;
   }
+
+  const offeringRaw =
+    typeof req.query.offering_type === 'string'
+      ? req.query.offering_type
+      : typeof req.query.offering === 'string'
+        ? req.query.offering
+        : '';
+  const offeringType = ['home', 'experience', 'service'].includes(offeringRaw) ? offeringRaw : null;
+  if (offeringType) {
+    where += ` AND COALESCE(l.offering_type, 'home') = $${i}`;
+    params.push(offeringType);
+    i++;
+  }
+
   if (checkIn && checkOut) {
     where += ` AND NOT EXISTS (
       SELECT 1 FROM stays.bookings b
@@ -131,7 +145,7 @@ router.get('/', optionalAuth, async (req, res) => {
   `;
   const rows = await pool.query(sql, params);
   const wishSet = userId ? await getWishlistedListingIds(userId) : new Set<number>();
-  if (userId && (city || checkIn || checkOut || roomType)) {
+  if (userId && (city || checkIn || checkOut || roomType || offeringType)) {
     onGuestDiscovery(
       userId,
       {
@@ -139,6 +153,7 @@ router.get('/', optionalAuth, async (req, res) => {
         ...(checkIn ? { check_in: checkIn } : {}),
         ...(checkOut ? { check_out: checkOut } : {}),
         ...(roomType ? { room_type: roomType } : {}),
+        ...(offeringType ? { offering_type: offeringType } : {}),
       },
     );
   }

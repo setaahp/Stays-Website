@@ -21,22 +21,24 @@ export type ListingSeed = {
 
 const TARGET_LISTING_COUNT = 50;
 
-export const CITIES: Array<{ city: string; country: string; area: string }> = [
-  { city: 'Tehran', country: 'Iran', area: 'Vanak' },
-  { city: 'Tehran', country: 'Iran', area: 'Tajrish' },
-  { city: 'Tehran', country: 'Iran', area: 'Saadat Abad' },
-  { city: 'Isfahan', country: 'Iran', area: 'Old town' },
-  { city: 'Isfahan', country: 'Iran', area: 'Jolfa' },
-  { city: 'Shiraz', country: 'Iran', area: 'Hafez district' },
-  { city: 'Shiraz', country: 'Iran', area: 'Eram Garden area' },
-  { city: 'Mashhad', country: 'Iran', area: 'City center' },
-  { city: 'Tabriz', country: 'Iran', area: 'El Goli' },
-  { city: 'Bandar Abbas', country: 'Iran', area: 'Coast road' },
-  { city: 'Kish', country: 'Iran', area: 'Marine boulevard' },
-  { city: 'Yazd', country: 'Iran', area: 'Historic lanes' },
-  { city: 'Rasht', country: 'Iran', area: 'Sardar Jangal' },
-  { city: 'Qom', country: 'Iran', area: 'Near shrine' },
-  { city: 'Kerman', country: 'Iran', area: 'Bazaar quarter' },
+/** شهر و محلهٔ فارسی برای نمایش در UI */
+export const CITIES: Array<{ city: string; country: string; area: string; photoKey: string }> = [
+  { city: 'تهران', country: 'ایران', area: 'ونک', photoKey: 'Tehran' },
+  { city: 'تهران', country: 'ایران', area: 'تجریش', photoKey: 'Tehran' },
+  { city: 'تهران', country: 'ایران', area: 'سعادت‌آباد', photoKey: 'Tehran' },
+  { city: 'اصفهان', country: 'ایران', area: 'نقش جهان', photoKey: 'Isfahan' },
+  { city: 'اصفهان', country: 'ایران', area: 'جلفا', photoKey: 'Isfahan' },
+  { city: 'شیراز', country: 'ایران', area: 'حافظیه', photoKey: 'Shiraz' },
+  { city: 'شیراز', country: 'ایران', area: 'باغ ارم', photoKey: 'Shiraz' },
+  { city: 'مشهد', country: 'ایران', area: 'مرکز شهر', photoKey: 'Mashhad' },
+  { city: 'تبریز', country: 'ایران', area: 'ائل‌گلی', photoKey: 'Tabriz' },
+  { city: 'بندرعباس', country: 'ایران', area: 'ساحل', photoKey: 'Bandar Abbas' },
+  { city: 'کیش', country: 'ایران', area: 'بلوار ساحلی', photoKey: 'Kish' },
+  { city: 'یزد', country: 'ایران', area: 'بافت تاریخی', photoKey: 'Yazd' },
+  { city: 'رشت', country: 'ایران', area: 'سردار جنگل', photoKey: 'Rasht' },
+  { city: 'ماسوله', country: 'ایران', area: 'گیلان', photoKey: 'Rasht' },
+  { city: 'قم', country: 'ایران', area: 'نزدیک حرم', photoKey: 'Qom' },
+  { city: 'کرمان', country: 'ایران', area: 'بازار', photoKey: 'Kerman' },
 ];
 
 /** Real city photos from Wikimedia Commons (Iran landmarks & streets) */
@@ -124,6 +126,21 @@ const DEFAULT_PHOTOS = CITY_PHOTOS.Tehran!;
 
 const PROPERTY_TYPES = ['apartment', 'house', 'villa', 'townhouse', 'cabin'] as const;
 const ROOM_TYPES = ['entire_place', 'private_room', 'shared_room'] as const;
+
+const PROPERTY_FA: Record<string, string> = {
+  apartment: 'آپارتمان',
+  house: 'خانه',
+  villa: 'ویلا',
+  townhouse: 'خانهٔ دوبلکس',
+  cabin: 'کلبه',
+};
+
+const ROOM_FA: Record<string, string> = {
+  entire_place: 'کل واحد',
+  private_room: 'اتاق خصوصی',
+  shared_room: 'اتاق مشترک',
+};
+
 const AMENITY_POOL = [
   'wifi',
   'kitchen',
@@ -137,19 +154,21 @@ const AMENITY_POOL = [
   'tv',
   'heating',
   'elevator',
+  'yard',
+  'bbq',
 ];
 
 const TITLE_STEMS = [
-  'Bright {type} in {city}',
-  'Cozy stay in {area}, {city}',
-  'Stylish {type} with city views',
-  'Quiet retreat near {area}',
-  'Family-friendly home in {city}',
-  'Designer {type} in {city}',
-  'Sunny corner unit in {area}',
-  'Walkable {type} in {city}',
-  'Newly renovated space in {city}',
-  'Charming {type} by {area}',
+  'اقامتگاه بوم‌گردی {area}',
+  '{type} دنج در {city}',
+  'خانهٔ سنتی نزدیک {area}',
+  'ویلای آرام در {city}',
+  'اقامتگاه ماه‌نشین — {city}',
+  '{type} با چشم‌انداز در {area}',
+  'خانهٔ چوبی در {city}',
+  'اقامتگاه خانوادگی {area}',
+  'سوئیت روشن در {city}',
+  'پناهگاه آرام نزدیک {area}',
 ];
 
 function pick<T>(arr: readonly T[], index: number): T {
@@ -157,7 +176,8 @@ function pick<T>(arr: readonly T[], index: number): T {
 }
 
 export function photosForCity(city: string, listingId: number): string[] {
-  const pool = CITY_PHOTOS[city] ?? DEFAULT_PHOTOS;
+  const loc = CITIES.find((c) => c.city === city);
+  const pool = CITY_PHOTOS[loc?.photoKey ?? city] ?? DEFAULT_PHOTOS;
   const count = 5 + (listingId % 4);
   const photos: string[] = [];
   const offset = listingId % pool.length;
@@ -173,7 +193,7 @@ function pickPhotos(city: string, index: number): string[] {
 }
 
 function pickAmenities(index: number): string[] {
-  const count = 3 + (index % 5);
+  const count = 4 + (index % 5);
   const out: string[] = [];
   for (let i = 0; i < count; i++) {
     const a = pick(AMENITY_POOL, index + i);
@@ -189,23 +209,25 @@ export function generateListingSeeds(count: number, startIndex = 0): ListingSeed
     const loc = pick(CITIES, n);
     const property_type = pick(PROPERTY_TYPES, n);
     const room_type = pick(ROOM_TYPES, n);
+    const typeFa = PROPERTY_FA[property_type] ?? 'اقامتگاه';
     const stem = pick(TITLE_STEMS, n)
       .replace('{city}', loc.city)
       .replace('{area}', loc.area)
-      .replace('{type}', property_type.replace('_', ' '));
+      .replace('{type}', typeFa);
     const bedrooms = 1 + (n % 4);
     const beds = bedrooms + (n % 2);
     const baths = 1 + (n % 3);
     const max_guests = Math.min(8, beds + 1 + (n % 3));
     const price = 30 + (n % 12) * 15 + (room_type === 'entire_place' ? 20 : 0);
+    const roomFa = ROOM_FA[room_type] ?? 'فضا';
     listings.push({
       title: stem,
-      description: `Welcoming ${room_type.replace(/_/g, ' ')} in ${loc.area}, ${loc.city}. Great for short trips and longer stays. Listing #${n + 1}.`,
+      description: `${roomFa} سنتی با چشم‌انداز زیبا در ${loc.area}، ${loc.city}. فضایی آرام با امکانات کامل برای اقامت کوتاه یا بلندمدت. مناسب خانواده و سفرهای دونفره.`,
       property_type,
       room_type,
       city: loc.city,
       country: loc.country,
-      address: `${loc.city}, ${loc.area}`,
+      address: `${loc.area}، ${loc.city}`,
       price_per_night: price,
       cleaning_fee: 5 + (n % 4) * 5,
       max_guests,
@@ -261,6 +283,37 @@ export async function ensureBulkListings(hostId: number): Promise<void> {
   }
 
   console.log(`[stays] added ${needed} listings (${have} → ${TARGET_LISTING_COUNT})`);
+}
+
+/** Rewrite existing demo home listings to Persian copy (keeps ids/photos mapping). */
+export async function localizeExistingHomeListings(hostId: number): Promise<void> {
+  const rows = await pool.query<{ id: number }>(
+    `SELECT id FROM stays.listings WHERE host_id = $1 AND offering_type = 'home' ORDER BY id`,
+    [hostId],
+  );
+  if (!rows.rowCount) return;
+
+  for (let i = 0; i < rows.rows.length; i++) {
+    const id = rows.rows[i]!.id;
+    const seed = generateListingSeeds(1, i)[0]!;
+    await pool.query(
+      `UPDATE stays.listings SET
+        title = $1, description = $2, city = $3, country = $4, address = $5,
+        amenities = $6::jsonb, photos = $7::jsonb, updated_at = NOW()
+       WHERE id = $8`,
+      [
+        seed.title,
+        seed.description,
+        seed.city,
+        seed.country,
+        seed.address,
+        JSON.stringify(seed.amenities),
+        JSON.stringify(photosForCity(seed.city, id)),
+        id,
+      ],
+    );
+  }
+  console.log(`[stays] localized ${rows.rowCount} home listings to Persian`);
 }
 
 export async function refreshDemoListingPhotos(hostId: number): Promise<void> {

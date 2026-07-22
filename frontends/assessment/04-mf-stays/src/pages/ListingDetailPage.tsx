@@ -15,12 +15,15 @@ import { type GuestCounts, totalPayingGuests } from '../components/GuestCountsPi
 import { AmenitiesSection } from '../components/AmenitiesSection';
 import { HostTrustCard } from '../components/HostTrustCard';
 import { en, t } from '../i18n/en';
+import { fa } from '../i18n/fa';
+import { ListingRow } from '../components/ListingRow';
 import { selectDateRange } from '../utils/dateSelection';
 import { calendarDaysFromServer, isDateAvailableForCheckout, isDateAvailableForSelection, type AvailabilitySnapshot } from '../utils/availability';
 import type { DayStatus } from '../components/AvailabilityCalendar';
 import { pushRecentListing } from '../utils/recentListings';
 import { compareIso, nightsBetween } from '../utils/dates';
 import { ensureGuestBooker } from '../utils/ensureGuestBooker';
+import { todayJalali } from '../utils/jalaali';
 
 const AMENITY_PREVIEW = 8;
 
@@ -42,9 +45,9 @@ export function ListingDetailPage() {
   const [booking, setBooking] = useState(false);
   const [messageToHost, setMessageToHost] = useState('');
   const [showAllAmenities, setShowAllAmenities] = useState(false);
-  const now = new Date();
-  const [calYear, setCalYear] = useState(now.getFullYear());
-  const [calMonth, setCalMonth] = useState(now.getMonth() + 1);
+  const todayJ = todayJalali();
+  const [calYear, setCalYear] = useState(todayJ.year);
+  const [calMonth, setCalMonth] = useState(todayJ.month);
   const [availDays, setAvailDays] = useState<AvailabilityMap>({});
   const [availSnapshot, setAvailSnapshot] = useState<AvailabilitySnapshot>({
     days: {},
@@ -52,6 +55,7 @@ export function ListingDetailPage() {
     my_pending_requests: [],
   });
   const [datesHeld, setDatesHeld] = useState(false);
+  const [nearby, setNearby] = useState<Listing[]>([]);
   const lockIdRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -62,6 +66,18 @@ export function ListingDetailPage() {
         setListing(r.data);
         setReviews(r.reviews);
         pushRecentListing(Number(id));
+        if (r.data.city) {
+          staysApi
+            .searchListings({ city: r.data.city, guests: '1' })
+            .then((near) =>
+              setNearby(
+                near.data
+                  .filter((l) => l.id !== r.data.id && (l.offering_type === 'experience' || l.offering_type === 'home'))
+                  .slice(0, 8),
+              ),
+            )
+            .catch(() => setNearby([]));
+        }
       })
       .catch((e) => setError(e.message));
   }, [id]);
@@ -187,7 +203,7 @@ export function ListingDetailPage() {
       });
       nav('/trips');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Booking failed');
+      setError(err instanceof Error ? err.message : fa.detail.bookingTaken);
     } finally {
       setBooking(false);
     }
@@ -222,7 +238,9 @@ export function ListingDetailPage() {
       });
       nav('/trips', { state: { awaitingHost: true } });
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Request failed');
+      setError(
+        err instanceof Error ? err.message : fa.detail.bookingTaken,
+      );
     } finally {
       setBooking(false);
     }
@@ -263,7 +281,7 @@ export function ListingDetailPage() {
         res.data.status === 'pending' || res.data.status === 'pending_approval';
       nav('/trips', awaiting ? { state: { awaitingHost: true } } : undefined);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Booking failed');
+      setError(err instanceof Error ? err.message : fa.detail.bookingTaken);
     } finally {
       setBooking(false);
     }
@@ -284,71 +302,134 @@ export function ListingDetailPage() {
   const photos = listing.photos?.length
     ? listing.photos
     : ['https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=1200'];
-  const cityLine = `${listing.city}, ${listing.country}`;
+  const cityLine = `${listing.city}، ${listing.country}`;
   const host = listing.host_profile;
   const visibleAmenities = showAllAmenities
     ? listing.amenities
     : listing.amenities.slice(0, AMENITY_PREVIEW);
   const policyLabel =
     listing.cancellation_policy === 'flexible'
-      ? 'Free cancellation up to 24 hours before check-in.'
+      ? 'لغو رایگان تا ۲۴ ساعت قبل از ورود.'
       : listing.cancellation_policy === 'strict'
-        ? 'Cancel up to 14 days before check-in for a 50% refund.'
-        : 'Cancel up to 5 days before check-in for a 50% refund.';
+        ? 'تا ۱۴ روز قبل از ورود می‌توانی با ۵۰٪ بازگشت وجه لغو کنی.'
+        : 'تا ۵ روز قبل از ورود می‌توانی با ۵۰٪ بازگشت وجه لغو کنی.';
 
-  const priceUnit = isExperience ? 'person' : isService ? 'session' : en.detail.perNight;
+  const priceUnit = isExperience ? 'نفر' : isService ? 'جلسه' : en.detail.perNight;
   const priceAmount = listing.price_per_night;
   const nights = checkIn && checkOut ? nightsBetween(checkIn, checkOut) : 0;
   const staySubtotal = nights * priceAmount;
   const stayServiceFee = Math.round(staySubtotal * 0.12);
   const stayTotal = staySubtotal + (listing.cleaning_fee ?? 0) + stayServiceFee;
+  const hostName = listing.host_name ?? host?.full_name ?? 'میزبان';
+
+  const bookingPanel = (
+    <div className="booking-sticky">
+      <header className="booking-sticky__intro">
+        <h1 className="booking-sticky__title">{listing.title}</h1>
+        <div className="booking-sticky__meta">
+          {listing.avg_rating ? (
+            <a href="#reviews" className="detail-rating-link">
+              ★ {Number(listing.avg_rating).toFixed(1)} ·{' '}
+              {t(en.detail.reviewsCount, { count: reviews.length })}
+            </a>
+          ) : (
+            <span className="muted">هنوز امتیازی ثبت نشده</span>
+          )}
+          <span className="muted">{cityLine}</span>
+        </div>
+        <p className="booking-sticky__price-line">
+          <strong>{priceAmount.toLocaleString('fa-IR')}</strong>
+          <span className="muted"> / {priceUnit}</span>
+          {listing.instant_book && <span className="listing-card__badge">{en.detail.instantBook}</span>}
+        </p>
+        <p className="booking-sticky__host muted">
+          {t(en.detail.hostedBy, { name: hostName })}
+        </p>
+        <p className="booking-sticky__stats muted">
+          {isHome ? (
+            <>
+              {listing.max_guests} {en.detail.guests} · {listing.bedrooms} {en.detail.bedrooms} ·{' '}
+              {listing.beds} {en.detail.beds} · {listing.baths} {en.detail.baths}
+            </>
+          ) : isExperience ? (
+            <>
+              تا {listing.max_guests} مهمان در هر نشست
+              {listing.duration_minutes ? ` · ${listing.duration_minutes} دقیقه` : ''}
+            </>
+          ) : (
+            <>خدمت در محل · از {priceAmount.toLocaleString('fa-IR')}</>
+          )}
+        </p>
+      </header>
+      {isExperience ? (
+        <ExperienceBookingWidget
+          listingId={listing.id}
+          pricePerPerson={listing.price_per_night}
+          maxGuests={listing.max_guests}
+          guestCounts={guestCounts}
+          onGuestCountsChange={setGuestCounts}
+          onBook={onBookExperience}
+          booking={booking}
+          error={error}
+        />
+      ) : isService ? (
+        <ServiceBookingWidget
+          listing={listing}
+          guestCounts={guestCounts}
+          onGuestCountsChange={setGuestCounts}
+          onBook={onBookService}
+          booking={booking}
+          error={error}
+        />
+      ) : (
+        <BookingWidget
+          pricePerNight={listing.price_per_night}
+          cleaningFee={listing.cleaning_fee ?? 0}
+          maxGuests={listing.max_guests}
+          instantBook={!!listing.instant_book}
+          checkIn={checkIn}
+          checkOut={checkOut}
+          guestCounts={guestCounts}
+          availDays={availDays}
+          calYear={calYear}
+          calMonth={calMonth}
+          onMonthChange={(y, m) => {
+            setCalYear(y);
+            setCalMonth(m);
+          }}
+          onCheckInChange={setCheckIn}
+          onCheckOutChange={setCheckOut}
+          onGuestCountsChange={setGuestCounts}
+          onBook={onBook}
+          messageToHost={messageToHost}
+          onMessageToHostChange={setMessageToHost}
+          booking={booking}
+          error={error}
+          onSelectDate={onSelectDate}
+          onClearDates={clearDateSelection}
+          canSelectDate={canSelectCalendarDate}
+        />
+      )}
+    </div>
+  );
 
   return (
     <div className="page detail-page">
       <div className="container">
-        <button type="button" className="detail-back" onClick={() => nav(-1)}>
-          ← {en.detail.back}
+        <button type="button" className="detail-back btn btn-ghost" onClick={() => nav(-1)}>
+          {en.detail.back}
         </button>
       </div>
-      <div className="container detail-layout">
-        <main className="detail-main">
-          <header className="detail-header">
-            <h1>{listing.title}</h1>
-            <div className="detail-header__meta">
-              {listing.avg_rating ? (
-                <a href="#reviews" className="detail-rating-link">
-                  ★ {Number(listing.avg_rating).toFixed(1)} ·{' '}
-                  {t(en.detail.reviewsCount, { count: reviews.length })}
-                </a>
-              ) : null}
-              <span className="muted">{cityLine}</span>
-              {listing.instant_book && <span className="badge badge--soft">{en.detail.instantBook}</span>}
-            </div>
-          </header>
 
+      <div className="container detail-split">
+        <div className="detail-split__gallery">
           <ListingGallery listingId={listing.id} title={listing.title} photos={photos} />
+        </div>
+        <aside className="detail-split__book">{bookingPanel}</aside>
+      </div>
 
-          <section className="detail-section">
-            <p className="detail-stats">
-              {isHome ? (
-                <>
-                  {listing.max_guests} {en.detail.guests} · {listing.bedrooms} {en.detail.bedrooms} ·{' '}
-                  {listing.beds} {en.detail.beds} · {listing.baths} {en.detail.baths}
-                </>
-              ) : isExperience ? (
-                <>
-                  Up to {listing.max_guests} guests per session
-                  {listing.duration_minutes ? ` · ${listing.duration_minutes} min` : ''}
-                </>
-              ) : (
-                <>On-site service · packages from ${listing.price_per_night}</>
-              )}
-            </p>
-            <p className="detail-hosted muted">
-              {t(en.detail.hostedBy, { name: listing.host_name ?? 'Host' })}
-            </p>
-          </section>
-
+      <div className="container detail-layout detail-layout--single">
+        <main className="detail-main">
           <section className="detail-section">
             <h2>{en.detail.about}</h2>
             <p className="detail-body">{listing.description}</p>
@@ -364,7 +445,7 @@ export function ListingDetailPage() {
                 onClick={() => setShowAllAmenities((v) => !v)}
               >
                 {showAllAmenities
-                  ? 'Show less'
+                  ? 'نمایش کمتر'
                   : t(en.detail.showAllAmenities, { count: listing.amenities.length })}
               </button>
             )}
@@ -427,17 +508,19 @@ export function ListingDetailPage() {
 
           {isExperience && (
             <section className="detail-section detail-section--loose">
-              <h2>Sessions</h2>
-              <p className="muted">Choose a time slot when booking — full sessions are hidden.</p>
+              <h2>زمان‌های جلسه</h2>
+              <p className="muted">
+                موقع رزرو یک بازهٔ زمانی انتخاب کن — نشست‌های پر از فهرست پنهان می‌شوند.
+              </p>
             </section>
           )}
 
           {isService && (
             <section className="detail-section detail-section--loose">
-              <h2>Service area</h2>
+              <h2>محدودهٔ خدمت</h2>
               <p className="detail-body">
-                We come to your address. Enter your location when requesting — bookings outside the
-                coverage area are declined.
+                خدمت در محل تو انجام می‌شود. آدرس را هنگام درخواست وارد کن؛ بیرون از محدوده ممکن
+                است پذیرفته نشود.
               </p>
             </section>
           )}
@@ -465,7 +548,9 @@ export function ListingDetailPage() {
                   </div>
                 </div>
                 <p>{r.comment}</p>
-                {r.host_reply && <p className="muted review-card__reply">Host: {r.host_reply}</p>}
+                {r.host_reply && (
+                  <p className="muted review-card__reply">میزبان: {r.host_reply}</p>
+                )}
               </article>
             ))}
           </section>
@@ -480,81 +565,35 @@ export function ListingDetailPage() {
           </section>
 
           <section className="detail-section detail-section--loose">
+            <h2>{en.detail.houseRules}</h2>
+            <p className="detail-body">
+              لطفاً آرامش همسایه‌ها را رعایت کن، سیگار نکش، و حیوانات خانگی را فقط در صورت تأیید
+              میزبان همراه بیاور.
+            </p>
+          </section>
+
+          <section className="detail-section detail-section--loose">
             <h2>{en.detail.cancellationPolicy}</h2>
             <p className="detail-body">{policyLabel}</p>
           </section>
 
           {host && (
-            <section className="detail-section detail-section--loose detail-section--last">
+            <section className="detail-section detail-section--loose">
               <h2>{en.detail.hostTrust}</h2>
               <HostTrustCard host={host} reviewCount={reviews.length} />
             </section>
           )}
-        </main>
 
-        <aside className="detail-aside">
-          <div className="booking-sticky">
-            <div className="booking-sticky__price">
-              <strong>${priceAmount}</strong>
-              <span className="muted"> / {priceUnit}</span>
-              {isHome && nights > 0 && (
-                <span className="booking-sticky__nights muted">
-                  {' '}
-                  · {t(en.detail.nights, { count: nights })}
-                </span>
-              )}
-            </div>
-            {isExperience ? (
-              <ExperienceBookingWidget
-                listingId={listing.id}
-                pricePerPerson={listing.price_per_night}
-                maxGuests={listing.max_guests}
-                guestCounts={guestCounts}
-                onGuestCountsChange={setGuestCounts}
-                onBook={onBookExperience}
-                booking={booking}
-                error={error}
+          {nearby.length > 0 && (
+            <section className="detail-section detail-section--loose detail-section--last">
+              <ListingRow
+                title={fa.detail.nearbyExperiences}
+                subtitle="نزدیک همین مسیر، برای کامل‌تر شدن سفرت"
+                listings={nearby}
               />
-            ) : isService ? (
-              <ServiceBookingWidget
-                listing={listing}
-                guestCounts={guestCounts}
-                onGuestCountsChange={setGuestCounts}
-                onBook={onBookService}
-                booking={booking}
-                error={error}
-              />
-            ) : (
-              <BookingWidget
-                pricePerNight={listing.price_per_night}
-                cleaningFee={listing.cleaning_fee ?? 0}
-                maxGuests={listing.max_guests}
-                instantBook={!!listing.instant_book}
-                checkIn={checkIn}
-                checkOut={checkOut}
-                guestCounts={guestCounts}
-                availDays={availDays}
-                calYear={calYear}
-                calMonth={calMonth}
-                onMonthChange={(y, m) => {
-                  setCalYear(y);
-                  setCalMonth(m);
-                }}
-                onCheckInChange={setCheckIn}
-                onCheckOutChange={setCheckOut}
-                onGuestCountsChange={setGuestCounts}
-                onBook={onBook}
-                messageToHost={messageToHost}
-                onMessageToHostChange={setMessageToHost}
-                booking={booking}
-                error={error}
-                onSelectDate={onSelectDate}
-                onClearDates={clearDateSelection}
-                canSelectDate={canSelectCalendarDate}
-              />
-            )}
-          </div>
-        </aside>
+            </section>
+          )}
+        </main>
       </div>
 
       <div className="booking-mobile-bar" aria-hidden={false}>
@@ -574,9 +613,9 @@ export function ListingDetailPage() {
           }}
         >
           {isExperience
-            ? 'Reserve'
+            ? en.detail.reserve
             : isService
-              ? 'Request'
+              ? en.detail.requestBook
               : listing.instant_book
                 ? en.detail.reserve
                 : en.detail.requestBook}

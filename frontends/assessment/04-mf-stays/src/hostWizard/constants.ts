@@ -36,27 +36,27 @@ export function getWizardSteps(offering: OfferingType | ''): WizardStep[] {
 }
 
 export const STEP_LABELS: Record<WizardStep, string> = {
-  offering: 'What will you offer?',
-  category: 'Category',
-  activity: 'Specific activity',
-  details: 'Property details',
-  location: 'Location',
-  notes: 'Extra details',
-  amenities: 'Amenities',
-  photos: 'Photos',
-  pricing: 'Pricing & availability',
+  offering: 'نوع پیشنهاد',
+  category: 'دسته‌بندی',
+  activity: 'فعالیت',
+  details: 'جزئیات ملک',
+  location: 'موقعیت',
+  notes: 'توضیحات بیشتر',
+  amenities: 'امکانات',
+  photos: 'عکس‌ها',
+  pricing: 'قیمت و دسترس‌پذیری',
 };
 
 export const STEP_HEADINGS: Record<WizardStep, string> = {
-  offering: 'Which of these best describes your place?',
-  category: 'What type of experience or service is it?',
-  activity: 'What exactly will guests do?',
-  details: 'What kind of place will guests have?',
-  location: 'Where will this take place?',
-  notes: 'Anything else guests should know?',
-  amenities: 'Tell guests what your place has to offer',
-  photos: 'Add some photos',
-  pricing: 'Now, set your price and availability',
+  offering: 'چه چیزی می‌خواهی ارائه دهی؟',
+  category: 'چه نوع تجربه یا خدمتی است؟',
+  activity: 'مهمان‌ها دقیقاً چه کاری انجام می‌دهند؟',
+  details: 'مهمان‌ها چه فضایی در اختیار دارند؟',
+  location: 'این پیشنهاد کجا برگزار می‌شود؟',
+  notes: 'چیز دیگری هست که مهمان بداند؟',
+  amenities: 'امکانات محل‌ات را مشخص کن',
+  photos: 'چند عکس اضافه کن',
+  pricing: 'قیمت و دسترس‌پذیری را تنظیم کن',
 };
 
 export const STORAGE_KEY = 'stays_host_wizard_v1';
@@ -65,17 +65,17 @@ export const DEFAULT_PHOTO =
   'https://upload.wikimedia.org/wikipedia/commons/thumb/8/87/2018-09-26_Iran%2C_Tehran%2C_Azadi_Tower_%281%29.jpg/1280px-2018-09-26_Iran%2C_Tehran%2C_Azadi_Tower_%281%29.jpg';
 
 export const PROPERTY_TYPES = [
-  { value: 'apartment', label: 'Apartment' },
-  { value: 'house', label: 'House' },
-  { value: 'villa', label: 'Villa' },
-  { value: 'townhouse', label: 'Townhouse' },
-  { value: 'cabin', label: 'Cabin' },
+  { value: 'apartment', label: 'آپارتمان' },
+  { value: 'house', label: 'خانه' },
+  { value: 'villa', label: 'ویلا' },
+  { value: 'townhouse', label: 'خانهٔ شهری' },
+  { value: 'cabin', label: 'کلبه' },
 ] as const;
 
 export const ROOM_TYPES = [
-  { value: 'entire_place', label: 'Entire place', hint: 'Guests have the whole place to themselves.' },
-  { value: 'private_room', label: 'A room', hint: 'Guests have their own room in a home, plus shared spaces.' },
-  { value: 'shared_room', label: 'A shared room', hint: 'Guests sleep in a shared room.' },
+  { value: 'entire_place', label: 'کل واحد', hint: 'مهمان تمام فضا را در اختیار دارد.' },
+  { value: 'private_room', label: 'اتاق خصوصی', hint: 'اتاق اختصاصی به‌علاوه فضاهای مشترک.' },
+  { value: 'shared_room', label: 'اتاق مشترک', hint: 'مهمان در اتاق مشترک می‌خوابد.' },
 ] as const;
 
 export const AMENITY_KEYS = [
@@ -105,4 +105,15 @@ export const CITY_COORDS: Record<string, { lat: number; lng: number }> = {
   Qom: { lat: 34.6416, lng: 50.8746 },
   Kish: { lat: 26.557, lng: 53.98 },
   'Bandar Abbas': { lat: 27.1865, lng: 56.2808 },
+  تهران: { lat: 35.6892, lng: 51.389 },
+  اصفهان: { lat: 32.6546, lng: 51.668 },
+  شیراز: { lat: 29.5918, lng: 52.5837 },
+  مشهد: { lat: 36.2605, lng: 59.6168 },
+  تبریز: { lat: 38.08, lng: 46.2919 },
+  یزد: { lat: 31.8974, lng: 54.3569 },
+  کرمان: { lat: 30.2839, lng: 57.0834 },
+  رشت: { lat: 37.2808, lng: 49.5832 },
+  قم: { lat: 34.6416, lng: 50.8746 },
+  کیش: { lat: 26.557, lng: 53.98 },
+  'بندر عباس': { lat: 27.1865, lng: 56.2808 },
 };

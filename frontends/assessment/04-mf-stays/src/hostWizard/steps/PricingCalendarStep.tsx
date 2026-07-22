@@ -7,6 +7,7 @@ import {
 } from '../../components/AvailabilityCalendar';
 import type { HostWizardForm } from '../types';
 import { calendarDaysFromServer } from '../../utils/availability';
+import { todayJalali } from '../../utils/jalaali';
 
 type Props = {
   form: HostWizardForm;
@@ -15,13 +16,19 @@ type Props = {
   saveDraft: () => Promise<number>;
 };
 
+const POLICY_OPTIONS = [
+  { value: 'flexible', label: 'انعطاف‌پذیر' },
+  { value: 'moderate', label: 'متوسط' },
+  { value: 'strict', label: 'سخت‌گیرانه' },
+] as const;
+
 export function PricingCalendarStep({ form, draftId, onChange, saveDraft }: Props) {
   const offering = form.offering_type || 'home';
   const isExperience = offering === 'experience';
   const isService = offering === 'service';
-  const now = new Date();
-  const [calYear, setCalYear] = useState(now.getFullYear());
-  const [calMonth, setCalMonth] = useState(now.getMonth() + 1);
+  const todayJ = todayJalali();
+  const [calYear, setCalYear] = useState(todayJ.year);
+  const [calMonth, setCalMonth] = useState(todayJ.month);
   const [availDays, setAvailDays] = useState<AvailabilityMap>({});
 
   useEffect(() => {
@@ -53,12 +60,28 @@ export function PricingCalendarStep({ form, draftId, onChange, saveDraft }: Prop
     }
   };
 
+  const policySelect = (
+    <label className="field">
+      سیاست لغو
+      <select
+        value={form.cancellation_policy}
+        onChange={(e) => onChange({ cancellation_policy: e.target.value })}
+      >
+        {POLICY_OPTIONS.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
   if (isExperience) {
     return (
       <div className="host-wizard-stack">
         <div className="host-wizard-pricing-grid">
           <label className="field">
-            Price per person ($)
+            قیمت هر نفر (تومان)
             <input
               className="input"
               type="number"
@@ -68,7 +91,7 @@ export function PricingCalendarStep({ form, draftId, onChange, saveDraft }: Prop
             />
           </label>
           <label className="field">
-            Max guests per session
+            حداکثر مهمان در هر جلسه
             <input
               className="input"
               type="number"
@@ -81,7 +104,7 @@ export function PricingCalendarStep({ form, draftId, onChange, saveDraft }: Prop
             />
           </label>
           <label className="field">
-            First session starts
+            شروع اولین جلسه
             <input
               className="input"
               type="datetime-local"
@@ -90,7 +113,7 @@ export function PricingCalendarStep({ form, draftId, onChange, saveDraft }: Prop
             />
           </label>
           <label className="field">
-            Session capacity
+            ظرفیت جلسه
             <input
               className="input"
               type="number"
@@ -101,19 +124,9 @@ export function PricingCalendarStep({ form, draftId, onChange, saveDraft }: Prop
           </label>
         </div>
         <p className="muted">
-          Experiences are auto-confirmed when guests book. Add more sessions later in Session Manager.
+          تجربه‌ها با رزرو مهمان به‌صورت خودکار تأیید می‌شوند. جلسه‌های بیشتر را بعداً از مدیریت جلسات اضافه کن.
         </p>
-        <label className="field">
-          Cancellation policy
-          <select
-            value={form.cancellation_policy}
-            onChange={(e) => onChange({ cancellation_policy: e.target.value })}
-          >
-            <option value="flexible">Flexible</option>
-            <option value="moderate">Moderate</option>
-            <option value="strict">Strict</option>
-          </select>
-        </label>
+        {policySelect}
       </div>
     );
   }
@@ -123,7 +136,7 @@ export function PricingCalendarStep({ form, draftId, onChange, saveDraft }: Prop
       <div className="host-wizard-stack">
         <div className="host-wizard-pricing-grid">
           <label className="field">
-            Price per session ($)
+            قیمت هر جلسه (تومان)
             <input
               className="input"
               type="number"
@@ -134,20 +147,10 @@ export function PricingCalendarStep({ form, draftId, onChange, saveDraft }: Prop
           </label>
         </div>
         <p className="muted">
-          Service area is based on your city ({form.city || 'set in Location step'}). Guests request a time slot;
-          you approve in the Service queue.
+          محدوده خدمت بر اساس شهر توست ({form.city || 'در گام موقعیت تنظیم کن'}). مهمان زمان درخواست می‌کند؛
+          تو در صف خدمات تأیید می‌کنی.
         </p>
-        <label className="field">
-          Cancellation policy
-          <select
-            value={form.cancellation_policy}
-            onChange={(e) => onChange({ cancellation_policy: e.target.value })}
-          >
-            <option value="flexible">Flexible</option>
-            <option value="moderate">Moderate</option>
-            <option value="strict">Strict</option>
-          </select>
-        </label>
+        {policySelect}
       </div>
     );
   }
@@ -156,7 +159,7 @@ export function PricingCalendarStep({ form, draftId, onChange, saveDraft }: Prop
     <div className="host-wizard-stack">
       <div className="host-wizard-pricing-grid">
         <label className="field">
-          Price per night ($)
+          قیمت هر شب (تومان)
           <input
             className="input"
             type="number"
@@ -166,7 +169,7 @@ export function PricingCalendarStep({ form, draftId, onChange, saveDraft }: Prop
           />
         </label>
         <label className="field">
-          Cleaning fee ($)
+          هزینه نظافت (تومان)
           <input
             className="input"
             type="number"
@@ -176,7 +179,7 @@ export function PricingCalendarStep({ form, draftId, onChange, saveDraft }: Prop
           />
         </label>
         <label className="field">
-          Max guests
+          حداکثر مهمان
           <input
             className="input"
             type="number"
@@ -186,7 +189,7 @@ export function PricingCalendarStep({ form, draftId, onChange, saveDraft }: Prop
           />
         </label>
         <label className="field">
-          Bedrooms
+          تعداد اتاق خواب
           <input
             className="input"
             type="number"
@@ -203,11 +206,11 @@ export function PricingCalendarStep({ form, draftId, onChange, saveDraft }: Prop
           checked={form.instant_book}
           onChange={(e) => onChange({ instant_book: e.target.checked })}
         />
-        Enable instant book
+        رزرو آنی فعال باشد
       </label>
 
       <label className="field">
-        Available from
+        در دسترس از
         <input
           className="input"
           type="date"
@@ -216,21 +219,11 @@ export function PricingCalendarStep({ form, draftId, onChange, saveDraft }: Prop
         />
       </label>
 
-      <label className="field">
-        Cancellation policy
-        <select
-          value={form.cancellation_policy}
-          onChange={(e) => onChange({ cancellation_policy: e.target.value })}
-        >
-          <option value="flexible">Flexible</option>
-          <option value="moderate">Moderate</option>
-          <option value="strict">Strict</option>
-        </select>
-      </label>
+      {policySelect}
 
       <section>
-        <h2 className="host-wizard__subtitle">Block dates on your calendar</h2>
-        <p className="muted">Click available days to block them. Yellow = pending booking · Red = confirmed</p>
+        <h2 className="host-wizard__subtitle">مسدود کردن تاریخ‌ها در تقویم</h2>
+        <p className="muted">روی روزهای آزاد بزن تا مسدود شوند. زرد = در انتظار · قرمز = تأییدشده</p>
         {draftId ? (
           <AvailabilityCalendar
             year={calYear}
@@ -245,7 +238,7 @@ export function PricingCalendarStep({ form, draftId, onChange, saveDraft }: Prop
             onSelectDate={toggleBlocked}
           />
         ) : (
-          <p className="muted">Complete earlier steps and click Next to load your calendar.</p>
+          <p className="muted">گام‌های قبلی را کامل کن و بعدی را بزن تا تقویم بارگذاری شود.</p>
         )}
       </section>
     </div>

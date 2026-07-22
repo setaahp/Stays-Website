@@ -20,7 +20,7 @@ export function HostListingWizard() {
   if (!user) {
     return (
       <div className="container page">
-        <Link to="/login">Log in</Link> to list your place.
+        <Link to="/login">وارد شو</Link> تا اقامتگاهت را ثبت کنی.
       </div>
     );
   }
@@ -28,7 +28,7 @@ export function HostListingWizard() {
   if (!wizard.hydrated) {
     return (
       <div className="host-wizard host-wizard--loading">
-        <p className="muted">Loading your draft…</p>
+        <p className="muted">در حال بارگذاری پیش‌نویس…</p>
       </div>
     );
   }

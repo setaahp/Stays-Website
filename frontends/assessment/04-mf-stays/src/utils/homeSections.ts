@@ -38,8 +38,8 @@ export function buildHomeSections(listings: Listing[], recentIds: number[]): Hom
     if (recent.length) {
       sections.push({
         id: 'recent',
-        title: 'Recently viewed',
-        subtitle: 'Pick up where you left off',
+        title: 'ادامهٔ مسیر تو',
+        subtitle: 'همان‌جا که قبلاً نگاه کرده بودی',
         listings: recent,
       });
     }
@@ -49,17 +49,18 @@ export function buildHomeSections(listings: Listing[], recentIds: number[]): Hom
     listings,
     used,
     (l) =>
+      l.city === 'اصفهان' ||
       l.city === 'Isfahan' ||
-      l.title.toLowerCase().includes('isfahan') ||
-      l.title.toLowerCase().includes('naqsh') ||
-      (l.address?.toLowerCase().includes('jolfa') ?? false),
+      l.title.includes('اصفهان') ||
+      l.title.includes('نقش جهان') ||
+      (l.address?.includes('جلفا') ?? false),
     10,
   );
   if (isfahan.length) {
     sections.push({
       id: 'isfahan',
-      title: 'Near Naqsh-e Jahan',
-      subtitle: 'Stays around Isfahan’s historic square',
+      title: 'نزدیک نقش جهان',
+      subtitle: 'اقامتگاه‌هایی دور میدان تاریخی اصفهان',
       listings: isfahan,
     });
   }
@@ -68,8 +69,8 @@ export function buildHomeSections(listings: Listing[], recentIds: number[]): Hom
   if (flexible.length) {
     sections.push({
       id: 'flexible',
-      title: 'Free cancellation',
-      subtitle: 'Cancel up to 24 hours before check-in',
+      title: 'با خیال راحت',
+      subtitle: 'لغو رایگان تا ۲۴ ساعت قبل از ورود',
       listings: flexible,
     });
   }
@@ -96,8 +97,8 @@ export function buildHomeSections(listings: Listing[], recentIds: number[]): Hom
   if (popular.length) {
     sections.push({
       id: 'popular-offerings',
-      title: 'Popular experiences & services',
-      subtitle: 'Tours, hikes, home services, and more',
+      title: 'تجربه‌ها و خدمات محلی',
+      subtitle: 'پیاده‌روی، آشپزی، میزبانی و خدمات خانه',
       listings: popular,
     });
   }
@@ -106,7 +107,8 @@ export function buildHomeSections(listings: Listing[], recentIds: number[]): Hom
   if (homes.length) {
     sections.push({
       id: 'homes',
-      title: 'Homes around the world',
+      title: 'خانه‌های منتخب',
+      subtitle: 'جاهایی برای آرام گرفتن',
       listings: homes,
     });
   }
@@ -115,7 +117,7 @@ export function buildHomeSections(listings: Listing[], recentIds: number[]): Hom
   if (rest.length) {
     sections.push({
       id: 'more',
-      title: 'More to explore',
+      title: 'باز هم برای کشف',
       listings: rest,
     });
   }

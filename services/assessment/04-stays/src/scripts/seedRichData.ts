@@ -13,16 +13,20 @@ const USER_AVATARS: Record<string, string> = {
 };
 
 const REVIEW_COMMENTS: Array<{ rating: number; comment: string; reply?: string }> = [
-  { rating: 5, comment: 'Spotless place and a thoughtful host. Would stay again.', reply: 'Thank you — you are always welcome!' },
-  { rating: 5, comment: 'Perfect location and easy check-in. Photos match reality.' },
-  { rating: 4, comment: 'Comfortable stay with great neighborhood tips from the host.' },
-  { rating: 5, comment: 'Exceeded expectations — quiet, clean, and well equipped.' },
-  { rating: 4, comment: 'Lovely space. Small kitchen but everything we needed.' },
-  { rating: 5, comment: 'Amazing experience — guide was friendly and views were stunning.' },
-  { rating: 4, comment: 'Fun hike with a relaxed pace. Tea stop was a nice touch.' },
-  { rating: 5, comment: 'Professional service, arrived on time, left the home sparkling.' },
-  { rating: 4, comment: 'Good value and flexible scheduling. Recommended.' },
-  { rating: 5, comment: 'Historic charm with modern comfort — loved the courtyard.' },
+  {
+    rating: 5,
+    comment: 'خانه‌ای تمیز و میزبانی مهربان. حس آرامش واقعی داشت؛ حتماً دوباره می‌آیم.',
+    reply: 'ممنون از لطفتان؛ همیشه مهمان ما هستید.',
+  },
+  { rating: 5, comment: 'موقعیت عالی و ورود خیلی آسان بود. عکس‌ها دقیقاً همان واقعیت بودند.' },
+  { rating: 4, comment: 'اقامت راحت بود و میزبان راهنمایی‌های خوبی دربارهٔ محله داد.' },
+  { rating: 5, comment: 'فراتر از انتظار؛ ساکت، تمیز و با امکانات کامل.' },
+  { rating: 4, comment: 'فضای دنجی بود. آشپزخانه کوچک است اما هرچه لازم داشتیم مهیا بود.' },
+  { rating: 5, comment: 'تجربهٔ فوق‌العاده؛ راهنما خیلی گرم بود و منظره‌ها تماشایی.' },
+  { rating: 4, comment: 'پیاده‌روی دلپذیری بود با سرعت آرام. توقف چای هم خیلی قشنگ بود.' },
+  { rating: 5, comment: 'خدمت حرفه‌ای، سر وقت آمدند و خانه را درخشان تحویل دادند.' },
+  { rating: 4, comment: 'ارزش خوبی داشت و زمان‌بندی منعطف بود. پیشنهاد می‌کنم.' },
+  { rating: 5, comment: 'ترکیب اصالت و راحتی مدرن؛ حیاط خانه را خیلی دوست داشتم.' },
 ];
 
 function dateOffset(days: number): string {

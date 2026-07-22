@@ -24,12 +24,15 @@ export function validateStep(step: WizardStep, form: HostWizardForm): Validation
 
   switch (step) {
     case 'offering':
-      if (!form.offering_type) return { ok: false, message: 'Choose what you want to offer.' };
+      if (!form.offering_type) return { ok: false, message: 'نوع پیشنهاد را انتخاب کن.' };
       return { ok: true };
 
     case 'category':
       if (!form.offering_profile.category) {
-        return { ok: false, message: isService ? 'Select a service category.' : 'Select an experience type.' };
+        return {
+          ok: false,
+          message: isService ? 'دسته‌بندی خدمت را انتخاب کن.' : 'نوع تجربه را انتخاب کن.',
+        };
       }
       return { ok: true };
 
@@ -37,21 +40,21 @@ export function validateStep(step: WizardStep, form: HostWizardForm): Validation
       if (!profileActivityOk(form)) {
         return {
           ok: false,
-          message: 'Pick a specific activity or describe what guests will do (at least 3 characters).',
+          message: 'یک فعالیت مشخص انتخاب کن یا توضیح بده (حداقل ۳ نویسه).',
         };
       }
       return { ok: true };
 
     case 'details':
-      if (!form.property_type) return { ok: false, message: 'Select a property type.' };
-      if (!form.room_type) return { ok: false, message: 'Select how much of the place guests will have.' };
+      if (!form.property_type) return { ok: false, message: 'نوع ملک را انتخاب کن.' };
+      if (!form.room_type) return { ok: false, message: 'نوع فضای مهمان را انتخاب کن.' };
       return { ok: true };
 
     case 'location':
-      if (!form.city.trim()) return { ok: false, message: 'City is required.' };
-      if (!form.address.trim()) return { ok: false, message: 'Address or meeting point is required.' };
+      if (!form.city.trim()) return { ok: false, message: 'شهر الزامی است.' };
+      if (!form.address.trim()) return { ok: false, message: 'آدرس یا محل ملاقات الزامی است.' };
       if (form.latitude == null || form.longitude == null) {
-        return { ok: false, message: 'Set your location on the map.' };
+        return { ok: false, message: 'موقعیت را روی نقشه مشخص کن.' };
       }
       return { ok: true };
 
@@ -60,25 +63,28 @@ export function validateStep(step: WizardStep, form: HostWizardForm): Validation
 
     case 'amenities':
       if (form.amenities.length === 0) {
-        return { ok: false, message: 'Select at least one amenity.' };
+        return { ok: false, message: 'حداقل یک امکان را انتخاب کن.' };
       }
       return { ok: true };
 
     case 'photos':
       if (form.photos.length === 0) {
-        return { ok: false, message: 'Add at least one photo.' };
+        return { ok: false, message: 'حداقل یک عکس اضافه کن.' };
       }
       return { ok: true };
 
     case 'pricing':
       if (!form.price_per_night || form.price_per_night < 1) {
-        return { ok: false, message: isExperience ? 'Set a price per person.' : 'Set a price.' };
+        return {
+          ok: false,
+          message: isExperience ? 'قیمت هر نفر را وارد کن.' : 'قیمت را وارد کن.',
+        };
       }
       if (isExperience && (!form.max_guests || form.max_guests < 1)) {
-        return { ok: false, message: 'Set maximum guests per session.' };
+        return { ok: false, message: 'حداکثر مهمان هر جلسه را مشخص کن.' };
       }
       if (isExperience && !form.session_starts_at) {
-        return { ok: false, message: 'Add at least one upcoming session (date & time).' };
+        return { ok: false, message: 'حداقل یک جلسهٔ آینده (تاریخ و ساعت) اضافه کن.' };
       }
       return { ok: true };
 
@@ -100,7 +106,7 @@ export function autoTitle(form: HostWizardForm): string {
       form.offering_profile.activity_custom,
     );
     const cat = findCategory(EXPERIENCE_CATALOG, form.offering_profile.category)?.label;
-    if (act && city) return `${act}${cat ? ` — ${cat}` : ''} in ${city}`;
+    if (act && city) return `${act}${cat ? ` — ${cat}` : ''} در ${city}`;
     if (act) return act;
   }
 
@@ -111,19 +117,30 @@ export function autoTitle(form: HostWizardForm): string {
       form.offering_profile.activity_preset,
       form.offering_profile.activity_custom,
     );
-    if (act && city) return `${act} in ${city}`;
+    if (act && city) return `${act} در ${city}`;
     if (act) return act;
   }
 
-  const type = form.property_type.replace(/_/g, ' ');
+  const typeLabel =
+    form.property_type === 'apartment'
+      ? 'آپارتمان'
+      : form.property_type === 'house'
+        ? 'خانه'
+        : form.property_type === 'villa'
+          ? 'ویلا'
+          : form.property_type === 'townhouse'
+            ? 'خانهٔ شهری'
+            : form.property_type === 'cabin'
+              ? 'کلبه'
+              : form.property_type.replace(/_/g, ' ');
   const room =
     form.room_type === 'entire_place'
-      ? 'Entire'
+      ? 'کل'
       : form.room_type === 'private_room'
-        ? 'Private room in'
-        : 'Shared room in';
+        ? 'اتاق خصوصی در'
+        : 'اتاق مشترک در';
   if (!city) return '';
-  return `${room} ${type} in ${city}`;
+  return `${room} ${typeLabel} در ${city}`;
 }
 
 export function buildDescription(form: HostWizardForm): string {
@@ -135,8 +152,8 @@ export function buildDescription(form: HostWizardForm): string {
     const catalog = offering === 'experience' ? EXPERIENCE_CATALOG : SERVICE_CATALOG;
     const cat = findCategory(catalog, p.category);
     const act = activityLabel(catalog, p.category, p.activity_preset, p.activity_custom);
-    if (cat) parts.push(`Category: ${cat.label}`);
-    if (act) parts.push(`Activity: ${act}`);
+    if (cat) parts.push(`دسته‌بندی: ${cat.label}`);
+    if (act) parts.push(`فعالیت: ${act}`);
   }
 
   if (form.description.trim()) parts.push(form.description.trim());

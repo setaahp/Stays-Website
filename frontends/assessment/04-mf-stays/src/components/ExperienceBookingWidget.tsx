@@ -7,6 +7,8 @@ import {
   type GuestCounts,
 } from './GuestCountsPicker';
 import { en } from '../i18n/en';
+import { formatJalaliShort } from '../utils/jalaali';
+import { toIsoDate } from '../utils/dates';
 
 type Props = {
   listingId: number;
@@ -21,10 +23,11 @@ type Props = {
 
 function formatSessionOption(s: ListingSession): string {
   const start = new Date(s.starts_at);
-  const day = start.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-  const time = start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  const spots = s.is_full ? 'Full' : `${s.spots_left} spots left`;
-  return `${day} · ${time} — ${s.label ?? 'Session'} (${spots})`;
+  const iso = toIsoDate(start.getFullYear(), start.getMonth() + 1, start.getDate());
+  const day = formatJalaliShort(iso);
+  const time = start.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
+  const spots = s.is_full ? 'پر' : `${s.spots_left.toLocaleString('fa-IR')} جای خالی`;
+  return `${day} · ${time} — ${s.label ?? 'جلسه'} (${spots})`;
 }
 
 export function ExperienceBookingWidget({

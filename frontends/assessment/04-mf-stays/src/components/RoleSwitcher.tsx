@@ -1,30 +1,29 @@
-import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { en } from '../i18n/en';
+import { fa } from '../i18n/fa';
 
 export function RoleSwitcher() {
   const { user, switchDemoRole } = useAuth();
-  const nav = useNavigate();
 
   const switchRole = async (role: 'guest' | 'host') => {
     await switchDemoRole(role);
-    nav(role === 'host' ? '/host/listings' : '/trips');
+    // Stay on the current page (e.g. home) — do not navigate away.
   };
+
   return (
-    <div className="role-switcher" title={en.nav.switchRole}>
+    <div className="role-switcher" title={fa.nav.switchRole}>
       <button
         type="button"
         className={user && !user.is_host ? 'is-active' : ''}
-        onClick={() => switchRole('guest')}
+        onClick={() => void switchRole('guest')}
       >
-        {en.nav.roleGuest}
+        {fa.nav.roleGuest}
       </button>
       <button
         type="button"
         className={user?.is_host ? 'is-active' : ''}
-        onClick={() => switchRole('host')}
+        onClick={() => void switchRole('host')}
       >
-        {en.nav.roleHost}
+        {fa.nav.roleHost}
       </button>
     </div>
   );

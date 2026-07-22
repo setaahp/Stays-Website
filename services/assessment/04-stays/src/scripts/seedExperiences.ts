@@ -49,30 +49,30 @@ const EXPERIENCE_ACTIVITIES: Array<{
   label: string;
   duration: number;
 }> = [
-  { category: 'cooking', preset: 'persian_dinner', label: 'Persian dinner class', duration: 150 },
-  { category: 'cooking', preset: 'bread_baking', label: 'Traditional bread baking', duration: 120 },
-  { category: 'cooking', preset: 'street_food', label: 'Street food walk', duration: 180 },
-  { category: 'cooking', preset: 'home_cooking', label: 'Cook in a local home', duration: 150 },
-  { category: 'pottery', preset: 'wheel_throwing', label: 'Wheel throwing intro', duration: 120 },
-  { category: 'pottery', preset: 'glazing', label: 'Glazing workshop', duration: 90 },
-  { category: 'pottery', preset: 'miniature', label: 'Miniature painting', duration: 120 },
-  { category: 'pottery', preset: 'calligraphy', label: 'Persian calligraphy', duration: 90 },
-  { category: 'lecture', preset: 'history_talk', label: 'Local history talk', duration: 90 },
-  { category: 'lecture', preset: 'storytelling', label: 'Storytelling evening', duration: 120 },
-  { category: 'lecture', preset: 'startup_mentor', label: 'Startup mentoring session', duration: 60 },
-  { category: 'lecture', preset: 'language_exchange', label: 'Language exchange', duration: 90 },
-  { category: 'outdoor', preset: 'mountain_hike', label: 'Mountain hike', duration: 180 },
-  { category: 'outdoor', preset: 'desert_camp', label: 'Desert camping', duration: 240 },
-  { category: 'outdoor', preset: 'bird_watching', label: 'Bird watching', duration: 150 },
-  { category: 'outdoor', preset: 'cycling_tour', label: 'Cycling tour', duration: 120 },
-  { category: 'art', preset: 'gallery_tour', label: 'Gallery tour', duration: 90 },
-  { category: 'art', preset: 'live_music', label: 'Live traditional music', duration: 120 },
-  { category: 'art', preset: 'theater', label: 'Theater performance', duration: 150 },
-  { category: 'art', preset: 'photo_walk', label: 'Photography walk', duration: 120 },
-  { category: 'wellness', preset: 'yoga', label: 'Yoga session', duration: 75 },
-  { category: 'wellness', preset: 'meditation', label: 'Guided meditation', duration: 60 },
-  { category: 'wellness', preset: 'breathwork', label: 'Breathwork class', duration: 60 },
-  { category: 'wellness', preset: 'spa_ritual', label: 'Traditional spa ritual', duration: 90 },
+  { category: 'cooking', preset: 'persian_dinner', label: 'کلاس شام ایرانی', duration: 150 },
+  { category: 'cooking', preset: 'bread_baking', label: 'پخت نان سنتی', duration: 120 },
+  { category: 'cooking', preset: 'street_food', label: 'گشت غذای خیابانی', duration: 180 },
+  { category: 'cooking', preset: 'home_cooking', label: 'آشپزی در خانهٔ محلی', duration: 150 },
+  { category: 'pottery', preset: 'wheel_throwing', label: 'آشنایی با چرخ سفال', duration: 120 },
+  { category: 'pottery', preset: 'glazing', label: 'کارگاه لعاب', duration: 90 },
+  { category: 'pottery', preset: 'miniature', label: 'نقاشی مینیاتور', duration: 120 },
+  { category: 'pottery', preset: 'calligraphy', label: 'خوشنویسی فارسی', duration: 90 },
+  { category: 'lecture', preset: 'history_talk', label: 'گفت‌وگوی تاریخ محلی', duration: 90 },
+  { category: 'lecture', preset: 'storytelling', label: 'شب قصه‌گویی', duration: 120 },
+  { category: 'lecture', preset: 'startup_mentor', label: 'جلسهٔ منتورینگ', duration: 60 },
+  { category: 'lecture', preset: 'language_exchange', label: 'تبادل زبان', duration: 90 },
+  { category: 'outdoor', preset: 'mountain_hike', label: 'پیاده‌روی کوهستانی', duration: 180 },
+  { category: 'outdoor', preset: 'desert_camp', label: 'کمپ کویر', duration: 240 },
+  { category: 'outdoor', preset: 'bird_watching', label: 'پرنده‌نگری', duration: 150 },
+  { category: 'outdoor', preset: 'cycling_tour', label: 'تور دوچرخه', duration: 120 },
+  { category: 'art', preset: 'gallery_tour', label: 'بازدید گالری', duration: 90 },
+  { category: 'art', preset: 'live_music', label: 'موسیقی سنتی زنده', duration: 120 },
+  { category: 'art', preset: 'theater', label: 'اجرای تئاتر', duration: 150 },
+  { category: 'art', preset: 'photo_walk', label: 'گشت عکاسی', duration: 120 },
+  { category: 'wellness', preset: 'yoga', label: 'جلسهٔ یوگا', duration: 75 },
+  { category: 'wellness', preset: 'meditation', label: 'مدیتیشن راهنما', duration: 60 },
+  { category: 'wellness', preset: 'breathwork', label: 'تمرین تنفس', duration: 60 },
+  { category: 'wellness', preset: 'spa_ritual', label: 'آیین آرامش سنتی', duration: 90 },
 ];
 
 const SERVICE_ACTIVITIES: Array<{
@@ -84,235 +84,235 @@ const SERVICE_ACTIVITIES: Array<{
   {
     category: 'beauty',
     preset: 'bridal_makeup',
-    label: 'Bridal makeup',
+    label: 'آرایش عروس',
     packages: [
-      { id: 'trial', label: 'Bridal trial', price: 60 },
-      { id: 'day', label: 'Wedding day makeup', price: 120 },
+      { id: 'trial', label: 'آرایش آزمایشی عروس', price: 60 },
+      { id: 'day', label: 'آرایش روز عروسی', price: 120 },
     ],
   },
   {
     category: 'beauty',
     preset: 'everyday_makeup',
-    label: 'Everyday makeup',
+    label: 'آرایش روزانه',
     packages: [
-      { id: 'basic', label: 'Basic look', price: 45 },
-      { id: 'premium', label: 'Premium look', price: 70 },
+      { id: 'basic', label: 'استایل ساده', price: 45 },
+      { id: 'premium', label: 'استایل ویژه', price: 70 },
     ],
   },
   {
     category: 'beauty',
     preset: 'hair_styling',
-    label: 'Hair styling',
+    label: 'آرایش مو',
     packages: [
-      { id: 'style', label: 'Styling session', price: 55 },
-      { id: 'cut_style', label: 'Cut and style', price: 85 },
+      { id: 'style', label: 'جلسهٔ استایل', price: 55 },
+      { id: 'cut_style', label: 'کوتاهی و استایل', price: 85 },
     ],
   },
   {
     category: 'beauty',
     preset: 'manicure',
-    label: 'Manicure & nails',
+    label: 'مانیکور و ناخن',
     packages: [
-      { id: 'classic', label: 'Classic manicure', price: 35 },
-      { id: 'gel', label: 'Gel manicure', price: 50 },
+      { id: 'classic', label: 'مانیکور کلاسیک', price: 35 },
+      { id: 'gel', label: 'مانیکور ژل', price: 50 },
     ],
   },
   {
     category: 'photography',
     preset: 'portrait',
-    label: 'Portrait session',
+    label: 'عکاسی پرتره',
     packages: [
-      { id: '1hr', label: '1 hour session', price: 90 },
-      { id: '2hr', label: '2 hour session', price: 150 },
+      { id: '1hr', label: 'جلسهٔ یک‌ساعته', price: 90 },
+      { id: '2hr', label: 'جلسهٔ دوساعته', price: 150 },
     ],
   },
   {
     category: 'photography',
     preset: 'wedding',
-    label: 'Wedding photography',
+    label: 'عکاسی عروسی',
     packages: [
-      { id: 'half', label: 'Half-day coverage', price: 250 },
-      { id: 'full', label: 'Full-day coverage', price: 450 },
+      { id: 'half', label: 'پوشش نیم‌روز', price: 250 },
+      { id: 'full', label: 'پوشش یک‌روزه', price: 450 },
     ],
   },
   {
     category: 'photography',
     preset: 'product',
-    label: 'Product photos',
+    label: 'عکاسی محصول',
     packages: [
-      { id: '10', label: '10 product shots', price: 80 },
-      { id: '25', label: '25 product shots', price: 160 },
+      { id: '10', label: '۱۰ عکس محصول', price: 80 },
+      { id: '25', label: '۲۵ عکس محصول', price: 160 },
     ],
   },
   {
     category: 'photography',
     preset: 'family',
-    label: 'Family photoshoot',
+    label: 'عکاسی خانواده',
     packages: [
-      { id: 'outdoor', label: 'Outdoor session', price: 100 },
-      { id: 'studio', label: 'Studio session', price: 120 },
+      { id: 'outdoor', label: 'جلسهٔ فضای باز', price: 100 },
+      { id: 'studio', label: 'جلسهٔ استودیو', price: 120 },
     ],
   },
   {
     category: 'cleaning',
     preset: '1br_clean',
-    label: '1 bedroom clean',
+    label: 'نظافت یک‌خوابه',
     packages: [
-      { id: '1br', label: '1 bedroom clean', price: 70 },
-      { id: '1br_deep', label: '1 bedroom deep clean', price: 95 },
+      { id: '1br', label: 'نظافت یک‌خوابه', price: 70 },
+      { id: '1br_deep', label: 'نظافت عمیق یک‌خوابه', price: 95 },
     ],
   },
   {
     category: 'cleaning',
     preset: '2br_clean',
-    label: '2 bedroom clean',
+    label: 'نظافت دوخوابه',
     packages: [
-      { id: '2br', label: '2 bedroom clean', price: 100 },
-      { id: '2br_deep', label: '2 bedroom deep clean', price: 140 },
+      { id: '2br', label: 'نظافت دوخوابه', price: 100 },
+      { id: '2br_deep', label: 'نظافت عمیق دوخوابه', price: 140 },
     ],
   },
   {
     category: 'cleaning',
     preset: 'deep_clean',
-    label: 'Deep clean',
+    label: 'نظافت عمیق',
     packages: [
-      { id: 'standard', label: 'Standard deep clean', price: 130 },
-      { id: 'premium', label: 'Premium deep clean', price: 180 },
+      { id: 'standard', label: 'نظافت عمیق استاندارد', price: 130 },
+      { id: 'premium', label: 'نظافت عمیق ویژه', price: 180 },
     ],
   },
   {
     category: 'cleaning',
     preset: 'move_out',
-    label: 'Move-out cleaning',
+    label: 'نظافت هنگام تخلیه',
     packages: [
-      { id: 'apt', label: 'Apartment move-out', price: 150 },
-      { id: 'house', label: 'House move-out', price: 220 },
+      { id: 'apt', label: 'تخلیه آپارتمان', price: 150 },
+      { id: 'house', label: 'تخلیه خانه', price: 220 },
     ],
   },
   {
     category: 'repair',
     preset: 'plumbing',
-    label: 'Plumbing visit',
+    label: 'بازدید لوله‌کشی',
     packages: [
-      { id: 'inspect', label: 'Inspection visit', price: 50 },
-      { id: 'repair', label: 'Repair visit', price: 90 },
+      { id: 'inspect', label: 'بازدید کارشناسی', price: 50 },
+      { id: 'repair', label: 'بازدید تعمیر', price: 90 },
     ],
   },
   {
     category: 'repair',
     preset: 'electrical',
-    label: 'Electrical repair',
+    label: 'تعمیر برق',
     packages: [
-      { id: 'basic', label: 'Basic fix', price: 60 },
-      { id: 'complex', label: 'Complex repair', price: 110 },
+      { id: 'basic', label: 'تعمیر ساده', price: 60 },
+      { id: 'complex', label: 'تعمیر پیچیده', price: 110 },
     ],
   },
   {
     category: 'repair',
     preset: 'appliance',
-    label: 'Appliance fix',
+    label: 'تعمیر لوازم',
     packages: [
-      { id: 'diag', label: 'Diagnosis', price: 45 },
-      { id: 'fix', label: 'Diagnosis + repair', price: 95 },
+      { id: 'diag', label: 'عیب‌یابی', price: 45 },
+      { id: 'fix', label: 'عیب‌یابی + repair', price: 95 },
     ],
   },
   {
     category: 'repair',
     preset: 'ac_service',
-    label: 'AC service',
+    label: 'سرویس کولر',
     packages: [
-      { id: 'service', label: 'AC service', price: 55 },
-      { id: 'deep', label: 'Deep AC service', price: 85 },
+      { id: 'service', label: 'سرویس کولر', price: 55 },
+      { id: 'deep', label: 'Deep سرویس کولر', price: 85 },
     ],
   },
   {
     category: 'tutoring',
     preset: 'english',
-    label: 'English tutoring',
+    label: 'تدریس انگلیسی',
     packages: [
-      { id: '1hr', label: '1 hour lesson', price: 35 },
-      { id: '5hr', label: '5 hour bundle', price: 150 },
+      { id: '1hr', label: 'کلاس یک‌ساعته', price: 35 },
+      { id: '5hr', label: 'بستهٔ ۵ ساعته', price: 150 },
     ],
   },
   {
     category: 'tutoring',
     preset: 'music',
-    label: 'Music lesson',
+    label: 'کلاس موسیقی',
     packages: [
-      { id: 'trial', label: 'Trial lesson', price: 30 },
-      { id: '4pack', label: '4-lesson pack', price: 110 },
+      { id: 'trial', label: 'جلسهٔ آزمایشی', price: 30 },
+      { id: '4pack', label: 'بستهٔ ۴ جلسه', price: 110 },
     ],
   },
   {
     category: 'tutoring',
     preset: 'math',
-    label: 'Math tutoring',
+    label: 'تدریس ریاضی',
     packages: [
-      { id: '1hr', label: '1 hour lesson', price: 40 },
-      { id: '5hr', label: '5 hour bundle', price: 175 },
+      { id: '1hr', label: 'کلاس یک‌ساعته', price: 40 },
+      { id: '5hr', label: 'بستهٔ ۵ ساعته', price: 175 },
     ],
   },
   {
     category: 'tutoring',
     preset: 'coding',
-    label: 'Coding lesson',
+    label: 'کلاس برنامه‌نویسی',
     packages: [
-      { id: 'intro', label: 'Intro session', price: 45 },
-      { id: 'project', label: 'Project coaching', price: 90 },
+      { id: 'intro', label: 'جلسهٔ آشنایی', price: 45 },
+      { id: 'project', label: 'همراهی پروژه', price: 90 },
     ],
   },
   {
     category: 'catering',
     preset: 'home_party',
-    label: 'Home party catering',
+    label: 'کترینگ مهمانی خانگی',
     packages: [
-      { id: '10', label: 'Up to 10 guests', price: 180 },
-      { id: '20', label: 'Up to 20 guests', price: 320 },
+      { id: '10', label: 'تا ۱۰ مهمان', price: 180 },
+      { id: '20', label: 'تا ۲۰ مهمان', price: 320 },
     ],
   },
   {
     category: 'catering',
     preset: 'corporate',
-    label: 'Corporate lunch',
+    label: 'ناهار سازمانی',
     packages: [
-      { id: '15', label: '15-person lunch', price: 200 },
-      { id: '30', label: '30-person lunch', price: 380 },
+      { id: '15', label: 'ناهار ۱۵ نفره', price: 200 },
+      { id: '30', label: 'ناهار ۳۰ نفره', price: 380 },
     ],
   },
   {
     category: 'catering',
     preset: 'bbq',
-    label: 'BBQ setup',
+    label: 'چیدمان باربیکیو',
     packages: [
-      { id: 'basic', label: 'Basic BBQ setup', price: 150 },
-      { id: 'premium', label: 'Premium BBQ setup', price: 250 },
+      { id: 'basic', label: 'Basic چیدمان باربیکیو', price: 150 },
+      { id: 'premium', label: 'Premium چیدمان باربیکیو', price: 250 },
     ],
   },
   {
     category: 'catering',
     preset: 'dessert_table',
-    label: 'Dessert table',
+    label: 'میز دسر',
     packages: [
-      { id: 'small', label: 'Small dessert table', price: 120 },
-      { id: 'large', label: 'Large dessert table', price: 220 },
+      { id: 'small', label: 'میز دسر کوچک', price: 120 },
+      { id: 'large', label: 'میز دسر بزرگ', price: 220 },
     ],
   },
 ];
 
 const EXPERIENCE_TITLE_STEMS = [
-  '{label} in {city}',
-  '{city} {label}',
-  'Guided {label} — {area}',
-  'Small-group {label} near {area}',
-  'Authentic {label} experience in {city}',
+  '{label} در {city}',
+  '{label} — تجربهٔ محلی {city}',
+  '{label} نزدیک {area}',
+  'تجربهٔ گروهی {label} در {area}',
+  '{label} اصیل در {city}',
 ];
 
 const SERVICE_TITLE_STEMS = [
   '{label} — {city}',
-  'On-demand {label} in {city}',
-  '{city} {label} service',
-  'Professional {label} — {area}',
-  '{label} at your location in {city}',
+  'خدمات {label} در {city}',
+  '{label} در محل شما · {city}',
+  '{label} حرفه‌ای — {area}',
+  'رزرو {label} در {city}',
 ];
 
 function pick<T>(arr: readonly T[], index: number): T {
@@ -333,10 +333,10 @@ export function generateExperienceSeeds(count: number, startIndex = 0): Experien
     const price = 25 + (n % 10) * 8;
     seeds.push({
       title: stem,
-      description: `Join a small-group ${activity.label.toLowerCase()} in ${loc.area}, ${loc.city}. Hosted by a local expert. Experience #${n + 1}.`,
+      description: `تجربهٔ گروهی ${activity.label} در ${loc.area}، ${loc.city}. با میزبانی یک راهنمای محلی و فضای صمیمی.`,
       city: loc.city,
       country: loc.country,
-      address: `${loc.area}, ${loc.city}`,
+      address: `${loc.area}، ${loc.city}`,
       price,
       max_guests: maxGuests,
       duration_minutes: activity.duration,
@@ -346,7 +346,7 @@ export function generateExperienceSeeds(count: number, startIndex = 0): Experien
         category: activity.category,
         activity_preset: activity.preset,
         activity_custom: '',
-        extra_notes: `Meet in ${loc.area}. All levels welcome.`,
+        extra_notes: `قرار ملاقات در ${loc.area}. مناسب همهٔ سطوح.`,
       },
     });
   }
@@ -366,17 +366,17 @@ export function generateServiceSeeds(count: number, startIndex = 0): ServiceSeed
     const basePrice = activity.packages[0]?.price ?? 80;
     seeds.push({
       title: stem,
-      description: `Book ${activity.label.toLowerCase()} in ${loc.city}. Flexible scheduling and clear packages. Service #${n + 1}.`,
+      description: `رزرو ${activity.label} در ${loc.city}. زمان‌بندی منعطف و بسته‌های شفاف قیمت.`,
       city: loc.city,
       country: loc.country,
-      address: `Service hub, ${loc.city}`,
+      address: `مرکز خدمات، ${loc.city}`,
       price: basePrice,
       max_guests: 4 + (n % 5),
       photos: photosForCity(loc.city, n + 2000).slice(0, 4),
       instant_book: n % 5 === 0,
       service_area: {
         type: 'cities',
-        cities: [loc.city, loc.city.toLowerCase()],
+        cities: [loc.city],
       },
       service_types: activity.packages,
       offering_profile: {
@@ -458,8 +458,8 @@ export async function ensureExperienceServiceListings(hostId: number): Promise<v
     );
     const expId = exp.rows[0]!.id;
     await seedSessions(expId, Math.ceil(e.duration_minutes / 60), Math.min(8, e.max_guests), [
-      'Morning session',
-      'Afternoon session',
+      'نشست صبح',
+      'نشست بعدازظهر',
     ], 2 + (expId % 5));
   }
 
@@ -491,10 +491,70 @@ export async function ensureExperienceServiceListings(hostId: number): Promise<v
       ],
     );
     const svcId = svc.rows[0]!.id;
-    await seedSessions(svcId, 2, 1, ['9:00 AM slot', '2:00 PM slot'], 2 + (svcId % 4));
+    await seedSessions(svcId, 2, 1, ['نوبت ۹ صبح', 'نوبت ۲ بعدازظهر'], 2 + (svcId % 4));
   }
 
   console.log(
     `[stays] added ${needExp} experiences (${haveExp} → ${TARGET_EXPERIENCE_COUNT}) and ${needSvc} services (${haveSvc} → ${TARGET_SERVICE_COUNT})`,
+  );
+}
+
+/** Rewrite existing experience/service demo listings to Persian copy. */
+export async function localizeExistingOfferings(hostId: number): Promise<void> {
+  const expRows = await pool.query<{ id: number }>(
+    `SELECT id FROM stays.listings WHERE host_id = $1 AND offering_type = 'experience' ORDER BY id`,
+    [hostId],
+  );
+  for (let i = 0; i < expRows.rows.length; i++) {
+    const id = expRows.rows[i]!.id;
+    const seed = generateExperienceSeeds(1, i)[0]!;
+    await pool.query(
+      `UPDATE stays.listings SET
+        title = $1, description = $2, city = $3, country = $4, address = $5,
+        photos = $6::jsonb, offering_profile = $7::jsonb, updated_at = NOW()
+       WHERE id = $8`,
+      [
+        seed.title,
+        seed.description,
+        seed.city,
+        seed.country,
+        seed.address,
+        JSON.stringify(seed.photos),
+        JSON.stringify(seed.offering_profile),
+        id,
+      ],
+    );
+  }
+
+  const svcRows = await pool.query<{ id: number }>(
+    `SELECT id FROM stays.listings WHERE host_id = $1 AND offering_type = 'service' ORDER BY id`,
+    [hostId],
+  );
+  for (let i = 0; i < svcRows.rows.length; i++) {
+    const id = svcRows.rows[i]!.id;
+    const seed = generateServiceSeeds(1, i)[0]!;
+    await pool.query(
+      `UPDATE stays.listings SET
+        title = $1, description = $2, city = $3, country = $4, address = $5,
+        photos = $6::jsonb, service_area = $7::jsonb, service_types = $8::jsonb,
+        offering_profile = $9::jsonb, updated_at = NOW()
+       WHERE id = $10`,
+      [
+        seed.title,
+        seed.description,
+        seed.city,
+        seed.country,
+        seed.address,
+        JSON.stringify(seed.photos),
+        JSON.stringify(seed.service_area),
+        JSON.stringify(seed.service_types),
+        JSON.stringify(seed.offering_profile),
+        id,
+      ],
+    );
+  }
+
+  console.log(
+    `[stays] localized ${expRows.rowCount ?? 0} experiences and ${svcRows.rowCount ?? 0} services to Persian`,
   );
 }
