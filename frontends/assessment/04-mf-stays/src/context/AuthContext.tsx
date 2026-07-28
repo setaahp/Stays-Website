@@ -66,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const switchDemoRole = async (role: 'guest' | 'host') => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
     const res = await staysApi.demoSwitch(role);
     setToken(res.token);
     setUser(res.user);

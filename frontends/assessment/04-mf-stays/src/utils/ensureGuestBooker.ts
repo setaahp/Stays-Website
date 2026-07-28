@@ -14,14 +14,14 @@ export async function ensureGuestBooker(
   try {
     await switchDemoRole('guest');
   } catch {
-    return { ok: false, error: 'Could not switch to the guest demo account.' };
+    return { ok: false, error: 'تعویض به حساب مهمان آزمایشی ممکن نشد.' };
   }
 
   const me = await staysApi.me();
   if (listingHostId === me.user.id) {
     return {
       ok: false,
-      error: 'You are the host of this listing. Choose another stay to book as a guest.',
+      error: 'تو میزبان این آگهی هستی. برای رزرو به‌عنوان مهمان، اقامتگاه دیگری انتخاب کن.',
     };
   }
 

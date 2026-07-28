@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { staysApi, type Booking } from '../api/client';
+import { useCurrency } from '../context/CurrencyContext';
+import { useI18n } from '../i18n/LocaleContext';
 
 const DEMO_CARD = '4242424242424242';
 
@@ -18,6 +20,8 @@ function formatCardInput(value: string): string {
 }
 
 export function DemoPaymentModal({ open, bookingId, listingTitle, totalPrice, onClose, onSuccess }: Props) {
+  const { m } = useI18n();
+  const { formatPrice } = useCurrency();
   const [cardNumber, setCardNumber] = useState('');
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +58,12 @@ export function DemoPaymentModal({ open, bookingId, listingTitle, totalPrice, on
       onSuccess(res.data);
       onClose();
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'پرداخت ناموفق بود');
+      const msg = e instanceof Error ? e.message : 'پرداخت ناموفق بود';
+      if (/host approval|تأیید میزبان|AWAITING_HOST/i.test(msg)) {
+        setError('تا قبل از تأیید میزبان امکان پرداخت نیست');
+      } else {
+        setError(msg);
+      }
     } finally {
       setPaying(false);
     }
@@ -76,9 +85,11 @@ export function DemoPaymentModal({ open, bookingId, listingTitle, totalPrice, on
           </button>
         </div>
 
+        <p className="zw-demo-banner demo-payment-modal__banner">{m.demoPayment.banner}</p>
+
         <p className="muted demo-payment-modal__listing">{listingTitle}</p>
         <p className="demo-payment-modal__amount">
-          مبلغ قابل پرداخت: <strong>${totalPrice}</strong>
+          مبلغ قابل پرداخت: <strong>{formatPrice(totalPrice)}</strong>
         </p>
 
         <label className="demo-payment-modal__field">

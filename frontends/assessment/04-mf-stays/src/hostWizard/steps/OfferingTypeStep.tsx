@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import type { OfferingType } from '../types';
 
 type Props = {
@@ -10,77 +9,73 @@ const OPTIONS: Array<{
   value: OfferingType;
   label: string;
   hint: string;
-  icon: ReactNode;
+  image: string;
 }> = [
   {
     value: 'home',
     label: 'اقامتگاه',
     hint: 'جایی برای ماندن — آپارتمان، خانه، ویلا و بیشتر.',
-    icon: (
-      <svg viewBox="0 0 48 48" aria-hidden>
-        <path
-          d="M8 22L24 8l16 14v16a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V22z"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinejoin="round"
-        />
-        <path d="M18 40V26h12v14" fill="none" stroke="currentColor" strokeWidth="2.5" />
-      </svg>
-    ),
+    image:
+      'https://images.unsplash.com/photo-1613490493576-7fde63acd811?auto=format&fit=crop&w=1200&q=80',
   },
   {
     value: 'experience',
     label: 'تجربه',
     hint: 'فعالیت و گشت‌وگذار با میزبان محلی.',
-    icon: (
-      <svg viewBox="0 0 48 48" aria-hidden>
-        <circle cx="24" cy="16" r="6" fill="none" stroke="currentColor" strokeWidth="2.5" />
-        <path
-          d="M12 38c0-6.6 5.4-12 12-12s12 5.4 12 12"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-        <path d="M32 14l4-4M16 14l-4-4" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-      </svg>
-    ),
+    image:
+      'https://images.unsplash.com/photo-1556910103-1c02745aae4d?auto=format&fit=crop&w=1200&q=80',
   },
   {
     value: 'service',
     label: 'خدمت',
     hint: 'آشپزی، ماساژ، آموزش و خدمات دیگر.',
-    icon: (
-      <svg viewBox="0 0 48 48" aria-hidden>
-        <path
-          d="M14 20h20v22H14zM18 20V14a6 6 0 0 1 12 0v6"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinejoin="round"
-        />
-        <path d="M24 28v8M20 32h8" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-      </svg>
-    ),
+    image:
+      'https://images.unsplash.com/photo-1542038784456-1ea8e935640e?auto=format&fit=crop&w=1200&q=80',
   },
 ];
 
+function CheckBadge() {
+  return (
+    <span className="host-wizard-card__check" aria-hidden>
+      <svg viewBox="0 0 20 20" width="14" height="14">
+        <path
+          d="M4 10.5 8.2 14.5 16 5.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </span>
+  );
+}
+
 export function OfferingTypeStep({ value, onChange }: Props) {
   return (
-    <div className="host-wizard-cards host-wizard-cards--3">
-      {OPTIONS.map((opt) => (
-        <button
-          key={opt.value}
-          type="button"
-          className={`host-wizard-card${value === opt.value ? ' is-selected' : ''}`}
-          onClick={() => onChange(opt.value)}
-        >
-          <span className="host-wizard-card__icon">{opt.icon}</span>
-          <strong>{opt.label}</strong>
-          <span className="muted host-wizard-card__hint">{opt.hint}</span>
-        </button>
-      ))}
+    <div className="host-wizard-cards host-wizard-cards--3 host-wizard-cards--media" role="listbox" aria-label="نوع پیشنهاد">
+      {OPTIONS.map((opt) => {
+        const selected = value === opt.value;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            role="option"
+            aria-selected={selected}
+            className={`host-wizard-card host-wizard-card--media${selected ? ' is-selected' : ''}`}
+            onClick={() => onChange(opt.value)}
+          >
+            <span className="host-wizard-card__media">
+              <img src={opt.image} alt="" loading="lazy" />
+            </span>
+            <span className="host-wizard-card__body">
+              <strong>{opt.label}</strong>
+              <span className="host-wizard-card__hint">{opt.hint}</span>
+            </span>
+            {selected && <CheckBadge />}
+          </button>
+        );
+      })}
     </div>
   );
 }

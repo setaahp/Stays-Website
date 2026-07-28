@@ -85,7 +85,8 @@ router.post('/login', async (req, res) => {
 
 router.get('/me', requireAuth, async (req, res) => {
   const row = await pool.query(
-    `SELECT id, email, username, full_name, avatar_url, is_host, email_verified, phone_verified, phone, created_at
+    `SELECT id, email, username, full_name, avatar_url, is_host, email_verified, phone_verified,
+       identity_verified, phone, notification_prefs, created_at
      FROM stays.users WHERE id = $1`,
     [req.authUser!.id],
   );
@@ -93,27 +94,104 @@ router.get('/me', requireAuth, async (req, res) => {
 });
 
 router.put('/profile', requireAuth, async (req, res) => {
-  const { full_name, phone } = req.body as { full_name?: string; phone?: string };
+  const { full_name, phone, notification_prefs } = req.body as {
+    full_name?: string;
+    phone?: string;
+    notification_prefs?: { email?: boolean; sms?: boolean; in_app?: boolean };
+  };
+
+  let prefsJson: string | null = null;
+  if (notification_prefs && typeof notification_prefs === 'object') {
+    prefsJson = JSON.stringify({
+      email: notification_prefs.email !== false,
+      sms: notification_prefs.sms === true,
+      in_app: notification_prefs.in_app !== false,
+    });
+  }
+
+  const phoneVal = phone !== undefined ? phone.trim() : null;
+
   const row = await pool.query(
     `UPDATE stays.users SET
       full_name = COALESCE($2, full_name),
-      phone = COALESCE($3, phone),
+      phone = CASE WHEN $3::boolean THEN $4 ELSE phone END,
+      phone_verified = CASE
+        WHEN $3::boolean AND COALESCE($4, '') IS DISTINCT FROM COALESCE(phone, '') THEN false
+        ELSE phone_verified
+      END,
+      notification_prefs = COALESCE($5::jsonb, notification_prefs),
       email_verified = COALESCE(email_verified, false)
      WHERE id = $1
-     RETURNING id, email, username, full_name, avatar_url, is_host, email_verified, phone_verified, phone`,
-    [req.authUser!.id, full_name?.trim() ?? null, phone?.trim() ?? null],
+     RETURNING id, email, username, full_name, avatar_url, is_host, email_verified, phone_verified,
+       identity_verified, phone, notification_prefs`,
+    [
+      req.authUser!.id,
+      full_name?.trim() ?? null,
+      phone !== undefined,
+      phoneVal,
+      prefsJson,
+    ],
   );
   onProfileActivity(req.authUser!.id, 'PROFILE_UPDATE', 'profile_edit');
   return res.json({ ok: true, user: row.rows[0] });
 });
 
-router.post('/verify', requireAuth, async (_req, res) => {
+/**
+ * Demo verification — body may select channels.
+ * Empty / legacy body verifies email + phone (keeps flow seeds working).
+ * Host identity: `{ identity: true }` or `{ channel: "identity" }`.
+ */
+router.post('/verify', requireAuth, async (req, res) => {
+  const body = (req.body ?? {}) as {
+    email?: boolean;
+    phone?: boolean;
+    identity?: boolean;
+    channel?: string;
+  };
+
+  let email = body.email === true;
+  let phone = body.phone === true;
+  let identity = body.identity === true;
+
+  if (body.channel === 'email') email = true;
+  if (body.channel === 'phone') phone = true;
+  if (body.channel === 'identity') identity = true;
+
+  // Legacy / flow seed: no flags → verify email + phone
+  if (!email && !phone && !identity) {
+    email = true;
+    phone = true;
+  }
+
+  if (identity) {
+    // Guests may verify government ID at checkout; hosts also use this for trust.
+  }
+
   await pool.query(
-    `UPDATE stays.users SET email_verified = true, phone_verified = true WHERE id = $1`,
-    [_req.authUser!.id],
+    `UPDATE stays.users SET
+      email_verified = CASE WHEN $2 THEN true ELSE email_verified END,
+      phone_verified = CASE WHEN $3 THEN true ELSE phone_verified END,
+      identity_verified = CASE WHEN $4 THEN true ELSE identity_verified END
+     WHERE id = $1`,
+    [req.authUser!.id, email, phone, identity],
   );
-  onProfileActivity(_req.authUser!.id, 'VERIFY', 'verify_identity');
-  return res.json({ ok: true, message: 'Demo verification applied' });
+  onProfileActivity(
+    req.authUser!.id,
+    'VERIFY',
+    identity ? 'verify_identity' : email && phone ? 'verify_contact' : 'verify_partial',
+  );
+
+  const me = await pool.query(
+    `SELECT id, email, username, full_name, avatar_url, is_host, email_verified, phone_verified,
+       identity_verified, phone, notification_prefs
+     FROM stays.users WHERE id = $1`,
+    [req.authUser!.id],
+  );
+  return res.json({
+    ok: true,
+    message: 'Demo verification applied',
+    user: me.rows[0],
+  });
 });
 
 /** Demo/testing — switch between guest and host sandbox accounts */

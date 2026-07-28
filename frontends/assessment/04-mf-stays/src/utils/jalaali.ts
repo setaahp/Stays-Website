@@ -91,6 +91,21 @@ export function formatJalaliShort(iso: string): string {
   return `${toPersianDigits(j.day)} ${JALALI_MONTH_NAMES[j.month - 1]}`;
 }
 
+/** Compact range for cards e.g. «۲۹ تیر – ۲ مرداد» */
+export function formatJalaliRange(checkIn: string, checkOut: string): string {
+  return `${formatJalaliShort(checkIn)} – ${formatJalaliShort(checkOut)}`;
+}
+
+/** Compact date+time for chat/notifications e.g. «۲۹ تیر · ۱۲:۳۰» */
+export function formatJalaliDateTime(input: string | Date): string {
+  const d = typeof input === 'string' ? new Date(input) : input;
+  if (Number.isNaN(d.getTime())) return '';
+  const iso = toIsoDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${formatJalaliShort(iso)} · ${toPersianDigits(`${hh}:${mm}`)}`;
+}
+
 /** Month title e.g. «تیر ۱۴۰۵» */
 export function formatJalaliMonthTitle(year: number, month: number): string {
   return `${JALALI_MONTH_NAMES[month - 1]} ${toPersianDigits(year)}`;

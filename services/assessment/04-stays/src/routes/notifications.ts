@@ -12,7 +12,9 @@ router.get('/mine', requireAuth, async (req, res) => {
   if (unreadOnly) where += ' AND read = false';
   if (type) {
     params.push(type);
-    where += ` AND type = $${params.length}`;
+    // Prefix match: type=booking → booking_request, booking_instant, …
+    where += ` AND type LIKE $${params.length}`;
+    params[params.length - 1] = type.includes('%') ? type : `${type}%`;
   }
   const rows = await pool.query(
     `SELECT id, user_id, type, title, body, payload, read, created_at
@@ -35,11 +37,19 @@ router.get('/mine', requireAuth, async (req, res) => {
 
 router.post('/mark-read', requireAuth, async (req, res) => {
   const type = typeof req.body?.type === 'string' ? req.body.type : null;
+  const listingId =
+    req.body?.listing_id != null && Number.isFinite(Number(req.body.listing_id))
+      ? Number(req.body.listing_id)
+      : null;
   const params: unknown[] = [req.authUser!.id];
   let where = 'user_id = $1 AND read = false';
   if (type) {
-    params.push(type);
-    where += ` AND type = $${params.length}`;
+    params.push(type.includes('%') ? type : `${type}%`);
+    where += ` AND type LIKE $${params.length}`;
+  }
+  if (listingId != null) {
+    params.push(String(listingId));
+    where += ` AND payload->>'listing_id' = $${params.length}`;
   }
   const updated = await pool.query(
     `UPDATE stays.notifications SET read = true WHERE ${where} RETURNING id`,

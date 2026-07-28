@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { staysApi } from '../api/client';
-import { en, t } from '../i18n/en';
+import { HostTrustChecklist } from '../components/HostTrustChecklist';
+import { useI18n } from '../i18n/LocaleContext';
+import { useCurrency } from '../context/CurrencyContext';
 
 export function HostProfilePage() {
+  const { m, t } = useI18n();
+  const { formatPrice } = useCurrency();
   const { id } = useParams();
   const [host, setHost] = useState<Awaited<ReturnType<typeof staysApi.getHostProfile>>['data'] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +31,7 @@ export function HostProfilePage() {
   if (!host) {
     return (
       <div className="container page detail-page">
-        <p className="muted">{en.detail.loading}</p>
+        <p className="muted">{m.detail.loading}</p>
       </div>
     );
   }
@@ -45,17 +49,18 @@ export function HostProfilePage() {
           <div className="host-trust-card__body">
             <h1 style={{ margin: '0 0 8px' }}>{host.full_name}</h1>
             <p className="muted">
-              {t(en.detail.memberSince, { year: host.member_since_year })} · ★ {host.avg_rating} ·{' '}
-              {t(en.detail.hostReviews, { count: host.review_count })} ·{' '}
-              {t(en.detail.hostListings, { count: host.listing_count })}
+              {t(m.detail.memberSince, { year: host.member_since_year })} · ★ {host.avg_rating} ·{' '}
+              {t(m.detail.hostReviews, { count: host.review_count })} ·{' '}
+              {t(m.detail.hostListings, { count: host.listing_count })}
             </p>
             <p className="host-trust-card__bio">{host.bio}</p>
+            <HostTrustChecklist host={host} />
           </div>
         </div>
 
-        <h2 style={{ marginTop: 40 }}>{en.host.listings}</h2>
+        <h2 style={{ marginTop: 40 }}>{m.host.listings}</h2>
         {host.listings.length === 0 ? (
-          <p className="muted">{en.host.noListings}</p>
+          <p className="muted">{m.host.noListings}</p>
         ) : (
           <div className="card-grid">
             {host.listings.map((l) => (
@@ -70,7 +75,7 @@ export function HostProfilePage() {
                   <h3>{l.title}</h3>
                   <p className="muted">{l.city}</p>
                   <p>
-                    <strong>${l.price_per_night}</strong> / {en.detail.perNight}
+                    <strong>{formatPrice(l.price_per_night)}</strong> / {m.detail.perNight}
                   </p>
                 </div>
               </Link>

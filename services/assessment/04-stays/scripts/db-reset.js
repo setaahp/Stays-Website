@@ -103,6 +103,7 @@ async function hardCleanup(pool) {
       stays.notifications,
       stays.messages,
       stays.reviews,
+      stays.guest_reviews,
       stays.bookings,
       stays.listing_sessions,
       stays.workflow_sessions,
@@ -123,8 +124,8 @@ async function seedTestUsers(pool) {
 
   for (const u of TEST_USERS) {
     const row = await pool.query(
-      `INSERT INTO stays.users (email, password_hash, full_name, username, is_host, email_verified)
-       VALUES ($1, $2, $3, $4, $5, true)
+      `INSERT INTO stays.users (email, password_hash, full_name, username, is_host, email_verified, phone_verified, identity_verified)
+       VALUES ($1, $2, $3, $4, $5, true, true, $5)
        RETURNING id`,
       [u.email, hash, u.full_name, u.username, u.is_host],
     );

@@ -90,6 +90,10 @@ CREATE INDEX IF NOT EXISTS idx_wishlist_items_listing ON stays.wishlist_collecti
 
 CREATE INDEX IF NOT EXISTS idx_listings_city ON stays.listings(city);
 CREATE INDEX IF NOT EXISTS idx_listings_host ON stays.listings(host_id);
+CREATE INDEX IF NOT EXISTS idx_listings_price ON stays.listings(price_per_night);
+CREATE INDEX IF NOT EXISTS idx_listings_room_type ON stays.listings(room_type);
+CREATE INDEX IF NOT EXISTS idx_listings_property_type ON stays.listings(property_type);
+CREATE INDEX IF NOT EXISTS idx_listings_amenities_gin ON stays.listings USING GIN (amenities);
 CREATE INDEX IF NOT EXISTS idx_bookings_guest ON stays.bookings(guest_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_listing ON stays.bookings(listing_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_dates ON stays.bookings(listing_id, check_in, check_out);
@@ -97,12 +101,15 @@ CREATE INDEX IF NOT EXISTS idx_bookings_dates ON stays.bookings(listing_id, chec
 -- ── Flow-aligned fields (idempotent) ─────────────────────────
 ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS phone_verified BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS identity_verified BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS phone VARCHAR(40);
 ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS username VARCHAR(80);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON stays.users (LOWER(username)) WHERE username IS NOT NULL;
 
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS listing_status VARCHAR(20) NOT NULL DEFAULT 'published';
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS instant_book BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS instant_book_selective BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS instant_book_dates JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS cancellation_policy VARCHAR(20) NOT NULL DEFAULT 'moderate';
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS blocked_dates JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS available_from DATE;
@@ -146,6 +153,37 @@ END $$;
 
 ALTER TABLE stays.reviews ADD COLUMN IF NOT EXISTS rating_host SMALLINT CHECK (rating_host IS NULL OR rating_host BETWEEN 1 AND 5);
 ALTER TABLE stays.reviews ADD COLUMN IF NOT EXISTS host_reply TEXT NOT NULL DEFAULT '';
+ALTER TABLE stays.reviews ADD COLUMN IF NOT EXISTS categories JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE stays.reviews ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE stays.reviews ADD COLUMN IF NOT EXISTS moderation_status VARCHAR(20) NOT NULL DEFAULT 'published';
+ALTER TABLE stays.reviews ADD COLUMN IF NOT EXISTS moderation_reason TEXT;
+
+DO $$ BEGIN
+  ALTER TABLE stays.reviews ADD CONSTRAINT reviews_moderation_chk
+    CHECK (moderation_status IN ('pending', 'published', 'hidden', 'flagged'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+-- Host reviews of guest (one per booking)
+CREATE TABLE IF NOT EXISTS stays.guest_reviews (
+  id SERIAL PRIMARY KEY,
+  booking_id INTEGER NOT NULL UNIQUE REFERENCES stays.bookings(id) ON DELETE CASCADE,
+  listing_id INTEGER NOT NULL REFERENCES stays.listings(id) ON DELETE CASCADE,
+  host_id INTEGER NOT NULL REFERENCES stays.users(id) ON DELETE CASCADE,
+  guest_id INTEGER NOT NULL REFERENCES stays.users(id) ON DELETE CASCADE,
+  rating SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  categories JSONB NOT NULL DEFAULT '{}'::jsonb,
+  comment TEXT NOT NULL DEFAULT '',
+  moderation_status VARCHAR(20) NOT NULL DEFAULT 'published',
+  moderation_reason TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT guest_reviews_moderation_chk
+    CHECK (moderation_status IN ('pending', 'published', 'hidden', 'flagged'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_guest_reviews_guest ON stays.guest_reviews(guest_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_reviews_moderation ON stays.reviews(listing_id, moderation_status);
 
 CREATE TABLE IF NOT EXISTS stays.messages (
   id SERIAL PRIMARY KEY,
@@ -221,3 +259,153 @@ CREATE TABLE IF NOT EXISTS stays.notifications (
 
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON stays.notifications(user_id, read, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_notifications_booking ON stays.notifications((payload->>'booking_id'));
+
+-- Airbnb-parity extensions (assessment)
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS price_overrides JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+-- Per-listing stay / booking-window rules (NULL = inherit platform booking_rules)
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS minimum_stay INTEGER;
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS maximum_stay INTEGER;
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS advance_notice_days INTEGER;
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS allow_same_day_booking BOOLEAN;
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS booking_window_days INTEGER;
+
+-- Buffer nights after a stay before the next booking can start (NULL = inherit / 0)
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS preparation_time_days INTEGER;
+
+-- External calendar sync (iCal)
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS ical_import_url TEXT;
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS ical_export_token VARCHAR(64);
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS ical_last_synced_at TIMESTAMPTZ;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_listings_ical_export_token
+  ON stays.listings (ical_export_token) WHERE ical_export_token IS NOT NULL;
+
+-- Per-listing pricing discounts (NULL = inherit platform booking_rules)
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS pricing_discounts JSONB;
+
+-- Host may require guests to have verified email + phone before booking
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS require_verified_guest BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS notification_prefs JSONB NOT NULL DEFAULT '{"email":true,"sms":false,"in_app":true}'::jsonb;
+ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS refer_code VARCHAR(40);
+ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS refer_success_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE stays.wishlist_collections ADD COLUMN IF NOT EXISTS share_token VARCHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_wishlist_share_token
+  ON stays.wishlist_collections (share_token) WHERE share_token IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS stays.platform_settings (
+  key VARCHAR(80) PRIMARY KEY,
+  value JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO stays.platform_settings (key, value)
+VALUES (
+  'review_policy',
+  '{"edit_window_hours":48,"require_completed":true,"auto_moderate":true}'::jsonb
+)
+ON CONFLICT (key) DO NOTHING;
+
+INSERT INTO stays.platform_settings (key, value)
+VALUES ('instant_book_global', '{"enabled": true}'::jsonb)
+ON CONFLICT (key) DO NOTHING;
+
+INSERT INTO stays.platform_settings (key, value)
+VALUES (
+  'booking_engine',
+  '{
+    "host_approval_required": true,
+    "approval_timeout_hours": 24,
+    "payment_timeout_minutes": 30,
+    "cancellation_policy": "moderate"
+  }'::jsonb
+)
+ON CONFLICT (key) DO NOTHING;
+
+INSERT INTO stays.platform_settings (key, value)
+VALUES ('lock_pending_bookings', '{"enabled": false}'::jsonb)
+ON CONFLICT (key) DO NOTHING;
+
+INSERT INTO stays.platform_settings (key, value)
+VALUES (
+  'booking_rules',
+  '{
+    "minimum_stay": 1,
+    "maximum_stay": null,
+    "advance_notice_days": 0,
+    "allow_same_day_booking": true,
+    "booking_window_days": null,
+    "weekly_discount_pct": 0,
+    "monthly_discount_pct": 0,
+    "early_bird_days": 0,
+    "early_bird_pct": 0,
+    "last_minute_days": 0,
+    "last_minute_pct": 0,
+    "lock_pending_bookings": false,
+    "approval_timeout_hours": 24,
+    "payment_timeout_minutes": 30
+  }'::jsonb
+)
+ON CONFLICT (key) DO NOTHING;
+
+-- ── Booking FSM columns ──────────────────────────────────────
+ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS booking_mode VARCHAR(32);
+ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS approval_deadline TIMESTAMPTZ;
+ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS payment_deadline TIMESTAMPTZ;
+ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;
+ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS cancelled_by VARCHAR(16);
+
+-- Trip change (amend dates) — child request rows point at the original booking
+ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS amends_booking_id INTEGER REFERENCES stays.bookings(id) ON DELETE SET NULL;
+ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS change_kind VARCHAR(32);
+CREATE INDEX IF NOT EXISTS idx_bookings_amends
+  ON stays.bookings (amends_booking_id) WHERE amends_booking_id IS NOT NULL;
+
+-- Migrate legacy statuses → FSM (idempotent)
+UPDATE stays.bookings SET status = 'waiting_for_host_approval'
+WHERE status IN ('pending', 'pending_approval');
+
+UPDATE stays.bookings
+SET status = 'waiting_for_payment',
+    booking_mode = COALESCE(booking_mode, 'request_to_book')
+WHERE status = 'confirmed'
+  AND COALESCE(host_response_status, 'accepted') = 'accepted'
+  AND paid_at IS NULL;
+
+-- paid → confirmed (paid_at backfill)
+UPDATE stays.bookings SET paid_at = COALESCE(paid_at, created_at), status = 'confirmed'
+WHERE status = 'paid';
+
+UPDATE stays.bookings SET status = 'checked_in' WHERE status = 'in_stay';
+UPDATE stays.bookings SET status = 'declined_by_host' WHERE status = 'rejected';
+UPDATE stays.bookings SET status = 'cancelled_by_guest', cancelled_by = COALESCE(cancelled_by, 'guest')
+WHERE status = 'cancelled';
+
+CREATE INDEX IF NOT EXISTS idx_bookings_approval_deadline
+  ON stays.bookings (approval_deadline) WHERE approval_deadline IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_bookings_payment_deadline
+  ON stays.bookings (payment_deadline) WHERE payment_deadline IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_bookings_status ON stays.bookings (status);
+
+CREATE TABLE IF NOT EXISTS stays.cohost_invites (
+  id SERIAL PRIMARY KEY,
+  host_id INTEGER NOT NULL REFERENCES stays.users(id) ON DELETE CASCADE,
+  email VARCHAR(255) NOT NULL,
+  role VARCHAR(40) NOT NULL,
+  status VARCHAR(40) NOT NULL DEFAULT 'sent',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_cohost_invites_host ON stays.cohost_invites(host_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS stays.gift_cards (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES stays.users(id) ON DELETE SET NULL,
+  code VARCHAR(40) NOT NULL UNIQUE,
+  amount INTEGER NOT NULL,
+  demo BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

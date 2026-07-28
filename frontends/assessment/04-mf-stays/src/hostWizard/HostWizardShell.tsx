@@ -1,8 +1,8 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ProcessTracker, type ProcessTrackerStep } from '../components/ProcessTracker';
-import { en } from '../i18n/en';
-import { STEP_HEADINGS, STEP_LABELS } from './constants';
+import { useI18n } from '../i18n/LocaleContext';
+import { STEP_HEADINGS, STEP_LABELS, STEP_LEADS } from './constants';
 import { HOST_BECOME_FLOW_KEY } from './flowMeta';
 import type { WizardStep } from './types';
 
@@ -17,6 +17,7 @@ type Props = {
   saving: boolean;
   canGoBack: boolean;
   isLastStep: boolean;
+  canContinue?: boolean;
   isDemoMode?: boolean;
   onBack: () => void;
   onNext: () => void;
@@ -36,6 +37,7 @@ export function HostWizardShell({
   saving,
   canGoBack,
   isLastStep,
+  canContinue = true,
   isDemoMode,
   onBack,
   onNext,
@@ -43,7 +45,11 @@ export function HostWizardShell({
   onPublish,
   onFillDemo,
 }: Props) {
+  const { m } = useI18n();
   const stepNum = wizardSteps.indexOf(step) + 1;
+  const nextDisabled = saving || !canContinue;
+  const visibleInfo =
+    info && info.includes('completed successfully') && info.includes('Proceed to') ? null : info;
 
   useEffect(() => {
     document.body.classList.add('host-wizard-open');
@@ -55,7 +61,7 @@ export function HostWizardShell({
       {isDemoMode && (
         <div className="host-wizard__demo-bar" role="status">
           <span className="host-wizard__demo-badge">دمو</span>
-          <span className="host-wizard__demo-text">{en.host.demoBanner}</span>
+          <span className="host-wizard__demo-text">{m.host.demoBanner}</span>
           {onFillDemo && (
             <button
               type="button"
@@ -63,7 +69,7 @@ export function HostWizardShell({
               onClick={onFillDemo}
               disabled={saving}
             >
-              {en.host.demoFill}
+              {m.host.demoFill}
             </button>
           )}
         </div>
@@ -87,32 +93,65 @@ export function HostWizardShell({
       >
         <div className="host-wizard__progress-fill" style={{ width: `${progress}%` }} />
       </div>
-      {progressSteps && progressSteps.length > 0 && <ProcessTracker steps={progressSteps} compact />}
 
-      <main className="host-wizard__main">
-        <p className="host-wizard__step-label muted" title={HOST_BECOME_FLOW_KEY}>
-          گام {stepNum} از {wizardSteps.length} · {STEP_LABELS[step]}
-        </p>
-        <h1 className="host-wizard__title">{STEP_HEADINGS[step]}</h1>
-        <div className="host-wizard__content">{children}</div>
-        {info && <p className="muted host-wizard__info">{info}</p>}
-        {error && <p className="error host-wizard__error">{error}</p>}
-      </main>
+      <div className="host-wizard__container">
+        {progressSteps && progressSteps.length > 0 && (
+          <div className="host-wizard__stepper-wrap">
+            <ProcessTracker
+              steps={progressSteps.map((s) => ({
+                ...s,
+                label: STEP_LABELS[s.step as WizardStep] ?? s.label,
+              }))}
+            />
+          </div>
+        )}
+
+        <main className="host-wizard__main">
+          <header className="host-wizard__hero">
+            <p className="host-wizard__step-label" title={HOST_BECOME_FLOW_KEY}>
+              گام {stepNum.toLocaleString('fa-IR')} از {wizardSteps.length.toLocaleString('fa-IR')}
+              <span className="host-wizard__step-sep">·</span>
+              {STEP_LABELS[step]}
+            </p>
+            <h1 className="host-wizard__title">{STEP_HEADINGS[step]}</h1>
+            <p className="host-wizard__lead">{STEP_LEADS[step]}</p>
+          </header>
+
+          <div key={step} className="host-wizard__content host-wizard__content--enter">
+            {children}
+          </div>
+
+          {visibleInfo && <p className="muted host-wizard__info">{visibleInfo}</p>}
+          {error && <p className="error host-wizard__error">{error}</p>}
+        </main>
+      </div>
 
       <footer className="host-wizard__footer">
-        <button type="button" className="btn btn-ghost host-wizard__back" onClick={onBack} disabled={saving}>
-          {canGoBack ? 'قبلی' : 'انصراف'}
-        </button>
-        <div className="host-wizard__footer-actions">
-          {!isLastStep ? (
-            <button type="button" className="btn btn-primary host-wizard__next" onClick={onNext} disabled={saving}>
-              {saving ? 'در حال ذخیره…' : 'بعدی'}
-            </button>
-          ) : (
-            <button type="button" className="btn btn-primary host-wizard__next" onClick={onPublish} disabled={saving}>
-              {saving ? 'در حال انتشار…' : isDemoMode ? en.host.publishDemo : 'انتشار آگهی'}
-            </button>
-          )}
+        <div className="host-wizard__footer-inner">
+          <button type="button" className="btn btn-ghost host-wizard__back" onClick={onBack} disabled={saving}>
+            {canGoBack ? 'قبلی' : 'انصراف'}
+          </button>
+          <div className="host-wizard__footer-actions">
+            {!isLastStep ? (
+              <button
+                type="button"
+                className="btn btn-primary host-wizard__next"
+                onClick={onNext}
+                disabled={nextDisabled}
+              >
+                {saving ? 'در حال ذخیره…' : 'بعدی'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-primary host-wizard__next"
+                onClick={onPublish}
+                disabled={saving}
+              >
+                {saving ? 'در حال انتشار…' : isDemoMode ? m.host.publishDemo : 'انتشار آگهی'}
+              </button>
+            )}
+          </div>
         </div>
       </footer>
     </div>

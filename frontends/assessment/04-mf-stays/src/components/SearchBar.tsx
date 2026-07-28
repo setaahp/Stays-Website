@@ -1,49 +1,67 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { motion } from 'framer-motion';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { staysApi, type DestinationSuggestion } from '../api/client';
-import { AvailabilityCalendar } from './AvailabilityCalendar';
-import { selectDateRange } from '../utils/dateSelection';
-import { formatJalaliShort, todayJalali } from '../utils/jalaali';
+import { SearchDatePanel } from './SearchDatePanel';
+import { formatSummaryDates } from '../utils/searchDates';
 import {
   formatWhoLabel,
   GuestCountsPanel,
   totalPayingGuests,
   type GuestCounts,
 } from './GuestCountsPicker';
+import {
+  criteriaFromSearchParams,
+  guestCountsFromCriteria,
+  searchParamsFromCriteria,
+  type FlexibilityDays,
+} from '../utils/searchParams';
+import type { FlexTrip } from '../utils/searchDates';
+import {
+  geocodePlacesDebounced,
+  reverseGeocodeCity,
+  type GeocodingResult,
+} from '../utils/mapboxGeocoding';
+import { getLocaleCode, getMessages, useI18n } from '../i18n/LocaleContext';
+import { t } from '../i18n/fa';
+import { IconCompass, IconMapPin, IconSearch } from '../design-system/icons';
 
 type Segment = 'where' | 'when' | 'who';
 
 const RECENT_KEY = 'stays_recent_destinations';
+const MORPH_MS = 0.22;
 
 type Props = {
   initial?: {
     city?: string;
+    location?: string;
     check_in?: string;
     check_out?: string;
+    checkin?: string;
+    checkout?: string;
     guests?: string;
     adults?: string;
     children?: string;
     infants?: string;
     pets?: string;
+    flexibility?: string;
+    flex_trip?: string;
     offering_type?: string;
   };
   compact?: boolean;
   stuck?: boolean;
+  large?: boolean;
+  /** Sync edits to URL (header on /search). */
+  syncUrl?: boolean;
+  /** Page scrolled past collapse threshold (~100px). */
+  pageScrolled?: boolean;
 };
 
-function SearchIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden>
-      <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" strokeWidth="2" />
-      <path d="M16 16l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function formatShortRange(checkIn: string, checkOut: string) {
-  if (checkIn && checkOut) return `${formatJalaliShort(checkIn)} – ${formatJalaliShort(checkOut)}`;
-  if (checkIn) return `${formatJalaliShort(checkIn)} – تاریخ خروج`;
-  return 'تاریخ را انتخاب کن';
+function formatDateRange(checkIn: string, checkOut: string) {
+  const m = getMessages();
+  const locale = getLocaleCode() === 'fa' ? 'fa' : 'en';
+  if (checkIn || checkOut) return formatSummaryDates(checkIn, checkOut, locale) || m.search.addDates;
+  return m.search.addDates;
 }
 
 function loadRecent(): DestinationSuggestion[] {
@@ -55,37 +73,111 @@ function loadRecent(): DestinationSuggestion[] {
   }
 }
 
-function pushRecent(dest: DestinationSuggestion) {
-  const next = [dest, ...loadRecent().filter((d) => d.city !== dest.city || d.country !== dest.country)].slice(
-    0,
-    5,
-  );
+function pushRecent(city: string, country = 'Iran') {
+  const dest: DestinationSuggestion = {
+    city,
+    country,
+    listing_count: 0,
+    booking_count: 0,
+    label: city,
+  };
+  const next = [dest, ...loadRecent().filter((d) => d.city !== city)].slice(0, 5);
   localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+}
+
+function initialFromProps(initial?: Props['initial']) {
+  if (!initial) return criteriaFromSearchParams(new URLSearchParams());
+  const p = new URLSearchParams();
+  if (initial.location) p.set('location', initial.location);
+  else if (initial.city) p.set('city', initial.city);
+  if (initial.checkin) p.set('checkin', initial.checkin);
+  else if (initial.check_in) p.set('check_in', initial.check_in);
+  if (initial.checkout) p.set('checkout', initial.checkout);
+  else if (initial.check_out) p.set('check_out', initial.check_out);
+  if (initial.guests) p.set('guests', initial.guests);
+  if (initial.adults) p.set('adults', initial.adults);
+  if (initial.children) p.set('children', initial.children);
+  if (initial.infants) p.set('infants', initial.infants);
+  if (initial.pets) p.set('pets', initial.pets);
+  if (initial.flexibility) p.set('flexibility', initial.flexibility);
+  if (initial.flex_trip) p.set('flex_trip', initial.flex_trip);
+  if (initial.offering_type) p.set('offering_type', initial.offering_type);
+  return criteriaFromSearchParams(p);
+}
+
+function collapsedWhereLabel(
+  location: string,
+  offeringType: string | undefined,
+  m: ReturnType<typeof getMessages>,
+) {
+  if (offeringType === 'experience') {
+    return location
+      ? t(m.search.collapsedExperienceIn, { city: location })
+      : m.search.collapsedExperience;
+  }
+  if (offeringType === 'service') {
+    return location ? t(m.search.collapsedServiceIn, { city: location }) : m.search.collapsedService;
+  }
+  return location ? t(m.search.collapsedHomesIn, { city: location }) : m.search.collapsedHomes;
 }
 
 export type { GuestCounts } from './GuestCountsPicker';
 
-export function SearchBar({ initial, compact, stuck }: Props) {
+/** Airbnb-style pill search — single morphing bar (expanded ↔ collapsed). */
+export function SearchBar({
+  initial,
+  compact,
+  stuck,
+  large,
+  syncUrl,
+  pageScrolled = false,
+}: Props) {
+  const { m } = useI18n();
   const nav = useNavigate();
+  const [urlParams, setUrlParams] = useSearchParams();
   const barRef = useRef<HTMLFormElement>(null);
-  const [city, setCity] = useState(initial?.city ?? '');
-  const [checkIn, setCheckIn] = useState(initial?.check_in ?? '');
-  const [checkOut, setCheckOut] = useState(initial?.check_out ?? '');
-  const [counts, setCounts] = useState<GuestCounts>({
-    adults: Number(initial?.adults ?? initial?.guests ?? 1) || 1,
-    children: Number(initial?.children ?? 0) || 0,
-    infants: Number(initial?.infants ?? 0) || 0,
-    pets: Number(initial?.pets ?? 0) || 0,
-  });
+
+  const seed = useMemo(() => initialFromProps(initial), [initial]);
+  const [location, setLocation] = useState(seed.location);
+  const [checkIn, setCheckIn] = useState(seed.checkIn);
+  const [checkOut, setCheckOut] = useState(seed.checkOut);
+  const [flexibility, setFlexibility] = useState<FlexibilityDays>(seed.flexibility);
+  const [flexTrip, setFlexTrip] = useState<FlexTrip>(seed.flexTrip);
+  const [counts, setCounts] = useState<GuestCounts>(guestCountsFromCriteria(seed));
   const [active, setActive] = useState<Segment | null>(null);
-  const [destinations, setDestinations] = useState<{ popular: DestinationSuggestion[]; browse: DestinationSuggestion[] }>({
-    popular: [],
-    browse: [],
-  });
+  const [submitted, setSubmitted] = useState(Boolean(syncUrl));
+  const [userExpanded, setUserExpanded] = useState(false);
+
+  const [destinations, setDestinations] = useState<{
+    popular: DestinationSuggestion[];
+    browse: DestinationSuggestion[];
+  }>({ popular: [], browse: [] });
+  const [geocodeResults, setGeocodeResults] = useState<GeocodingResult[]>([]);
+  const [geocodeLoading, setGeocodeLoading] = useState(false);
   const [recent, setRecent] = useState<DestinationSuggestion[]>(loadRecent);
-  const todayJ = todayJalali();
-  const [calYear, setCalYear] = useState(todayJ.year);
-  const [calMonth, setCalMonth] = useState(todayJ.month);
+  const [nearbyLabel, setNearbyLabel] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
+  const proximityRef = useRef<{ lng: number; lat: number } | null>(null);
+
+  const offeringType = seed.offeringType ?? criteriaFromSearchParams(urlParams).offeringType;
+
+  useEffect(() => {
+    if (!syncUrl) return;
+    const c = criteriaFromSearchParams(urlParams);
+    setLocation(c.location);
+    setCheckIn(c.checkIn);
+    setCheckOut(c.checkOut);
+    setFlexibility(c.flexibility);
+    setFlexTrip(c.flexTrip);
+    setCounts(guestCountsFromCriteria(c));
+    setSubmitted(true);
+  }, [syncUrl, urlParams.toString()]);
+
+  useEffect(() => {
+    if (!compact) return;
+    if (!pageScrolled && syncUrl) setUserExpanded(true);
+    if (pageScrolled) setUserExpanded(false);
+  }, [pageScrolled, syncUrl, compact]);
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
@@ -94,69 +186,182 @@ export function SearchBar({ initial, compact, stuck }: Props) {
       }
     };
     document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
+    return () => removeEventListener('mousedown', onDoc);
   }, []);
 
   useEffect(() => {
     if (active !== 'where') return;
-    const t = window.setTimeout(() => {
+    if (location.trim().length >= 2) {
+      setGeocodeLoading(true);
+      const cancel = geocodePlacesDebounced(
+        location,
+        (results) => {
+          setGeocodeResults(results);
+          setGeocodeLoading(false);
+        },
+        { proximity: proximityRef.current ?? undefined },
+      );
+      return cancel;
+    }
+    setGeocodeResults([]);
+    setGeocodeLoading(false);
+    const tmr = window.setTimeout(() => {
       staysApi
-        .destinations(city)
+        .destinations('')
         .then((r) => setDestinations(r.data))
         .catch(() => setDestinations({ popular: [], browse: [] }));
-    }, city ? 200 : 0);
-    return () => window.clearTimeout(t);
-  }, [active, city]);
+    }, 0);
+    return () => window.clearTimeout(tmr);
+  }, [active, location]);
 
-  const onSelectDate = (date: string) => {
-    const next = selectDateRange(date, checkIn, checkOut);
-    setCheckIn(next.checkIn);
-    setCheckOut(next.checkOut);
-    if (next.completed) setActive('who');
-  };
+  const requestNearby = useCallback(() => {
+    if (!navigator.geolocation) return;
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        proximityRef.current = { lng: pos.coords.longitude, lat: pos.coords.latitude };
+        const city = await reverseGeocodeCity(pos.coords.latitude, pos.coords.longitude);
+        setNearbyLabel(city);
+        setLocating(false);
+      },
+      () => setLocating(false),
+      { timeout: 8000 },
+    );
+  }, []);
 
-  const pickDestination = (dest: DestinationSuggestion) => {
-    setCity(dest.city);
-    pushRecent(dest);
+  useEffect(() => {
+    if (active === 'where' && !proximityRef.current) requestNearby();
+  }, [active, requestNearby]);
+
+  const pickLocation = (city: string, country?: string) => {
+    setLocation(city);
+    pushRecent(city, country);
     setRecent(loadRecent());
+    setGeocodeResults([]);
+    writeCriteria({ location: city });
     setActive('when');
   };
 
+  const writeCriteria = useCallback(
+    (patch: Partial<{
+      location: string;
+      checkIn: string;
+      checkOut: string;
+      flexibility: FlexibilityDays;
+      flexTrip: FlexTrip;
+      counts: GuestCounts;
+    }>) => {
+      const next = {
+        location: patch.location ?? location,
+        checkIn: patch.checkIn ?? checkIn,
+        checkOut: patch.checkOut ?? checkOut,
+        adults: patch.counts?.adults ?? counts.adults,
+        children: patch.counts?.children ?? counts.children,
+        infants: patch.counts?.infants ?? counts.infants,
+        pets: patch.counts?.pets ?? counts.pets,
+        flexibility: patch.flexibility ?? flexibility,
+        flexTrip: patch.flexTrip ?? flexTrip,
+        offeringType,
+      };
+      if (syncUrl) {
+        const q = searchParamsFromCriteria(next, urlParams);
+        setUrlParams(q, { replace: true });
+      }
+    },
+    [
+      location,
+      checkIn,
+      checkOut,
+      counts,
+      flexibility,
+      flexTrip,
+      offeringType,
+      syncUrl,
+      urlParams,
+      setUrlParams,
+    ],
+  );
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const q = new URLSearchParams();
-    if (city) q.set('city', city);
-    if (checkIn) q.set('check_in', checkIn);
-    if (checkOut) q.set('check_out', checkOut);
-    const guests = totalPayingGuests(counts);
-    q.set('guests', String(Math.max(1, guests)));
-    q.set('adults', String(counts.adults));
-    q.set('children', String(counts.children));
-    q.set('infants', String(counts.infants));
-    q.set('pets', String(counts.pets));
-    if (
-      initial?.offering_type === 'home' ||
-      initial?.offering_type === 'experience' ||
-      initial?.offering_type === 'service'
-    ) {
-      q.set('offering_type', initial.offering_type);
-    }
+    const criteria = {
+      location,
+      checkIn,
+      checkOut,
+      adults: counts.adults,
+      children: counts.children,
+      infants: counts.infants,
+      pets: counts.pets,
+      flexibility,
+      flexTrip,
+      offeringType,
+    };
     setActive(null);
+    setSubmitted(true);
+    setUserExpanded(false);
+    const q = searchParamsFromCriteria(criteria, syncUrl ? urlParams : undefined);
     nav(`/search?${q.toString()}`);
   };
 
-  const expanded = active != null;
+  const segmentExpanded = active != null;
+  const focusClass = segmentExpanded ? `search-bar--focus-${active}` : '';
+  const hasDates = Boolean(checkIn || checkOut);
+  const hasCriteria =
+    Boolean(location || hasDates || totalPayingGuests(counts) !== 1 || counts.infants || counts.pets);
+  const collapsed =
+    compact &&
+    !userExpanded &&
+    ((syncUrl && submitted) || (pageScrolled && hasCriteria));
+  const picking = collapsed && segmentExpanded;
+  const queryLen = location.trim().length;
+  const showAutocomplete = queryLen >= 2;
+  const dualMonth = large || !compact;
+
+  const expandBar = () => {
+    setUserExpanded(true);
+    setActive(null);
+  };
+
+  const openSegment = (seg: Segment) => {
+    if (collapsed) setActive(seg);
+    else setActive(seg);
+  };
+
+  const pickDestination = (d: DestinationSuggestion) => {
+    pickLocation(d.city, d.country);
+  };
+
+  const morphTransition = { duration: MORPH_MS, ease: [0.4, 0, 0.2, 1] as const };
+  const maxWidth = collapsed ? 520 : large ? 920 : compact ? 680 : 850;
+
+  const whereCollapsed = collapsedWhereLabel(location, offeringType, m);
+  const whenCollapsed = formatDateRange(checkIn, checkOut);
+  const whoCollapsed = formatWhoLabel(counts) || m.search.addGuests;
 
   return (
-    <form
+    <motion.form
       ref={barRef}
       onSubmit={submit}
+      layout
+      animate={{
+        scale: collapsed ? 0.96 : 1,
+        opacity: 1,
+        maxWidth,
+      }}
+      transition={morphTransition}
+      onClick={(e) => {
+        if (collapsed && e.target === e.currentTarget) expandBar();
+      }}
       className={[
         'search-bar',
+        'zw-search',
         compact ? 'search-bar--compact' : '',
         stuck ? 'search-bar--stuck' : '',
-        expanded ? 'search-bar--expanded' : 'search-bar--idle',
-        expanded ? `search-bar--focus-${active}` : '',
+        large ? 'search-bar--large' : '',
+        segmentExpanded ? 'search-bar--expanded' : 'search-bar--idle',
+        collapsed ? 'search-bar--collapsed' : '',
+        picking ? 'search-bar--collapsed-picking' : '',
+        focusClass,
       ]
         .filter(Boolean)
         .join(' ')}
@@ -169,72 +374,111 @@ export function SearchBar({ initial, compact, stuck }: Props) {
           <button
             type="button"
             className={`search-bar__segment search-bar__segment--where${active === 'where' ? ' is-active' : ''}`}
-            onClick={() => setActive('where')}
+            onClick={() => openSegment('where')}
           >
-            <span className="search-bar__label">مقصد</span>
-            {active === 'where' ? (
+            {!collapsed && <span className="search-bar__label">{m.search.where}</span>}
+            {collapsed ? (
+              <span className="search-bar__collapsed-value">{whereCollapsed}</span>
+            ) : active === 'where' ? (
               <input
                 className="search-bar__input"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                placeholder="کجا؟"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                placeholder={m.search.anywhere}
                 autoFocus
                 onClick={(e) => e.stopPropagation()}
               />
             ) : (
-              <span className="search-bar__value">{city || 'کجا؟'}</span>
+              <span className={`search-bar__value${!location ? ' is-placeholder' : ''}`}>
+                {location || m.search.anywhere}
+              </span>
             )}
           </button>
           {active === 'where' && (
             <div className="search-bar__popover search-bar__popover--where">
-              {recent.length > 0 && !city && (
+              {showAutocomplete ? (
                 <section className="dest-suggest">
-                  <h3 className="dest-suggest__title">جستجوهای اخیر</h3>
+                  <h3 className="dest-suggest__title">{m.search.matching}</h3>
+                  {geocodeLoading && <p className="dest-suggest__loading muted">{m.search.searching}</p>}
                   <ul className="dest-suggest__list">
-                    {recent.map((d) => (
-                      <li key={`${d.city}-${d.country}`}>
-                        <button type="button" className="dest-suggest__item" onClick={() => pickDestination(d)}>
-                          <span>{d.label}</span>
-                          <span className="muted">{d.listing_count} اقامتگاه</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-              {destinations.popular.length > 0 && (
-                <section className="dest-suggest">
-                  <h3 className="dest-suggest__title">{city ? 'نتایج نزدیک' : 'مقصدهای محبوب'}</h3>
-                  <ul className="dest-suggest__list">
-                    {(city ? destinations.browse : destinations.popular).map((d) => (
-                      <li key={`${d.city}-${d.country}`}>
-                        <button type="button" className="dest-suggest__item" onClick={() => pickDestination(d)}>
-                          <span>{d.label}</span>
-                          <span className="muted">
-                            {d.booking_count > 0
-                              ? `${d.booking_count} رزرو`
-                              : `${d.listing_count} اقامتگاه`}
+                    {geocodeResults.map((r) => (
+                      <li key={r.id}>
+                        <button
+                          type="button"
+                          className="dest-suggest__item dest-suggest__item--geo"
+                          onClick={() => pickLocation(r.city, r.subtext)}
+                        >
+                          <span className="dest-suggest__icon" aria-hidden>
+                            <IconMapPin size={18} />
+                          </span>
+                          <span className="dest-suggest__text">
+                            <span className="dest-suggest__name">{r.name}</span>
+                            <span className="dest-suggest__sub muted">{r.subtext}</span>
                           </span>
                         </button>
                       </li>
                     ))}
                   </ul>
                 </section>
-              )}
-              {!city && destinations.browse.length > destinations.popular.length && (
-                <section className="dest-suggest">
-                  <h3 className="dest-suggest__title">همهٔ شهرها</h3>
-                  <ul className="dest-suggest__list dest-suggest__list--compact">
-                    {destinations.browse.slice(6).map((d) => (
-                      <li key={`all-${d.city}-${d.country}`}>
-                        <button type="button" className="dest-suggest__item" onClick={() => pickDestination(d)}>
-                          <span>{d.city}</span>
-                          <span className="muted">{d.listing_count}</span>
+              ) : (
+                <>
+                  <section className="dest-suggest">
+                    <h3 className="dest-suggest__title">{m.search.suggestedDestinations}</h3>
+                    <ul className="dest-suggest__list">
+                      <li>
+                        <button
+                          type="button"
+                          className="dest-suggest__item dest-suggest__item--geo"
+                          onClick={() => {
+                            if (nearbyLabel) pickLocation(nearbyLabel);
+                            else requestNearby();
+                          }}
+                        >
+                          <span className="dest-suggest__icon" aria-hidden>
+                            <IconCompass size={18} />
+                          </span>
+                          <span className="dest-suggest__text">
+                            <span className="dest-suggest__name">{m.search.nearby}</span>
+                            <span className="dest-suggest__sub muted">
+                              {locating ? m.search.locating : nearbyLabel ?? m.search.matching}
+                            </span>
+                          </span>
                         </button>
                       </li>
-                    ))}
-                  </ul>
-                </section>
+                      {destinations.popular.map((d) => (
+                        <li key={`${d.city}-${d.country}`}>
+                          <button
+                            type="button"
+                            className="dest-suggest__item dest-suggest__item--geo"
+                            onClick={() => pickDestination(d)}
+                          >
+                            <span className="dest-suggest__icon" aria-hidden>
+                              <IconMapPin size={18} />
+                            </span>
+                            <span className="dest-suggest__text">
+                              <span className="dest-suggest__name">{d.city}</span>
+                              <span className="dest-suggest__sub muted">{d.country}</span>
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                  {recent.length > 0 && (
+                    <section className="dest-suggest">
+                      <h3 className="dest-suggest__title">{m.search.recent}</h3>
+                      <ul className="dest-suggest__list">
+                        {recent.map((d) => (
+                          <li key={`recent-${d.city}`}>
+                            <button type="button" className="dest-suggest__item" onClick={() => pickDestination(d)}>
+                              <span>{d.label}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                </>
               )}
             </div>
           )}
@@ -247,29 +491,40 @@ export function SearchBar({ initial, compact, stuck }: Props) {
           <button
             type="button"
             className={`search-bar__segment search-bar__segment--when${active === 'when' ? ' is-active' : ''}`}
-            onClick={() => setActive('when')}
+            onClick={() => openSegment('when')}
           >
-            <span className="search-bar__label">تاریخ</span>
-            <span className="search-bar__value">{formatShortRange(checkIn, checkOut)}</span>
+            {!collapsed && <span className="search-bar__label">{m.search.whenRange}</span>}
+            <span
+              className={
+                collapsed
+                  ? 'search-bar__collapsed-value'
+                  : `search-bar__value${!hasDates ? ' is-placeholder' : ''}`
+              }
+            >
+              {whenCollapsed}
+            </span>
           </button>
           {active === 'when' && (
             <div className="search-bar__popover search-bar__popover--calendar">
-              <AvailabilityCalendar
-                year={calYear}
-                month={calMonth}
-                months={1}
-                days={{}}
-                variant="guest"
-                showLegend={false}
-                selectable
-                compact
+              <SearchDatePanel
                 checkIn={checkIn}
                 checkOut={checkOut}
-                onMonthChange={(y, m) => {
-                  setCalYear(y);
-                  setCalMonth(m);
+                flexibility={flexibility}
+                flexTrip={flexTrip}
+                dualMonth={dualMonth}
+                onChange={({ checkIn: ci, checkOut: co, flexibility: flex, flexTrip: trip }) => {
+                  if (ci !== undefined) setCheckIn(ci);
+                  if (co !== undefined) setCheckOut(co);
+                  if (flex !== undefined) setFlexibility(flex);
+                  if (trip !== undefined) setFlexTrip(trip);
+                  writeCriteria({
+                    checkIn: ci ?? checkIn,
+                    checkOut: co ?? checkOut,
+                    flexibility: flex ?? flexibility,
+                    flexTrip: trip ?? flexTrip,
+                  });
                 }}
-                onSelectDate={onSelectDate}
+                onComplete={() => setActive('who')}
               />
             </div>
           )}
@@ -282,14 +537,22 @@ export function SearchBar({ initial, compact, stuck }: Props) {
           <button
             type="button"
             className={`search-bar__segment search-bar__segment--who${active === 'who' ? ' is-active' : ''}`}
-            onClick={() => setActive('who')}
+            onClick={() => openSegment('who')}
           >
-            <span className="search-bar__label">همراهان</span>
-            <span className="search-bar__value">{formatWhoLabel(counts)}</span>
+            {!collapsed && <span className="search-bar__label">{m.search.who}</span>}
+            <span className={collapsed ? 'search-bar__collapsed-value' : 'search-bar__value'}>
+              {whoCollapsed}
+            </span>
           </button>
           {active === 'who' && (
             <div className="search-bar__popover search-bar__popover--who">
-              <GuestCountsPanel counts={counts} onChange={setCounts} />
+              <GuestCountsPanel
+                counts={counts}
+                onChange={(next) => {
+                  setCounts(next);
+                  writeCriteria({ counts: next });
+                }}
+              />
             </div>
           )}
         </div>
@@ -297,12 +560,13 @@ export function SearchBar({ initial, compact, stuck }: Props) {
 
       <button
         type="submit"
-        className={`search-bar__btn btn btn-primary${expanded ? ' search-bar__btn--expanded' : ''}`}
-        aria-label="جستجو"
+        className={`search-bar__btn btn btn-primary${segmentExpanded && !collapsed ? ' search-bar__btn--expanded' : ''}`}
+        aria-label={m.search.search}
+        onClick={(e) => e.stopPropagation()}
       >
-        <SearchIcon />
-        {expanded && <span className="search-bar__btn-label">بزن بریم</span>}
+        <IconSearch size={18} />
+        {segmentExpanded && !collapsed && <span className="search-bar__btn-label">{m.search.search}</span>}
       </button>
-    </form>
+    </motion.form>
   );
 }

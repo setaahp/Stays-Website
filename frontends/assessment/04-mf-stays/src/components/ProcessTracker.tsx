@@ -1,4 +1,4 @@
-export type StepVisualStatus = 'completed' | 'active' | 'locked';
+export type StepVisualStatus = 'completed' | 'active' | 'locked' | 'failed';
 
 export type ProcessTrackerStep = {
   step: string;
@@ -13,7 +13,7 @@ type Props = {
 
 function CheckIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
+    <svg width="18" height="18" viewBox="0 0 14 14" aria-hidden>
       <path
         d="M2.5 7.2 5.4 10.1 11.5 4"
         fill="none"
@@ -26,15 +26,15 @@ function CheckIcon() {
   );
 }
 
-function LockIcon() {
+function FailIcon() {
   return (
-    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
-      <rect x="2.5" y="5" width="7" height="5.5" rx="1" fill="currentColor" />
+    <svg width="18" height="18" viewBox="0 0 14 14" aria-hidden>
       <path
-        d="M4 5V3.5a2 2 0 0 1 4 0V5"
+        d="M3.5 3.5 10.5 10.5M10.5 3.5 3.5 10.5"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.2"
+        strokeWidth="2"
+        strokeLinecap="round"
       />
     </svg>
   );
@@ -46,7 +46,7 @@ export function ProcessTracker({ steps, compact }: Props) {
   return (
     <nav
       className={`process-tracker${compact ? ' process-tracker--compact' : ''}`}
-      aria-label="Workflow progress"
+      aria-label="زمان‌بندی رزرو"
     >
       <ol className="process-tracker__list">
         {steps.map((item, index) => (
@@ -57,8 +57,9 @@ export function ProcessTracker({ steps, compact }: Props) {
           >
             <span className="process-tracker__marker" aria-hidden>
               {item.status === 'completed' && <CheckIcon />}
-              {item.status === 'locked' && <LockIcon />}
+              {item.status === 'failed' && <FailIcon />}
               {item.status === 'active' && <span className="process-tracker__dot" />}
+              {item.status === 'locked' && <span className="process-tracker__num">{index + 1}</span>}
             </span>
             <span className="process-tracker__label">{item.label}</span>
             {index < steps.length - 1 && <span className="process-tracker__connector" aria-hidden />}

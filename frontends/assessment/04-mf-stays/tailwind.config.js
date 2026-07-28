@@ -1,30 +1,70 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
-  corePlugins: {
-    // Avoid fighting existing global styles except utilities we use in Hero
-  },
   theme: {
     extend: {
       colors: {
-        sabat: {
-          cream: '#F8F7F2',
-          olive: '#5B6343',
-          'olive-deep': '#4d5538',
-          ink: '#2f2f2b',
-          mute: '#7d7d75',
-          line: '#eceae3',
-          soft: '#ebe8df',
-        },
+        primary: 'var(--color-primary)',
+        'primary-hover': 'var(--color-primary-hover)',
+        secondary: 'var(--color-secondary)',
+        text: 'var(--color-text)',
+        'text-secondary': 'var(--color-text-secondary)',
+        border: 'var(--color-border)',
+        bg: 'var(--color-bg)',
+        surface: 'var(--color-surface)',
+        hover: 'var(--color-hover)',
+        success: 'var(--color-success)',
+        warning: 'var(--color-warning)',
+        error: 'var(--color-error)',
       },
       fontFamily: {
-        sabat: ['Vazirmatn', 'Tahoma', 'sans-serif'],
+        sans: ['var(--font-sans)'],
+        display: ['var(--font-display)'],
+      },
+      fontWeight: {
+        regular: '400',
+        medium: '500',
+        semibold: '600',
+        bold: '700',
+      },
+      spacing: {
+        1: 'var(--space-1)',
+        2: 'var(--space-2)',
+        3: 'var(--space-3)',
+        4: 'var(--space-4)',
+        5: 'var(--space-5)',
+        6: 'var(--space-6)',
+        7: 'var(--space-7)',
+        8: 'var(--space-8)',
+        9: 'var(--space-9)',
+        10: 'var(--space-10)',
+      },
+      borderRadius: {
+        button: 'var(--radius-button)',
+        card: 'var(--radius-card)',
+        input: 'var(--radius-input)',
+        image: 'var(--radius-image)',
       },
       boxShadow: {
-        search: '0 18px 50px rgba(47, 47, 47, 0.08)',
+        xs: 'var(--shadow-xs)',
+        sm: 'var(--shadow-sm)',
+        md: 'var(--shadow-md)',
+        lg: 'var(--shadow-lg)',
+        search: 'var(--shadow-search)',
+      },
+      transitionDuration: {
+        hover: '150ms',
+        dropdown: '200ms',
+        drawer: '250ms',
+        modal: '250ms',
+        page: '300ms',
+      },
+      transitionTimingFunction: {
+        out: 'var(--ease-out)',
       },
       maxWidth: {
-        hero: '1120px',
+        container: 'var(--container)',
+        search: 'var(--zw-search-max)',
       },
     },
   },

@@ -11,7 +11,7 @@ import {
   type GuestCounts,
 } from './GuestCountsPicker';
 import { IconSearch } from './icons/SabatIcons';
-import { fa, t } from '../i18n/fa';
+import { getMessages, useI18n } from '../i18n/LocaleContext';
 
 type Step = 'where' | 'when' | 'who';
 
@@ -35,14 +35,16 @@ function pushRecent(dest: DestinationSuggestion) {
 }
 
 function formatShortRange(checkIn: string, checkOut: string) {
+  const m = getMessages();
   if (checkIn && checkOut) return `${formatJalaliShort(checkIn)} – ${formatJalaliShort(checkOut)}`;
-  if (checkIn) return `${formatJalaliShort(checkIn)} – ${fa.search.addDates}`;
-  return fa.search.addDates;
+  if (checkIn) return `${formatJalaliShort(checkIn)} – ${m.search.addDates}`;
+  return m.search.addDates;
 }
 
 const STEPS: Step[] = ['where', 'when', 'who'];
 
 export function JourneySearch() {
+  const { m, t } = useI18n();
   const nav = useNavigate();
   const [step, setStep] = useState<Step>('where');
   const [city, setCity] = useState('');
@@ -117,7 +119,7 @@ export function JourneySearch() {
 
   return (
     <form className="sabat-search" onSubmit={submit}>
-      <h2 className="sabat-journey__question">{fa.search.question}</h2>
+      <h2 className="sabat-journey__question">{m.search.question}</h2>
       <div className="sabat-search__steps" aria-hidden>
         {STEPS.map((s, i) => (
           <span
@@ -133,25 +135,25 @@ export function JourneySearch() {
         {step === 'where' && (
           <>
             <label className="sabat-search__label" htmlFor="journey-city">
-              {fa.search.where}
+              {m.search.where}
             </label>
             <input
               id="journey-city"
               className="input"
               value={city}
               onChange={(e) => setCity(e.target.value)}
-              placeholder={fa.search.wherePlaceholder}
+              placeholder={m.search.wherePlaceholder}
               autoFocus
             />
             {recent.length > 0 && !city && (
               <section className="dest-suggest" style={{ marginTop: 16 }}>
-                <h3 className="dest-suggest__title">{fa.search.recent}</h3>
+                <h3 className="dest-suggest__title">{m.search.recent}</h3>
                 <ul className="dest-suggest__list">
                   {recent.map((d) => (
                     <li key={`${d.city}-${d.country}`}>
                       <button type="button" className="dest-suggest__item" onClick={() => pickDestination(d)}>
                         <span>{d.label}</span>
-                        <span className="muted">{t(fa.search.staysCount, { count: d.listing_count })}</span>
+                        <span className="muted">{t(m.search.staysCount, { count: d.listing_count })}</span>
                       </button>
                     </li>
                   ))}
@@ -161,7 +163,7 @@ export function JourneySearch() {
             {destinations.popular.length > 0 && (
               <section className="dest-suggest" style={{ marginTop: 16 }}>
                 <h3 className="dest-suggest__title">
-                  {city ? fa.search.matching : fa.search.popular}
+                  {city ? m.search.matching : m.search.popular}
                 </h3>
                 <ul className="dest-suggest__list">
                   {(city ? destinations.browse : destinations.popular).map((d) => (
@@ -170,8 +172,8 @@ export function JourneySearch() {
                         <span>{d.label}</span>
                         <span className="muted">
                           {d.booking_count > 0
-                            ? t(fa.search.bookingsCount, { count: d.booking_count })
-                            : t(fa.search.staysCount, { count: d.listing_count })}
+                            ? t(m.search.bookingsCount, { count: d.booking_count })
+                            : t(m.search.staysCount, { count: d.listing_count })}
                         </span>
                       </button>
                     </li>
@@ -184,7 +186,7 @@ export function JourneySearch() {
 
         {step === 'when' && (
           <>
-            <span className="sabat-search__label">{fa.search.when}</span>
+            <span className="sabat-search__label">{m.search.when}</span>
             <p className="muted" style={{ marginTop: 0 }}>
               {formatShortRange(checkIn, checkOut)}
               {city ? ` · ${city}` : ''}
@@ -211,7 +213,7 @@ export function JourneySearch() {
 
         {step === 'who' && (
           <>
-            <span className="sabat-search__label">{fa.search.who}</span>
+            <span className="sabat-search__label">{m.search.who}</span>
             <p className="muted" style={{ marginTop: 0 }}>
               {formatWhoLabel(counts)}
             </p>
@@ -223,7 +225,7 @@ export function JourneySearch() {
       <div className="sabat-search__actions">
         {step !== 'where' ? (
           <button type="button" className="btn btn-ghost" onClick={goBack}>
-            {fa.search.back}
+            {m.search.back}
           </button>
         ) : (
           <span />
@@ -235,12 +237,12 @@ export function JourneySearch() {
             onClick={goNext}
             disabled={step === 'where' ? !city.trim() : !(checkIn && checkOut)}
           >
-            {fa.search.next}
+            {m.search.next}
           </button>
         ) : (
           <button type="submit" className="btn btn-primary">
             <IconSearch size={20} />
-            {fa.search.submit}
+            {m.search.submit}
           </button>
         )}
       </div>

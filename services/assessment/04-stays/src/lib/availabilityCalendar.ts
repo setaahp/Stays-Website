@@ -1,8 +1,27 @@
-/** Calendar occupancy — confirmed blocks everyone; pending only blocks/selects for owning guest. */
+/**
+ * Calendar occupancy engine (server).
+ * Occupied nights are always [check_in, check_out) — checkout day is never blocked by that booking.
+ */
 
-export const CONFIRMED_CALENDAR_STATUSES = ['confirmed', 'paid', 'in_stay'] as const;
+/** Confirmed / paid inventory — calendar red (checkout day never occupied). */
+export const CONFIRMED_CALENDAR_STATUSES = [
+  'confirmed',
+  'checked_in',
+  'checked_out',
+  'paid',
+  'in_stay',
+] as const;
 
-export const PENDING_CALENDAR_STATUSES = ['pending', 'pending_approval'] as const;
+/** Pending host approval — calendar yellow (lock only if platform setting). */
+export const PENDING_CALENDAR_STATUSES = [
+  'waiting_for_host_approval',
+  'request_submitted',
+  'pending',
+  'pending_approval',
+] as const;
+
+/** Waiting for guest payment after host approval — calendar orange; always locks. */
+export const WAITING_PAYMENT_CALENDAR_STATUSES = ['waiting_for_payment'] as const;
 
 export type DateRange = { check_in: string; check_out: string };
 
@@ -22,9 +41,8 @@ export function eachNightInRange(checkIn: string, checkOut: string): string[] {
   const days: string[] = [];
   let cur = asDateStr(checkIn);
   const end = asDateStr(checkOut);
-  const toParts = (iso: string) => iso.split('-').map(Number);
   const addDay = (iso: string) => {
-    const [y, m, d] = toParts(iso);
+    const [y, m, d] = iso.split('-').map(Number);
     const dt = new Date(y, m - 1, d + 1);
     return toIsoDate(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
   };
@@ -39,9 +57,8 @@ export function eachDayInclusive(start: string, end: string): string[] {
   const days: string[] = [];
   let cur = asDateStr(start);
   const last = asDateStr(end);
-  const toParts = (iso: string) => iso.split('-').map(Number);
   const addDay = (iso: string) => {
-    const [y, m, d] = toParts(iso);
+    const [y, m, d] = iso.split('-').map(Number);
     const dt = new Date(y, m - 1, d + 1);
     return toIsoDate(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
   };
@@ -95,7 +112,6 @@ export function isListingNightBlocked(
   return false;
 }
 
-/** Returns error message or null if stay nights are allowed on listing calendar rules. */
 export function validateListingStayDates(
   checkIn: string,
   checkOut: string,
@@ -110,7 +126,14 @@ export function validateListingStayDates(
   return null;
 }
 
-export type CalendarDayStatus = 'available' | 'blocked' | 'pending' | 'confirmed' | 'reserved';
+/** Day map statuses. `reserved` = soft hold. Pending is never rendered as confirmed. */
+export type CalendarDayStatus =
+  | 'available'
+  | 'blocked'
+  | 'pending'
+  | 'waiting_payment'
+  | 'confirmed'
+  | 'reserved';
 
 export function buildAvailabilityDays(input: {
   from: string;
@@ -118,15 +141,18 @@ export function buildAvailabilityDays(input: {
   blockedDates: string[];
   availableFrom: string | null;
   confirmedRanges: DateRange[];
+  /** Pending ranges shown yellow (and blocking when lockPending). */
   pendingRanges: DateRange[];
+  /** Waiting for payment — orange; always blocks. */
+  waitingPaymentRanges?: DateRange[];
   reservedRanges: DateRange[];
-  /** Other guests' pending holds — shown as reserved for everyone else. */
-  foreignOccupiedRanges?: DateRange[];
+  lockPendingBookings?: boolean;
 }): Record<string, CalendarDayStatus> {
   const days: Record<string, CalendarDayStatus> = {};
+  const blockedSet = new Set(input.blockedDates.map(asDateStr));
 
   for (const d of eachDayInclusive(input.from, input.to)) {
-    if (input.blockedDates.includes(d) || (input.availableFrom && d < input.availableFrom)) {
+    if (blockedSet.has(d) || (input.availableFrom && d < asDateStr(input.availableFrom))) {
       days[d] = 'blocked';
     } else {
       days[d] = 'available';
@@ -139,21 +165,23 @@ export function buildAvailabilityDays(input: {
     }
   }
 
+  for (const r of input.waitingPaymentRanges ?? []) {
+    for (const d of eachNightInRange(r.check_in, r.check_out)) {
+      if (days[d] === 'available' || days[d] === 'reserved' || days[d] === 'pending') {
+        days[d] = 'waiting_payment';
+      }
+    }
+  }
+
   for (const r of input.pendingRanges) {
     for (const d of eachNightInRange(r.check_in, r.check_out)) {
-      if (days[d] === 'available') days[d] = 'pending';
+      if (days[d] === 'available' || days[d] === 'reserved') days[d] = 'pending';
     }
   }
 
   for (const r of input.reservedRanges) {
     for (const d of eachNightInRange(r.check_in, r.check_out)) {
       if (days[d] === 'available') days[d] = 'reserved';
-    }
-  }
-
-  for (const r of input.foreignOccupiedRanges ?? []) {
-    for (const d of eachNightInRange(r.check_in, r.check_out)) {
-      if (days[d] === 'available' || days[d] === 'pending') days[d] = 'reserved';
     }
   }
 

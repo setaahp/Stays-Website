@@ -5,7 +5,7 @@ import { activityLabel, EXPERIENCE_CATALOG } from './catalogs';
 import { createDemoHostForm, HOST_WIZARD_DEMO_MODE } from './demoData';
 import { clearWizardState, createEmptyForm, loadWizardState, saveWizardState } from './storage';
 import type { HostWizardForm, OfferingProfile, WizardStep } from './types';
-import { EMPTY_OFFERING_PROFILE } from './types';
+import { EMPTY_OFFERING_PROFILE, normalizeWizardStep } from './types';
 import { getWizardSteps } from './constants';
 import { validateStep } from './validation';
 import {
@@ -34,6 +34,9 @@ function listingToForm(d: Listing): HostWizardForm {
     room_type: d.room_type || 'entire_place',
     title: d.title === 'Draft listing' ? '' : d.title || '',
     description: d.description || '',
+    description_space: '',
+    description_access: '',
+    description_other: '',
     city: d.city || '',
     country: d.country || 'ایران',
     address: d.address || '',
@@ -47,6 +50,12 @@ function listingToForm(d: Listing): HostWizardForm {
     baths: d.baths ?? 1,
     price_per_night: d.price_per_night ?? 50,
     cleaning_fee: d.cleaning_fee ?? 0,
+    weekend_price: null,
+    smart_pricing: false,
+    smart_pricing_min: 0,
+    smart_pricing_max: 0,
+    min_nights: 1,
+    max_nights: 365,
     instant_book: !!d.instant_book,
     cancellation_policy: d.cancellation_policy || 'moderate',
     available_from: d.available_from || '',
@@ -60,12 +69,19 @@ const ALL_STEPS: WizardStep[] = [
   'offering',
   'category',
   'activity',
+  'property',
+  'placement',
   'details',
   'location',
+  'basics',
   'notes',
   'amenities',
   'photos',
+  'title',
+  'description',
   'pricing',
+  'availability',
+  'review',
 ];
 
 export function useHostWizard(userId: number | undefined) {
@@ -179,9 +195,11 @@ export function useHostWizard(userId: number | undefined) {
         }
 
         const urlStep =
-          rawStep && ALL_STEPS.includes(rawStep as WizardStep) ? (rawStep as WizardStep) : null;
+          rawStep && ALL_STEPS.includes(rawStep as WizardStep)
+            ? normalizeWizardStep(rawStep)
+            : null;
         const progress = await refreshProgress(wfId!, urlStep ?? undefined);
-        const activeStep = progress.allowed_step as WizardStep;
+        const activeStep = normalizeWizardStep(progress.allowed_step);
 
         if (progress.step_access_denied && urlStep) {
           setInfo(`You cannot open "${urlStep}" yet. Continuing at "${activeStep}".`);

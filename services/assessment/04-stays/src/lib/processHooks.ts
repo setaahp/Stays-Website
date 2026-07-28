@@ -111,21 +111,24 @@ export function onBookingCancelled(
   const lifecycle = bookingFlowForKind(booking.booking_kind, offeringType);
   onBookingUpdated(booking, offeringType, 'BOOKING_CANCELLED', actorUserId, actorRole);
 
+  const endNode = (booking.refund_amount ?? 0) > 0 ? 'end_refunded' : 'end_cancelled';
   notifyProcessInstance({
     flow: STAYS_FLOWS.BOOKING_CANCELLATION,
     subjectType: 'stays.booking.cancellation',
     subjectId: bookingSubjectId(booking.id),
-    currentNode: (booking.refund_amount ?? 0) > 0 ? 'end_refunded' : 'end_disputed',
+    currentNode: endNode,
     instanceStatus: 'COMPLETED',
     runtimeContext: {
       ...bookingContext(booking, offeringType),
       parentFlowKey: lifecycle.key,
       reason: reason ?? '',
+      cancelledBy: actorRole,
+      notifyCounterpart: true,
     },
     event: {
       action: 'CANCELLATION_COMPLETED',
       fromNode: 'cancel_request',
-      toNode: 'calc_refund',
+      toNode: endNode,
       actorUserId,
       actorRole,
     },

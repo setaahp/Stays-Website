@@ -1,0 +1,384 @@
+/* Booking calendar — Airbnb-like selection, independent visual states */
+
+.bc-calendar {
+  --bc-brand: var(--brand, #ff385c);
+  --bc-brand-soft: var(--brand-soft, #fff0f3);
+  --bc-confirmed: #e31c5f;
+  --bc-waiting-payment: #f97316;
+  --bc-waiting-payment-text: #7c2d12;
+  --bc-pending: #f5c518;
+  --bc-pending-text: #6b5200;
+  --bc-hold: #c4c4c4;
+  --bc-blocked: #b0b0b0;
+  --bc-hover: #f0f0f0;
+  --bc-text: var(--text, #222);
+  --bc-muted: var(--muted, #717171);
+  direction: rtl;
+  user-select: none;
+}
+
+.bc-calendar__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.bc-calendar__titles {
+  display: flex;
+  flex: 1;
+  justify-content: space-around;
+  gap: 1rem;
+}
+
+.bc-calendar__titles strong {
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--bc-text);
+}
+
+.bc-calendar__nav {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  border: 1px solid var(--border, #ddd);
+  background: var(--surface, #fff);
+  color: var(--bc-text);
+  cursor: pointer;
+  font-size: 1.25rem;
+  line-height: 1;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.bc-calendar__nav:hover {
+  background: var(--bc-hover);
+  border-color: var(--bc-muted);
+}
+
+.bc-calendar__nav:focus-visible {
+  outline: 2px solid var(--bc-text);
+  outline-offset: 2px;
+}
+
+.bc-calendar__months {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+}
+
+.bc-calendar__months--single {
+  grid-template-columns: 1fr;
+}
+
+.bc-calendar__weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.15rem;
+  margin-bottom: 0.35rem;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--bc-muted);
+}
+
+.bc-calendar__grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.15rem 0;
+}
+
+.bc-day {
+  position: relative;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--bc-text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: default;
+  padding: 0;
+  border-radius: 0;
+}
+
+.bc-day__num {
+  position: relative;
+  z-index: 1;
+  width: 2.25rem;
+  height: 2.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+}
+
+button.bc-day {
+  cursor: pointer;
+}
+
+button.bc-day:hover:not(:disabled) .bc-day__num {
+  background: var(--bc-hover);
+}
+
+button.bc-day:focus-visible .bc-day__num {
+  outline: 2px solid var(--bc-text);
+  outline-offset: 2px;
+}
+
+.bc-day--outside {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.bc-day--today .bc-day__num {
+  box-shadow: inset 0 0 0 1.5px var(--bc-text);
+}
+
+.bc-day--past,
+.bc-day--disabled,
+.bc-day--blocked {
+  color: var(--bc-blocked);
+  cursor: default;
+}
+
+.bc-day--past .bc-day__num,
+.bc-day--disabled .bc-day__num,
+.bc-day--blocked .bc-day__num {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+/* Blocked = diagonal hatch on full cell */
+.bc-day--blocked {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 3px,
+    rgba(176, 176, 176, 0.35) 3px,
+    rgba(176, 176, 176, 0.35) 5px
+  );
+  border-radius: 8px;
+}
+
+/* Confirmed / booked = solid cell fill */
+.bc-day--confirmed {
+  background: var(--bc-confirmed);
+  border-radius: 8px;
+  color: #fff;
+}
+
+.bc-day--confirmed .bc-day__num {
+  background: transparent !important;
+  color: #fff !important;
+  text-decoration: none;
+}
+
+.bc-day--confirmed .bc-day__price {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.bc-day--drag-selected {
+  background: rgba(34, 34, 34, 0.12);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 2px #222;
+}
+
+/* Confirmed = solid red — never used for pending */
+.bc-day--confirmed:not(.bc-day--range-start):not(.bc-day--range-end):not(.bc-day--range-middle) .bc-day__num {
+  background: transparent;
+  color: #fff;
+  text-decoration: none;
+}
+
+/* Pending = yellow */
+.bc-day--waiting_payment:not(.bc-day--range-start):not(.bc-day--range-end):not(.bc-day--range-middle) .bc-day__num {
+  background: var(--bc-waiting-payment);
+  color: var(--bc-waiting-payment-text);
+  border-radius: 50%;
+}
+
+.bc-day--pending:not(.bc-day--range-start):not(.bc-day--range-end):not(.bc-day--range-middle) .bc-day__num {
+  background: var(--bc-pending);
+  color: var(--bc-pending-text);
+  text-decoration: none;
+}
+
+.bc-day--hold:not(.bc-day--range-start):not(.bc-day--range-end):not(.bc-day--range-middle) .bc-day__num {
+  background: #ebebeb;
+  color: var(--bc-muted);
+  text-decoration: none;
+}
+
+/* Selection range — Airbnb style */
+.bc-day--range-middle::before,
+.bc-day--preview.bc-day--range-middle::before {
+  content: '';
+  position: absolute;
+  inset: 18% 0;
+  background: var(--bc-brand-soft);
+  z-index: 0;
+}
+
+.bc-day--range-start::before {
+  content: '';
+  position: absolute;
+  inset: 18% 0 18% 50%;
+  background: var(--bc-brand-soft);
+  z-index: 0;
+}
+
+.bc-day--range-end::before {
+  content: '';
+  position: absolute;
+  inset: 18% 50% 18% 0;
+  background: var(--bc-brand-soft);
+  z-index: 0;
+}
+
+.bc-day--range-start .bc-day__num,
+.bc-day--range-end .bc-day__num {
+  background: var(--bc-brand);
+  color: #fff;
+  font-weight: 650;
+  text-decoration: none;
+  box-shadow: none;
+}
+
+.bc-day--range-middle .bc-day__num {
+  background: transparent;
+  text-decoration: none;
+}
+
+.bc-day--preview.bc-day--range-middle .bc-day__num {
+  background: transparent;
+}
+
+.bc-day--preview.bc-day--range-end .bc-day__num {
+  background: var(--bc-brand);
+  color: #fff;
+}
+
+.bc-calendar__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.1rem;
+  margin-top: 1rem;
+  font-size: 0.8rem;
+  color: var(--bc-muted);
+}
+
+.bc-dot {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  margin-inline-end: 0.35rem;
+  vertical-align: middle;
+}
+
+.bc-dot--available {
+  background: #ddd;
+}
+.bc-dot--pending {
+  background: var(--bc-pending);
+}
+.bc-dot--waiting_payment {
+  background: var(--bc-waiting-payment);
+}
+.bc-dot--confirmed {
+  background: var(--bc-confirmed);
+}
+.bc-dot--blocked {
+  background: var(--bc-blocked);
+}
+.bc-dot--instant {
+  background: #0d9488;
+}
+.bc-dot--priced {
+  background: #d97706;
+}
+
+/* Selective instant nights — teal ring + soft fill */
+.bc-day--instant:not(.bc-day--confirmed):not(.bc-day--pending):not(.bc-day--waiting_payment) .bc-day__num {
+  background: #ccfbf1;
+  color: #0f766e;
+  box-shadow: inset 0 0 0 2px #14b8a6;
+  text-decoration: none;
+}
+
+.bc-day__instant-dot {
+  position: absolute;
+  top: 4px;
+  inset-inline-end: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #0d9488;
+  z-index: 2;
+}
+
+.bc-day__price {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  font-size: 0.55rem;
+  font-weight: 700;
+  line-height: 1;
+  color: #b45309;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.bc-day--has-price .bc-day__num {
+  align-items: flex-start;
+  padding-top: 0.2rem;
+}
+
+/* Multi-select for batch pricing */
+.bc-day--picked .bc-day__num {
+  background: #ede9fe;
+  color: #5b21b6;
+  box-shadow: inset 0 0 0 2px #8b5cf6;
+  text-decoration: none;
+}
+
+.bc-day--picked.bc-day--instant .bc-day__num {
+  background: linear-gradient(135deg, #ccfbf1 0%, #ede9fe 100%);
+  box-shadow: inset 0 0 0 2px #7c3aed;
+}
+
+/* Last-tapped day (host tools) */
+.bc-day--focused:not(.bc-day--picked) .bc-day__num {
+  box-shadow: inset 0 0 0 2px #1d4ed8, 0 0 0 2px rgba(29, 78, 216, 0.18);
+}
+
+.bc-calendar--compact .bc-day__num {
+  width: 2rem;
+  height: 2rem;
+  font-size: 0.85rem;
+}
+
+.bc-calendar--mini .bc-day__num {
+  width: 1.75rem;
+  height: 1.75rem;
+  font-size: 0.78rem;
+}
+
+.bc-calendar--mini .bc-calendar__titles strong {
+  font-size: 0.9rem;
+}
+
+@media (max-width: 720px) {
+  .bc-calendar__months {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,139 +1,170 @@
-import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useEffect, useState, type ComponentType } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useI18n } from '../i18n/LocaleContext';
 import { RoleSwitcher } from './RoleSwitcher';
-import { NavFlyout } from './NavFlyout';
 import { ProfileDropdown } from './ProfileDropdown';
-import { HostMenu } from './HostMenu';
+import { GuestMenu } from './GuestMenu';
+import { LanguageMenu } from './LanguageMenu';
 import { SearchBar } from './SearchBar';
-import { SabatLogo } from './SabatLogo';
-import { IconHome } from './icons/SabatIcons';
-import { fa } from '../i18n/fa';
+import { SearchQuickFilters } from './SearchQuickFilters';
+import { SabatMark } from './SabatLogo';
+import { HeaderInboxLinks } from './HeaderInboxLinks';
+import { IconExperiences, IconGrid, IconHome, IconServices } from './icons/SabatIcons';
 
+type OfferingId = 'all' | 'home' | 'experience' | 'service';
+
+const SCROLL_COLLAPSE_PX = 100;
+
+function activeOffering(pathname: string, offeringType: string | null): OfferingId {
+  if (pathname === '/') return 'all';
+  if (offeringType === 'experience') return 'experience';
+  if (offeringType === 'service') return 'service';
+  if (pathname.startsWith('/search')) return 'home';
+  return 'all';
+}
+
+/**
+ * Product chrome: Logo · All/Homes/Experiences/Services · Become a host + language + menu
+ */
 export function Header() {
   const { user, loading } = useAuth();
+  const { m } = useI18n();
   const isHost = Boolean(user?.is_host);
   const { pathname } = useLocation();
+  const [params] = useSearchParams();
+  const offeringType = params.get('offering_type');
   const isHome = pathname === '/';
-  const showHeaderSearch =
-    isHome ||
-    pathname.startsWith('/search') ||
-    pathname.startsWith('/listing') ||
-    pathname.startsWith('/wishlist');
-  const [homeScrolled, setHomeScrolled] = useState(false);
+  const isSearchPage = pathname.startsWith('/search');
+  const isListingDetail = pathname.startsWith('/listing/');
+  const current = activeOffering(pathname, offeringType);
+
   const [pageScrolled, setPageScrolled] = useState(false);
 
   useEffect(() => {
-    if (!isHome) {
-      setHomeScrolled(false);
-      return;
-    }
-    const onHomeScroll = (e: Event) => {
-      const detail = (e as CustomEvent<{ scrolled: boolean }>).detail;
-      setHomeScrolled(Boolean(detail?.scrolled));
-    };
-    window.addEventListener('sabat:home-scroll', onHomeScroll);
-    setHomeScrolled(document.documentElement.dataset.sabatHomeScroll === '1');
-    return () => window.removeEventListener('sabat:home-scroll', onHomeScroll);
-  }, [isHome]);
-
-  useEffect(() => {
-    const onScroll = () => setPageScrolled(window.scrollY > 12);
+    const onScroll = () => setPageScrolled(window.scrollY > SCROLL_COLLAPSE_PX);
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  useEffect(() => {
+    document.body.classList.toggle('sabat-listing-detail', isListingDetail);
+    return () => document.body.classList.remove('sabat-listing-detail');
+  }, [isListingDetail]);
+
+  const showCompactSearch = !isHome || pageScrolled;
+  const showOfferingTabs = isHome ? !pageScrolled : false;
+  const showHeroSearch = isHome && !pageScrolled;
+
+  const offeringTabs: Array<{
+    id: OfferingId;
+    label: string;
+    to: string;
+    Icon: ComponentType<{ size?: number; className?: string }>;
+  }> = [
+    { id: 'all', label: m.allTab, to: '/', Icon: IconGrid },
+    { id: 'home', label: m.nav.destinations, to: '/search?offering_type=home', Icon: IconHome },
+    {
+      id: 'experience',
+      label: m.nav.experiences,
+      to: '/search?offering_type=experience',
+      Icon: IconExperiences,
+    },
+    { id: 'service', label: m.nav.services, to: '/search?offering_type=service', Icon: IconServices },
+  ];
+
   const headerClass = [
-    'site-header',
-    isHome ? 'site-header--home-hero' : '',
-    isHome && homeScrolled ? 'is-visible is-scrolled' : '',
-    !isHome && pageScrolled ? 'is-scrolled' : '',
+    'zw-header',
+    pageScrolled ? 'zw-header--scrolled' : 'zw-header--top',
+    isHome && !pageScrolled ? 'zw-header--home-expanded' : '',
+    isListingDetail ? 'zw-header--listing' : '',
+    isSearchPage ? 'zw-header--search' : '',
   ]
     .filter(Boolean)
     .join(' ');
 
-  // On home first screen the landing nav lives inside the hero
-  if (isHome && !homeScrolled) {
-    return (
-      <header className="site-header site-header--home-demo-only">
-        <div className="site-header__demo">
-          <div className="container site-header__demo-inner">
-            <span className="site-header__demo-label">{fa.demo.label}</span>
-            <RoleSwitcher />
-            <span className="site-header__demo-hint muted">
-              {user ? (isHost ? fa.demo.asHost : fa.demo.asGuest) : fa.demo.hint}
-            </span>
-          </div>
-        </div>
-      </header>
-    );
-  }
-
   return (
     <header className={headerClass}>
-      <div className="site-header__demo">
-        <div className="container site-header__demo-inner">
-          <span className="site-header__demo-label">{fa.demo.label}</span>
+      <div className="zw-header__demo" role="region" aria-label={m.demo.label}>
+        <div className="zw-header__demo-inner">
+          <span className="zw-header__demo-label">{m.demo.label}</span>
           <RoleSwitcher />
-          <span className="site-header__demo-hint muted">
-            {user ? (isHost ? fa.demo.asHost : fa.demo.asGuest) : fa.demo.hint}
+          <span className="zw-header__demo-hint">
+            {user ? (isHost ? m.demo.asHost : m.demo.asGuest) : m.demo.hint}
           </span>
         </div>
       </div>
-      <div className="container site-header__inner">
-        <div className="site-header__account">
-          {!loading && user && <ProfileDropdown />}
-          {!loading && !user && (
-            <div className="site-nav__auth">
-              <Link to="/login" className="site-nav__auth-link">
-                {fa.nav.login}
-              </Link>
-              <Link to="/signup" className="btn btn-primary btn-sm">
-                {fa.nav.signup}
-              </Link>
+
+      <div className="zw-header__bar">
+        <Link to="/" className="zw-header__brand" aria-label={m.brand.name}>
+          <SabatMark className="zw-header__mark" size={isListingDetail ? 40 : 56} />
+        </Link>
+
+        <div className="zw-header__center">
+          {showOfferingTabs && (
+            <nav className="zw-offer-tabs" aria-label={m.lang.title}>
+              {offeringTabs.map((tab) => {
+                const Icon = tab.Icon;
+                const active = current === tab.id;
+                return (
+                  <Link
+                    key={tab.id}
+                    to={tab.to}
+                    className={`zw-offer-tabs__item${active ? ' is-active' : ''}`}
+                    aria-current={active ? 'page' : undefined}
+                  >
+                    <span className="zw-offer-tabs__icon">
+                      <Icon size={32} />
+                    </span>
+                    <span className="zw-offer-tabs__label">{tab.label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
+
+          {showCompactSearch && (
+            <div className="zw-header__search-row is-visible">
+              <div className="zw-header__search">
+                <SearchBar
+                  compact
+                  stuck
+                  syncUrl={isSearchPage}
+                  pageScrolled={pageScrolled}
+                />
+              </div>
             </div>
           )}
         </div>
 
-        <SabatLogo variant="full" className="site-logo--desktop" />
-        <SabatLogo variant="mark" className="site-logo--compact" />
-
-        {showHeaderSearch && (
-          <div
-            className={`site-header__search${
-              isHome ? (homeScrolled ? ' is-visible' : '') : ' is-visible'
-            }`}
-          >
-            {(isHome ? homeScrolled : true) && <SearchBar compact stuck />}
-          </div>
-        )}
-
-        <nav className="site-nav" aria-label="منوی اصلی">
-          {user && (
-            <>
-              {!isHost && (
-                <Link to="/host/new-listing?demo=1" className="site-nav__become-host">
-                  <IconHome size={18} />
-                  <span>{fa.nav.becomeHost}</span>
-                </Link>
-              )}
-              {isHost ? (
-                <HostMenu />
-              ) : (
-                <NavFlyout label={fa.nav.roleGuest}>
-                  <Link to="/trips" role="menuitem">
-                    {fa.nav.trips}
-                  </Link>
-                  <Link to="/wishlist" role="menuitem">
-                    {fa.nav.wishlists}
-                  </Link>
-                </NavFlyout>
-              )}
-            </>
+        <div className="zw-header__actions">
+          {!loading && (
+            <Link
+              to={isHost ? '/host/listings' : '/host/new-listing?demo=1'}
+              className="zw-header__host-link"
+            >
+              {isHost ? m.nav.myListings : m.nav.becomeHost}
+            </Link>
           )}
-        </nav>
+          <LanguageMenu />
+          <HeaderInboxLinks />
+          {!loading && user && <ProfileDropdown />}
+          {!loading && !user && <GuestMenu />}
+        </div>
       </div>
+
+      {isSearchPage && showCompactSearch && (
+        <div className="zw-header__search-filters">
+          <SearchQuickFilters />
+        </div>
+      )}
+
+      {showHeroSearch && (
+        <div className="zw-header__hero-search">
+          <SearchBar large pageScrolled={pageScrolled} />
+        </div>
+      )}
     </header>
   );
 }

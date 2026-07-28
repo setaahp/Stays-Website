@@ -6,7 +6,8 @@ import {
   totalPayingGuests,
   type GuestCounts,
 } from './GuestCountsPicker';
-import { en } from '../i18n/en';
+import { useI18n } from '../i18n/LocaleContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { formatJalaliShort } from '../utils/jalaali';
 import { toIsoDate } from '../utils/dates';
 
@@ -42,6 +43,9 @@ export function ServiceBookingWidget({
   booking,
   error,
 }: Props) {
+  const { m, t } = useI18n();
+  const { formatPrice } = useCurrency();
+  const money = formatPrice;
   const serviceTypes = (listing.service_types ?? []) as ServiceType[];
   const [sessions, setSessions] = useState<ListingSession[]>([]);
   const [sessionId, setSessionId] = useState<number | ''>('');
@@ -72,7 +76,7 @@ export function ServiceBookingWidget({
     return () => document.removeEventListener('mousedown', onDoc);
   }, [guestOpen]);
 
-  const pkg = serviceTypes.find((t) => t.id === serviceType);
+  const pkg = serviceTypes.find((x) => x.id === serviceType);
   const basePrice = pkg?.price ?? listing.price_per_night;
   const serviceFee = Math.round(basePrice * 0.12);
   const total = basePrice + serviceFee;
@@ -92,39 +96,39 @@ export function ServiceBookingWidget({
     <form className="booking-widget" onSubmit={onSubmit}>
       <div className="booking-widget__fields">
         <label className="booking-widget__field">
-          <span className="booking-widget__label">Service type</span>
+          <span className="booking-widget__label">{m.detail.serviceType}</span>
           <select
             className="input"
             value={serviceType}
             onChange={(e) => setServiceType(e.target.value)}
             required
           >
-            {serviceTypes.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label} — ${t.price}
+            {serviceTypes.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label} — {money(item.price)}
               </option>
             ))}
           </select>
         </label>
         <label className="booking-widget__field">
-          <span className="booking-widget__label">Where should we come?</span>
+          <span className="booking-widget__label">{m.detail.serviceAddress}</span>
           <input
             className="input"
-            placeholder={`Street and neighborhood in ${listing.city}`}
+            placeholder={t(m.detail.serviceAddressPlaceholder, { city: listing.city })}
             value={address}
             onChange={(e) => setAddress(e.target.value)}
             required
           />
         </label>
         <label className="booking-widget__field">
-          <span className="booking-widget__label">Preferred time</span>
+          <span className="booking-widget__label">{m.detail.preferredTime}</span>
           <select
             className="input"
             value={sessionId}
             onChange={(e) => setSessionId(e.target.value ? Number(e.target.value) : '')}
             required
           >
-            {sessions.length === 0 && <option value="">No slots available</option>}
+            {sessions.length === 0 && <option value="">{m.detail.noSlots}</option>}
             {sessions.map((s) => (
               <option key={s.id} value={s.id}>
                 {formatSlot(s)}
@@ -139,7 +143,7 @@ export function ServiceBookingWidget({
             className={`booking-guests-trigger__btn${guestOpen ? ' is-active' : ''}`}
             onClick={() => setGuestOpen((v) => !v)}
           >
-            <span className="booking-date-trigger__label">{en.detail.guestCount}</span>
+            <span className="booking-date-trigger__label">{m.detail.guestCount}</span>
             <span className="booking-date-trigger__value">{formatWhoLabel(guestCounts)}</span>
           </button>
           {guestOpen && (
@@ -154,18 +158,18 @@ export function ServiceBookingWidget({
         </div>
       </div>
 
-      <div className="booking-widget__breakdown">
-        <div>
-          <span>{pkg?.label ?? 'Service'}</span>
-          <span>${basePrice}</span>
+      <div className="booking-widget__breakdown booking-sticky__breakdown">
+        <div className="row">
+          <span>{pkg?.label ?? m.detail.serviceLabel}</span>
+          <span>{money(basePrice)}</span>
         </div>
-        <div>
-          <span>Service fee</span>
-          <span>${serviceFee}</span>
+        <div className="row muted">
+          <span>{m.detail.serviceFee}</span>
+          <span>{money(serviceFee)}</span>
         </div>
-        <div className="booking-widget__total">
-          <strong>Total</strong>
-          <strong>${total}</strong>
+        <div className="row booking-sticky__total">
+          <span>{m.detail.total}</span>
+          <span>{money(total)}</span>
         </div>
       </div>
 
@@ -176,10 +180,10 @@ export function ServiceBookingWidget({
         className="btn btn-primary btn-block btn-reserve booking-widget__submit"
         disabled={booking || !sessionId || sessions.length === 0 || payingGuests < 1}
       >
-        {booking ? 'Sending…' : 'Request service'}
+        {booking ? m.detail.sending : m.detail.requestService}
       </button>
-      <p className="muted booking-widget__hint">Host must confirm time & location</p>
-      <p className="booking-not-charged muted">{en.detail.notChargedYet}</p>
+      <p className="muted booking-widget__hint">{m.detail.hostMustConfirm}</p>
+      <p className="booking-not-charged muted">{m.detail.notChargedYet}</p>
     </form>
   );
 }

@@ -1,16 +1,33 @@
-import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { staysApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+
+const REF_HIT_KEY = 'sabat_refer_hit';
 
 export function SignupPage() {
   const { register } = useAuth();
   const nav = useNavigate();
+  const [params] = useSearchParams();
+  const refCode = params.get('ref');
+  const referHitDone = useRef(false);
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isHost, setIsHost] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!refCode || referHitDone.current) return;
+    const key = `${REF_HIT_KEY}:${refCode.toUpperCase()}`;
+    if (sessionStorage.getItem(key)) return;
+    referHitDone.current = true;
+    staysApi
+      .referHit(refCode)
+      .then(() => sessionStorage.setItem(key, '1'))
+      .catch(() => {});
+  }, [refCode]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

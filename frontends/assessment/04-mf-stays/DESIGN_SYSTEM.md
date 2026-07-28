@@ -1,71 +1,94 @@
-# ساباط — Design System
+# Stays Design System
 
-هویت بصری و قوانین UI برای میکروفرانت `mf-stays`.
+Airbnb-like product UI for `mf-stays` (no Airbnb trademarks, logos, copy, or assets).
 
-## برند
+Brand name in-product: **ساباط / Sabat**.
 
-آرام · طبیعی · صمیمی · قابل اعتماد · مینیمال لوکس · الهام از معماری ساباط و طبیعت.
+## Source of truth
 
-شعار: **جای آرامش، مثل خانه**
+| Layer | File |
+|-------|------|
+| Tokens | `src/design-system/tokens.css` |
+| Primitives | `src/design-system/primitives.css` |
+| Icons | `src/design-system/icons.tsx` (Lucide only) |
+| Layout chrome | `src/design-system/sabat.css` |
+| Tailwind bridge | `tailwind.config.js` → CSS variables |
 
-## رنگ
+## Color
 
-| نقش | مقدار |
-|------|--------|
-| سبز جنگلی (اصلی) | `#315F4C` |
-| سبز زیتونی | `#8AA89B` |
-| شن گرم (تأکید) | `#D9C3A3` |
-| کرم پس‌زمینه | `#FAF7F2` |
-| کارت | `#FFFFFF` |
-| متن اصلی | `#2C2A26` |
-| متن فرعی | `#6E6A63` |
+| Role | Token | Value |
+|------|-------|-------|
+| Primary | `--color-primary` | `#FF385C` |
+| Secondary | `--color-secondary` | `#222222` |
+| Text secondary | `--color-text-secondary` | `#717171` |
+| Border | `--color-border` | `#DDDDDD` |
+| Background | `--color-bg` | `#FFFFFF` |
+| Surface | `--color-surface` | `#FFFFFF` |
+| Hover | `--color-hover` | `#F7F7F7` |
 
-توکن‌ها: `src/design-system/tokens.css`
+Shadows stay very soft (`--shadow-xs` … `--shadow-lg`).
 
-## تایپوگرافی
+## Typography
 
-- تیتر: `Playfair Display` + `Noto Naskh Arabic`
-- متن: `Vazirmatn`
-- فاصله خطوط بدنه: ~1.75
+- **Font:** Plus Jakarta Sans + Vazirmatn (Persian glyphs)
+- **Weights:** 400 / 500 / 600 / 700
+- **Scale:** `--text-xs` … `--text-5xl`
 
-## دکمه‌ها
+## Spacing (8pt)
 
-- **Primary:** سبز جنگلی، متن سفید، radius ۲۰px، سایه نرم، hover با بالا آمدن و کمی بزرگ‌تر شدن
-- **Secondary:** سفید + حاشیه سبز
-- **Ghost:** فقط متن؛ hover با خط نرم زیر متن
+`4 · 8 · 12 · 16 · 24 · 32 · 40 · 48 · 64` → `--space-1` … `--space-9`
 
-## کارت‌ها
+No random spacing outside this scale.
 
-سفید، بدون بوردر، radius بزرگ، سایه نرم؛ hover: بلند شدن + زوم ۳٪ تصویر
+## Radius
 
-## آیکون‌ها
+| Element | Token | Value |
+|---------|-------|-------|
+| Buttons | `--radius-button` | 12 |
+| Cards | `--radius-card` | 20 |
+| Inputs | `--radius-input` | 32 |
+| Images | `--radius-image` | 20 |
 
-مجموعه اختصاصی در `src/components/icons/SabatIcons.tsx`  
-(برگ، خورشید، کوه، آب، قوس، طبیعت، خانه، جستجو)
+## Motion
 
-## لوگو
+| Interaction | Duration |
+|-------------|----------|
+| Hover | 150ms |
+| Dropdown | 200ms |
+| Drawer / Modal | 250ms |
+| Page | 300ms |
 
-`SabatMark` / `SabatLogo` — قوس + خورشید + کوه + برگ  
-مرجع برند: `public/brand/sabat-logo.png`
+Easing: `--ease-out`. Respect `prefers-reduced-motion`.
 
-## فاصله و شعاع
+## Icons
 
-مقیاس ۸px (`--space-1` … `--space-10`)  
-Radius: ۸ / ۱۲ / ۲۰ / ۲۸ / ۴۰ / pill
+- Library: **lucide-react only** via `src/design-system/icons.tsx`
+- Outline, stroke **1.75**, rounded caps
+- Sizes: **16 / 18 / 20 / 24** (`sm` / `md` / `lg` / `xl`)
 
-## حرکت
+```tsx
+import { IconSearch, Icons } from '../design-system/icons';
+```
 
-آرام (`--dur` 320ms، `--dur-cinema` 900ms)  
-کاهش حرکت سیستم: `prefers-reduced-motion`
+Do not import from `lucide-react` in feature components.
 
-## RTL
+## Primitives (classes)
 
-`html[lang=fa][dir=rtl]` — کپی فارسی در `src/i18n/fa.ts`
+- Buttons: `.btn` / `.ds-btn--primary|secondary|outline|ghost`
+- Inputs: `.input` / `.ds-input`
+- States: `:focus-visible`, `:disabled`, `.ds-loading`
+- Skeleton: `.ds-skeleton`, `.ds-skeleton--media`
+- Overlay/modal: `.ds-overlay`, `.ds-modal`
 
-## فایل‌های کلیدی
+## Implementation phases
 
-- `src/design-system/tokens.css`
-- `src/design-system/sabat.css`
-- `src/pages/HomePage.tsx` — هیرو سینمایی + جستجوی مرحله‌ای
-- `src/components/JourneySearch.tsx`
-- `src/components/Header.tsx` — ظاهر شدن پس از اسکرول
+1. Design System ← **current**
+2. Header
+3. Search
+4. Categories
+5. Cards
+6. Homepage
+7. Listing
+8. Booking
+9. Authentication
+10. Dashboards

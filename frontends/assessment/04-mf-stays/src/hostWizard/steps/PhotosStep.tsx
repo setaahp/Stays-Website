@@ -1,63 +1,94 @@
 import { useCallback, useRef, useState } from 'react';
-import { DEFAULT_PHOTO } from '../constants';
+import { DEFAULT_PHOTO, PHOTOS_MIN_COUNT } from '../constants';
 import type { HostWizardForm } from '../types';
 
 type Props = {
   form: HostWizardForm;
   onChange: (patch: Partial<HostWizardForm>) => void;
+  error?: string | null;
 };
 
-const MAX_FILE_BYTES = 800_000;
+const MAX_DIMENSION = 1600;
+const JPEG_QUALITY = 0.72;
 
-export function PhotosStep({ form, onChange }: Props) {
+async function compressImage(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_DIMENSION / Math.max(bitmap.width, bitmap.height));
+  const w = Math.round(bitmap.width * scale);
+  const h = Math.round(bitmap.height * scale);
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('canvas');
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  bitmap.close();
+  return canvas.toDataURL('image/jpeg', JPEG_QUALITY);
+}
+
+export function PhotosStep({ form, onChange, error }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
   const [urlInput, setUrlInput] = useState('');
   const [fileError, setFileError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const dragIndex = useRef<number | null>(null);
 
-  const addPhoto = (url: string) => {
-    if (!url.trim()) return;
-    onChange({ photos: [...form.photos, url.trim()] });
+  const addPhotos = (urls: string[]) => {
+    if (!urls.length) return;
+    onChange({ photos: [...form.photos, ...urls] });
   };
 
   const readFiles = useCallback(
-    (files: FileList | File[]) => {
+    async (files: FileList | File[]) => {
       setFileError(null);
-      Array.from(files).forEach((file) => {
-        if (!file.type.startsWith('image/')) {
-          setFileError('فقط فایل تصویری پشتیبانی می‌شود.');
-          return;
-        }
-        if (file.size > MAX_FILE_BYTES) {
-          setFileError('حجم تصویر زیاد است (حداکثر ۸۰۰ کیلوبایت). به‌جای آن لینک بگذار.');
-          return;
-        }
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (typeof reader.result === 'string') {
-            onChange({ photos: [...form.photos, reader.result] });
+      setBusy(true);
+      try {
+        const urls: string[] = [];
+        for (const file of Array.from(files)) {
+          if (!file.type.startsWith('image/')) {
+            setFileError('فقط فایل تصویری پشتیبانی می‌شود.');
+            continue;
           }
-        };
-        reader.readAsDataURL(file);
-      });
+          try {
+            urls.push(await compressImage(file));
+          } catch {
+            setFileError('فشرده‌سازی تصویر ممکن نشد. از لینک استفاده کن.');
+          }
+        }
+        if (urls.length) addPhotos(urls);
+      } finally {
+        setBusy(false);
+      }
     },
-    [form.photos, onChange],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [form.photos],
   );
 
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setDragOver(false);
-    if (e.dataTransfer.files.length) readFiles(e.dataTransfer.files);
+    if (e.dataTransfer.files.length) void readFiles(e.dataTransfer.files);
   };
 
   const removeAt = (index: number) => {
     onChange({ photos: form.photos.filter((_, i) => i !== index) });
   };
 
+  const reorder = (from: number, to: number) => {
+    if (from === to || from < 0 || to < 0) return;
+    const next = [...form.photos];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item!);
+    onChange({ photos: next });
+  };
+
+  const remaining = Math.max(0, PHOTOS_MIN_COUNT - form.photos.length);
+
   return (
     <div className="host-wizard-stack">
       <div
-        className={`host-wizard-dropzone${dragOver ? ' is-dragover' : ''}`}
+        className={`host-wizard-dropzone${dragOver ? ' is-dragover' : ''}${busy ? ' is-busy' : ''}`}
         onDragOver={(e) => {
           e.preventDefault();
           setDragOver(true);
@@ -77,14 +108,14 @@ export function PhotosStep({ form, onChange }: Props) {
           accept="image/*"
           multiple
           hidden
-          onChange={(e) => e.target.files && readFiles(e.target.files)}
+          onChange={(e) => e.target.files && void readFiles(e.target.files)}
         />
         <svg viewBox="0 0 48 48" width="40" height="40" aria-hidden className="host-wizard-dropzone__icon">
           <path d="M24 8v24M12 20l12-12 12 12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
           <path d="M8 36h32" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
         </svg>
-        <strong>عکس‌ها را اینجا بکش و رها کن</strong>
-        <span className="muted">یا کلیک کن · JPG، PNG تا ۸۰۰ کیلوبایت</span>
+        <strong>{busy ? 'در حال فشرده‌سازی…' : 'عکس‌ها را اینجا بکش و رها کن'}</strong>
+        <span className="muted">یا کلیک کن · تصاویر قبل از آپلود فشرده می‌شوند</span>
       </div>
 
       <div className="host-wizard-url-row">
@@ -98,7 +129,7 @@ export function PhotosStep({ form, onChange }: Props) {
           type="button"
           className="btn btn-outline"
           onClick={() => {
-            addPhoto(urlInput || DEFAULT_PHOTO);
+            addPhotos([urlInput || DEFAULT_PHOTO]);
             setUrlInput('');
           }}
         >
@@ -106,12 +137,24 @@ export function PhotosStep({ form, onChange }: Props) {
         </button>
       </div>
 
-      {fileError && <p className="error">{fileError}</p>}
+      {(fileError || error) && <p className="error host-wizard-field-error">{fileError || error}</p>}
 
       {form.photos.length > 0 && (
         <div className="host-wizard-photo-grid">
           {form.photos.map((url, i) => (
-            <figure key={`${url.slice(0, 32)}-${i}`} className="host-wizard-photo-thumb">
+            <figure
+              key={`${url.slice(0, 32)}-${i}`}
+              className="host-wizard-photo-thumb"
+              draggable
+              onDragStart={() => {
+                dragIndex.current = i;
+              }}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={() => {
+                if (dragIndex.current != null) reorder(dragIndex.current, i);
+                dragIndex.current = null;
+              }}
+            >
               <img src={url} alt={`عکس ${i + 1}`} />
               <button
                 type="button"
@@ -127,7 +170,13 @@ export function PhotosStep({ form, onChange }: Props) {
         </div>
       )}
 
-      <p className="muted">{form.photos.length.toLocaleString('fa-IR')} عکس اضافه شد</p>
+      <p className="muted">
+        {form.photos.length.toLocaleString('fa-IR')} عکس ·{' '}
+        {remaining > 0
+          ? `${remaining.toLocaleString('fa-IR')} عکس دیگر تا حداقل لازم`
+          : 'حداقل تعداد عکس تکمیل شد'}
+        {' · '}برای تغییر ترتیب، بکش و رها کن
+      </p>
     </div>
   );
 }

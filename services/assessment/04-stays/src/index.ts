@@ -13,6 +13,7 @@ import hostsRouter from './routes/hosts.js';
 import workflowsRouter from './routes/workflows.js';
 import notificationsRouter from './routes/notifications.js';
 import demoRouter from './routes/demo.js';
+import extrasRouter from './routes/extras.js';
 import { isFlowMonitorSyncEnabled } from './lib/flowOrchestratorSync.js';
 
 const app = express();
@@ -62,6 +63,7 @@ app.use(`${API}/hosts`, hostsRouter);
 app.use(`${API}/workflows`, workflowsRouter);
 app.use(`${API}/notifications`, notificationsRouter);
 app.use(`${API}/demo`, demoRouter);
+app.use(`${API}/extras`, extrasRouter);
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error('[stays]', err);
@@ -71,10 +73,40 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
 async function start() {
   await ensureDatabaseReady();
   await seedDemoData();
+  const { processBookingTimeouts } = await import('./bookingEngine/actions.js');
+  const runTimeouts = () => {
+    void processBookingTimeouts()
+      .then((r) => {
+        if (r.approval || r.payment) {
+          console.log(`[bookingEngine] timeouts expired approval=${r.approval} payment=${r.payment}`);
+        }
+      })
+      .catch((err) => console.warn('[bookingEngine] timeout sweep failed:', err));
+  };
+  runTimeouts();
+  setInterval(runTimeouts, 60_000);
+
+  const { syncAllIcalImports } = await import('./lib/icalSync.js');
+  const runIcal = () => {
+    void syncAllIcalImports()
+      .then((r) => {
+        if (r.synced || r.failed) {
+          console.log(`[ical] sync done synced=${r.synced} failed=${r.failed}`);
+        }
+      })
+      .catch((err) => console.warn('[ical] sync sweep failed:', err));
+  };
+  // Hourly external calendar pull to prevent double-booking
+  setInterval(runIcal, 60 * 60 * 1000);
+  // First sync shortly after boot (demo-friendly)
+  setTimeout(runIcal, 15_000);
+
   app.listen(PORT, () => {
     console.log(`Stays assessment API http://localhost:${PORT}`);
     console.log(`  Health: http://localhost:${PORT}/health`);
     console.log(`  API:    http://localhost:${PORT}${API}`);
+    console.log('  Booking FSM timeout sweep: every 60s');
+    console.log('  iCal import sync: every 1h');
     if (isFlowMonitorSyncEnabled()) {
       console.log('  Flow monitor sync: ON → instances in workspace (http://localhost:3020/workflow/)');
     } else {

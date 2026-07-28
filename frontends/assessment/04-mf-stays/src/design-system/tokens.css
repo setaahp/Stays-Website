@@ -1,93 +1,188 @@
 /**
- * ساباط — Design System Tokens
- * Palette: فیروزهٔ خاکی (selected)
+ * Product design tokens — Airbnb-like system (no Airbnb IP).
+ * Single source of truth for color, type, space, radius, elevation, motion.
  */
 
 :root {
   /* —— Color —— */
-  --sabat-forest: #2c6b6a;
-  --sabat-forest-deep: #215554;
-  --sabat-olive: #6f9a96;
-  --sabat-sand: #d4a373;
-  --sabat-sand-soft: #ead7c4;
-  --sabat-cream: #f5f7f6;
-  --sabat-cream-deep: #e7efed;
-  --sabat-beige: #ebe6df;
-  --sabat-olive-tint: #d9e8e5;
-  --sabat-white: #ffffff;
-  --sabat-charcoal: #1e2a29;
-  --sabat-warm-gray: #5f6d6b;
-  --sabat-mist: #dce5e3;
-  --sabat-water: #5f9ea3;
-  --sabat-sun: #dcb07a;
-  --sabat-gold: #d4a373;
-  --sabat-error: #b85c4a;
-  --sabat-success: #3d6b54;
+  --color-primary: #ff385c;
+  --color-primary-hover: #e31c5f;
+  --color-primary-dark: #d90b3e;
+  --color-primary-soft: #fff0f3;
 
-  /* Legacy aliases (existing components) */
-  --brand: var(--sabat-forest);
-  --brand-dark: var(--sabat-forest-deep);
-  --brand-soft: #e2f1f0;
-  --lavender: var(--sabat-cream-deep);
-  --text: var(--sabat-charcoal);
-  --muted: var(--sabat-warm-gray);
-  --border: var(--sabat-mist);
-  --bg: var(--sabat-cream);
-  --surface: var(--sabat-cream-deep);
-  --surface-2: var(--sabat-white);
+  --color-secondary: #222222;
+  --color-text: #222222;
+  --color-text-secondary: #717171;
+  --color-text-muted: #b0b0b0;
+
+  --color-border: #dddddd;
+  --color-border-light: #ebebeb;
+
+  --color-bg: #ffffff;
+  --color-surface: #ffffff;
+  --color-hover: #f7f7f7;
+  --color-overlay: rgba(34, 34, 34, 0.5);
+
+  --color-success: #008a05;
+  --color-warning: #e07912;
+  --color-error: #c13515;
+  --color-focus: #222222;
+
+  /* —— Legacy aliases (keep existing class CSS working) —— */
+  --zw-rausch: var(--color-primary);
+  --zw-rausch-dark: var(--color-primary-dark);
+  --zw-rausch-hover: var(--color-primary-hover);
+  --zw-rausch-soft: var(--color-primary-soft);
+  --zw-black: var(--color-secondary);
+  --zw-grey: var(--color-text-secondary);
+  --zw-grey-light: var(--color-text-muted);
+  --zw-border: var(--color-border);
+  --zw-border-light: var(--color-border-light);
+  --zw-bg: var(--color-bg);
+  --zw-surface: var(--color-hover);
+  --zw-warning: var(--color-warning);
+  --zw-success: var(--color-success);
+  --zw-error: var(--color-error);
+
+  --sabat-forest: var(--color-primary);
+  --sabat-forest-deep: var(--color-primary-dark);
+  --sabat-olive: var(--color-text-secondary);
+  --sabat-sand: var(--color-primary);
+  --sabat-sand-soft: var(--color-primary-soft);
+  --sabat-cream: var(--color-bg);
+  --sabat-cream-deep: var(--color-hover);
+  --sabat-beige: var(--color-border-light);
+  --sabat-olive-tint: var(--color-primary-soft);
+  --sabat-white: #ffffff;
+  --sabat-charcoal: var(--color-secondary);
+  --sabat-warm-gray: var(--color-text-secondary);
+  --sabat-mist: var(--color-border-light);
+  --sabat-water: #5f9ea3;
+  --sabat-sun: var(--color-warning);
+  --sabat-gold: var(--color-warning);
+  --sabat-error: var(--color-error);
+  --sabat-success: var(--color-success);
+
+  --brand: var(--color-primary);
+  --brand-dark: var(--color-primary-dark);
+  --brand-soft: var(--color-primary-soft);
+  --lavender: var(--color-hover);
+  --text: var(--color-text);
+  --muted: var(--color-text-secondary);
+  --border: var(--color-border);
+  --bg: var(--color-bg);
+  --surface: var(--color-surface);
+  --surface-2: var(--color-surface);
 
   /* —— Typography —— */
-  --font-display: 'Estedad', 'Vazirmatn', system-ui, sans-serif;
-  --font-body: 'Vazirmatn', system-ui, sans-serif;
+  /* Plus Jakarta Sans ≈ Cereal; Vazirmatn for Persian glyphs */
+  --font-sans: 'Plus Jakarta Sans', 'Vazirmatn', system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-sans);
+  --font-body: var(--font-sans);
+
   --fw-regular: 400;
   --fw-medium: 500;
+  --fw-semibold: 600;
   --fw-bold: 700;
-  --lh-tight: 1.4;
-  --lh-body: 1.75;
-  --lh-relaxed: 1.9;
 
-  /* —— Spacing scale (8px base) —— */
+  --lh-tight: 1.25;
+  --lh-snug: 1.4;
+  --lh-body: 1.5;
+  --lh-relaxed: 1.65;
+
+  /* Type scale (Airbnb-like) */
+  --text-xs: 0.75rem; /* 12 */
+  --text-sm: 0.875rem; /* 14 */
+  --text-md: 1rem; /* 16 */
+  --text-lg: 1.125rem; /* 18 */
+  --text-xl: 1.25rem; /* 20 */
+  --text-2xl: 1.5rem; /* 24 */
+  --text-3xl: 1.75rem; /* 28 */
+  --text-4xl: 2rem; /* 32 */
+  --text-5xl: 2.5rem; /* 40 */
+
+  /* —— Spacing (8pt system) —— */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
-  --space-7: 48px;
-  --space-8: 64px;
-  --space-9: 96px;
-  --space-10: 128px;
+  --space-7: 40px;
+  --space-8: 48px;
+  --space-9: 64px;
+  --space-10: 80px;
+  --space-11: 96px;
+  --space-12: 128px;
+
+  --page-gutter: 24px;
+  --page-gutter-lg: 48px;
+  --section-gap: 48px;
 
   /* —— Radius —— */
-  --radius-xs: 8px;
-  --radius-sm: 12px;
-  --radius: 20px;
-  --radius-lg: 28px;
-  --radius-xl: 40px;
+  --radius-button: 12px;
+  --radius-card: 20px;
+  --radius-input: 32px;
+  --radius-image: 20px;
   --radius-pill: 999px;
-  --radius-arch: 50% 50% 0 0 / 28% 28% 0 0;
+  --radius-xs: 8px;
+  --radius-sm: var(--radius-button);
+  --radius: var(--radius-button);
+  --radius-lg: var(--radius-card);
+  --radius-xl: 24px;
 
-  /* —— Shadows —— */
-  --shadow-soft: 0 8px 28px rgba(44, 42, 38, 0.06);
-  --shadow: 0 10px 36px rgba(44, 42, 38, 0.08);
-  --shadow-lg: 0 18px 48px rgba(44, 42, 38, 0.12);
-  --shadow-lift: 0 22px 56px rgba(44, 107, 106, 0.16);
+  /* —— Elevation (very subtle) —— */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.1);
+  --shadow-search: 0 3px 12px rgba(0, 0, 0, 0.1);
+  --shadow-soft: var(--shadow-sm);
+  --shadow: var(--shadow-md);
+  --shadow-lift: var(--shadow-lg);
 
   /* —— Motion —— */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
-  --dur-fast: 180ms;
-  --dur: 320ms;
-  --dur-slow: 560ms;
-  --dur-cinema: 900ms;
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-soft: var(--ease-standard);
+
+  --dur-hover: 180ms;
+  --dur-dropdown: 200ms;
+  --dur-drawer: 200ms;
+  --dur-modal: 200ms;
+  --dur-page: 220ms;
+  --dur-fast: var(--dur-hover);
+  --dur: var(--dur-dropdown);
+  --dur-slow: var(--dur-page);
+  --dur-cinema: 220ms;
+  --dur-ui: 200ms;
+
+  /* —— Focus —— */
+  --focus-ring: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-focus);
+  --focus-ring-inset: inset 0 0 0 2px var(--color-focus);
 
   /* —— Layout —— */
-  --container: 1200px;
+  --container: 1280px;
   --header-h: 72px;
-  --header-demo-h: 40px;
+  --catnav-h: 88px;
+  --header-demo-h: 44px;
+  --zw-header-max: 1760px;
+  --zw-header-pad-x: var(--page-gutter-lg);
+  --zw-search-max: 850px;
+  --z-header: 100;
+  --z-dropdown: 200;
+  --z-modal: 300;
+  --z-toast: 400;
+
+  /* —— Icon —— */
+  --icon-stroke: 1.75;
+  --icon-size-sm: 16px;
+  --icon-size-md: 18px;
+  --icon-size-lg: 20px;
+  --icon-size-xl: 24px;
 
   font-family: var(--font-body);
-  color: var(--text);
-  background: var(--bg);
+  color: var(--color-text);
+  background: var(--color-bg);
   line-height: var(--lh-body);
 }

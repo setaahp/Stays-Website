@@ -4,6 +4,7 @@ import { mergedFormFromSessionData, syncListingDraft } from './workflowDraftSync
 import {
   isStepAllowedForType,
   nextStep,
+  normalizeWorkflowStep,
   prevStep,
   stepIndex,
   stepSuccessMessage,
@@ -142,19 +143,22 @@ export async function processNextStep(
       throw new WorkflowValidationError('Workflow already completed', 'INVALID_STEP');
     }
 
-    if (step !== session.current_step) {
+    const currentNormalized = normalizeWorkflowStep(session.current_step);
+    const stepNormalized = normalizeWorkflowStep(step);
+
+    if (stepNormalized !== currentNormalized) {
       throw new WorkflowValidationError(
-        `Cannot skip to step "${step}". Complete "${session.current_step}" first.`,
+        `Cannot skip to step "${step}". Complete "${currentNormalized}" first.`,
         'WRONG_STEP',
-        session.current_step,
+        currentNormalized,
       );
     }
 
-    if (!isStepAllowedForType(session.type, step)) {
+    if (!isStepAllowedForType(session.type, stepNormalized)) {
       throw new WorkflowValidationError(
         `Step "${step}" is not part of the ${session.type} workflow`,
         'INVALID_STEP',
-        session.current_step,
+        currentNormalized,
       );
     }
 
@@ -189,11 +193,11 @@ export async function processNextStep(
       stepData = { ...stepData, offering_type: activeType };
     }
 
-    validateStepData(step, activeType, stepData);
+    validateStepData(stepNormalized, activeType, stepData);
 
-    activeData[step] = stepData;
-    activeData = markStepCompleted(activeData, activeType, step);
-    const following = nextStep(activeType, step);
+    activeData[stepNormalized] = stepData;
+    activeData = markStepCompleted(activeData, activeType, stepNormalized);
+    const following = nextStep(activeType, stepNormalized);
 
     const listingId = await syncListingDraft(
       client,
@@ -207,7 +211,7 @@ export async function processNextStep(
       `UPDATE stays.workflow_sessions SET
          type = $2, current_step = $3, data = $4::jsonb, listing_id = $5, updated_at = NOW()
        WHERE workflow_id = $1`,
-      [activeId, activeType, following ?? step, JSON.stringify(activeData), listingId],
+      [activeId, activeType, following ?? stepNormalized, JSON.stringify(activeData), listingId],
     );
 
     await client.query('COMMIT');
@@ -217,8 +221,8 @@ export async function processNextStep(
       if (switched) {
         await registerFlowInstance(synced, userId);
       }
-      const fromNode = mapWorkflowStepToFlowNode(activeType, step, 'Draft');
-      const toNode = mapWorkflowStepToFlowNode(activeType, following ?? step, 'Draft');
+      const fromNode = mapWorkflowStepToFlowNode(activeType, stepNormalized, 'Draft');
+      const toNode = mapWorkflowStepToFlowNode(activeType, following ?? stepNormalized, 'Draft');
       await awaitFlowMonitorSync(synced, {
         action: 'STEP_COMPLETED',
         fromNode,
@@ -244,10 +248,10 @@ export async function processNextStep(
       workflow_id: activeId,
       type: activeType,
       status: 'Draft',
-      completed_step: step,
+      completed_step: stepNormalized,
       next_step: following,
-      current_step: following ?? step,
-      message: stepSuccessMessage(step, following),
+      current_step: following ?? stepNormalized,
+      message: stepSuccessMessage(stepNormalized, following),
       data: activeData,
       listing_id: listingId,
       steps: stepsForType(activeType),
@@ -334,15 +338,20 @@ export async function syncWorkflowProgress(
     if (session.status === 'Completed') {
       throw new WorkflowValidationError('Workflow already completed', 'INVALID_STEP');
     }
-    if (step !== session.current_step) {
+    const currentNormalized = normalizeWorkflowStep(session.current_step);
+    const stepNormalized = normalizeWorkflowStep(step);
+    if (stepNormalized !== currentNormalized) {
       throw new WorkflowValidationError(
-        `Cannot save step "${step}" while on "${session.current_step}"`,
+        `Cannot save step "${step}" while on "${currentNormalized}"`,
         'WRONG_STEP',
-        session.current_step,
+        currentNormalized,
       );
     }
 
-    const activeData = { ...(session.data as Record<string, unknown>), [step]: stepData };
+    const activeData = {
+      ...(session.data as Record<string, unknown>),
+      [stepNormalized]: stepData,
+    };
     const listingId = await syncListingDraft(
       client,
       userId,
@@ -410,16 +419,21 @@ export async function completeWorkflow(
 
   const steps = stepsForType(session.type);
   const last = steps[steps.length - 1]!;
-  if (session.current_step !== last) {
+  const currentNormalized = normalizeWorkflowStep(session.current_step);
+  if (currentNormalized !== last) {
     throw new WorkflowValidationError(
-      `Complete step "${session.current_step}" before publishing`,
+      `Complete step "${currentNormalized}" before publishing`,
       'WRONG_STEP',
-      session.current_step,
+      currentNormalized,
     );
   }
 
   const form = mergedFormFromSessionData(session.type, session.data as Record<string, unknown>);
+  // Final gate: pricing must be present for all offering types
   validateStepData('pricing', session.type, form);
+  if (session.type === 'home') {
+    validateStepData('availability', session.type, form);
+  }
 
   if (!session.listing_id) {
     throw new WorkflowValidationError('No draft listing linked to workflow', 'INVALID_STEP');

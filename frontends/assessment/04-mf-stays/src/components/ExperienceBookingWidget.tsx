@@ -6,7 +6,9 @@ import {
   totalPayingGuests,
   type GuestCounts,
 } from './GuestCountsPicker';
-import { en } from '../i18n/en';
+import { getMessages, useI18n } from '../i18n/LocaleContext';
+import { useCurrency } from '../context/CurrencyContext';
+import { t } from '../i18n/fa';
 import { formatJalaliShort } from '../utils/jalaali';
 import { toIsoDate } from '../utils/dates';
 
@@ -22,12 +24,15 @@ type Props = {
 };
 
 function formatSessionOption(s: ListingSession): string {
+  const m = getMessages();
   const start = new Date(s.starts_at);
   const iso = toIsoDate(start.getFullYear(), start.getMonth() + 1, start.getDate());
   const day = formatJalaliShort(iso);
   const time = start.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
-  const spots = s.is_full ? 'پر' : `${s.spots_left.toLocaleString('fa-IR')} جای خالی`;
-  return `${day} · ${time} — ${s.label ?? 'جلسه'} (${spots})`;
+  const spots = s.is_full
+    ? m.detail.sessionFull
+    : t(m.detail.spotsLeft, { count: s.spots_left.toLocaleString('fa-IR') });
+  return `${day} · ${time} — ${s.label ?? m.detail.session} (${spots})`;
 }
 
 export function ExperienceBookingWidget({
@@ -40,6 +45,9 @@ export function ExperienceBookingWidget({
   booking,
   error,
 }: Props) {
+  const { m, t } = useI18n();
+  const { formatPrice } = useCurrency();
+  const money = formatPrice;
   const [sessions, setSessions] = useState<ListingSession[]>([]);
   const [sessionId, setSessionId] = useState<number | ''>('');
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -84,14 +92,14 @@ export function ExperienceBookingWidget({
     <form className="booking-widget" onSubmit={onSubmit}>
       <div className="booking-widget__fields">
         <label className="booking-widget__field">
-          <span className="booking-widget__label">Session</span>
+          <span className="booking-widget__label">{m.detail.session}</span>
           <select
             className="input"
             value={sessionId}
             onChange={(e) => setSessionId(e.target.value ? Number(e.target.value) : '')}
             required
           >
-            {sessions.length === 0 && <option value="">No sessions available</option>}
+            {sessions.length === 0 && <option value="">{m.detail.noSessions}</option>}
             {sessions.map((s) => (
               <option key={s.id} value={s.id} disabled={s.is_full}>
                 {formatSessionOption(s)}
@@ -106,7 +114,7 @@ export function ExperienceBookingWidget({
             className={`booking-guests-trigger__btn${guestOpen ? ' is-active' : ''}`}
             onClick={() => setGuestOpen((v) => !v)}
           >
-            <span className="booking-date-trigger__label">{en.detail.guestCount}</span>
+            <span className="booking-date-trigger__label">{m.detail.guestCount}</span>
             <span className="booking-date-trigger__value">{formatWhoLabel(guestCounts)}</span>
           </button>
           {guestOpen && (
@@ -122,20 +130,20 @@ export function ExperienceBookingWidget({
       </div>
 
       {payingGuests > 0 && (
-        <div className="booking-widget__breakdown">
-          <div>
+        <div className="booking-widget__breakdown booking-sticky__breakdown">
+          <div className="row">
             <span>
-              ${pricePerPerson} × {payingGuests} guest{payingGuests === 1 ? '' : 's'}
+              {money(pricePerPerson)} × {t(m.detail.guestsPaying, { count: payingGuests })}
             </span>
-            <span>${subtotal}</span>
+            <span>{money(subtotal)}</span>
           </div>
-          <div>
-            <span>Service fee</span>
-            <span>${serviceFee}</span>
+          <div className="row muted">
+            <span>{m.detail.serviceFee}</span>
+            <span>{money(serviceFee)}</span>
           </div>
-          <div className="booking-widget__total">
-            <strong>Total</strong>
-            <strong>${total}</strong>
+          <div className="row booking-sticky__total">
+            <span>{m.detail.total}</span>
+            <span>{money(total)}</span>
           </div>
         </div>
       )}
@@ -147,10 +155,10 @@ export function ExperienceBookingWidget({
         className="btn btn-primary btn-block btn-reserve booking-widget__submit"
         disabled={booking || !sessionId || sessions.length === 0 || payingGuests < 1 || payingGuests > cap}
       >
-        {booking ? 'Booking…' : 'Reserve experience'}
+        {booking ? m.detail.bookingInProgress : m.detail.reserveExperience}
       </button>
-      <p className="muted booking-widget__hint">Instant confirmation · QR ticket on Trips</p>
-      <p className="booking-not-charged muted">{en.detail.notChargedYet}</p>
+      <p className="muted booking-widget__hint">{m.detail.instantQr}</p>
+      <p className="booking-not-charged muted">{m.detail.notChargedYet}</p>
     </form>
   );
 }

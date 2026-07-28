@@ -1,17 +1,126 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { staysApi, type Booking, type BookingProcess } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useCurrency } from '../context/CurrencyContext';
 import { ProcessTracker } from '../components/ProcessTracker';
 import { BookingPendingNotice } from '../components/BookingPendingNotice';
 import { DemoPaymentModal } from '../components/DemoPaymentModal';
-import { en } from '../i18n/en';
+import { useI18n } from '../i18n/LocaleContext';
+import {
+  bookingStatusLabel,
+  bookingStatusTone,
+  canLeaveReview,
+  isCancellableStatus,
+  isPendingHostDecision,
+} from '../utils/bookingStatusLabel';
+import { canGuestPayBooking } from '../utils/canGuestPay';
+import { formatJalaliDateTime, formatJalaliRange } from '../utils/jalaali';
+import { localizeBookingProcessSteps } from '../utils/localizeBookingProcess';
+import { GuestReviewForm } from '../components/GuestReviewForm';
+import { CancelReservationModal } from '../components/CancelReservationModal';
+import { ensureGalleryPhotos } from '../utils/ensureGalleryPhotos';
+
+type TripTab = 'upcoming' | 'past' | 'cancelled';
+
+function tripTab(b: Booking): TripTab {
+  const s = b.status.toLowerCase();
+  if (
+    [
+      'cancelled',
+      'cancelled_by_guest',
+      'cancelled_by_host',
+      'rejected',
+      'declined_by_host',
+      'expired_approval',
+      'expired_payment',
+      'refunded',
+    ].includes(s)
+  ) {
+    return 'cancelled';
+  }
+  if (s === 'completed' || s === 'checked_out') return 'past';
+  const out = new Date(b.check_out);
+  if (
+    !Number.isNaN(out.getTime()) &&
+    out < new Date() &&
+    ['paid', 'confirmed', 'in_stay', 'checked_in'].includes(s)
+  ) {
+    return 'past';
+  }
+  return 'upcoming';
+}
+
+/** Spec badge: pending=yellow, confirmed=green, cancelled=grey */
+function tripBadgeTone(status: string): 'pending' | 'confirmed' | 'cancelled' | 'payment' | 'neutral' {
+  const base = bookingStatusTone(status);
+  if (base === 'pending') return 'pending';
+  if (base === 'payment') return 'payment';
+  if (base === 'ok') return 'confirmed';
+  if (base === 'bad') return 'cancelled';
+  return 'neutral';
+}
+
+function formatTripDates(checkIn: string, checkOut: string, locale: string) {
+  if (locale === 'fa') return formatJalaliRange(checkIn, checkOut);
+  const fmt = (iso: string) => {
+    const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+    if (!y || !m || !d) return iso;
+    return new Date(y, m - 1, d).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  };
+  return `${fmt(checkIn)} – ${fmt(checkOut)}`;
+}
+
+function TripsEmptyIllustration({ tab }: { tab: TripTab }) {
+  const label =
+    tab === 'upcoming' ? 'upcoming trips' : tab === 'past' ? 'past trips' : 'cancelled trips';
+  return (
+    <svg
+      className="zw-trips-empty__art"
+      viewBox="0 0 160 120"
+      width="160"
+      height="120"
+      aria-hidden
+      role="img"
+    >
+      <title>{label}</title>
+      <rect x="16" y="28" width="88" height="64" rx="10" fill="#f0f0f0" stroke="#ddd" />
+      <rect x="28" y="40" width="40" height="28" rx="4" fill="#e0e0e0" />
+      <rect x="76" y="42" width="18" height="6" rx="2" fill="#ccc" />
+      <rect x="76" y="54" width="22" height="6" rx="2" fill="#ddd" />
+      <circle cx="120" cy="48" r="22" fill={tab === 'cancelled' ? '#eee' : '#e8f5e9'} stroke="#ddd" />
+      {tab === 'upcoming' && (
+        <path d="M112 48h16M120 40v16" stroke="#2e7d32" strokeWidth="2.5" strokeLinecap="round" />
+      )}
+      {tab === 'past' && (
+        <path
+          d="M110 48l6 6 12-12"
+          fill="none"
+          stroke="#2e7d32"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+      {tab === 'cancelled' && (
+        <path d="M112 40l16 16M128 40l-16 16" stroke="#9e9e9e" strokeWidth="2.5" strokeLinecap="round" />
+      )}
+    </svg>
+  );
+}
 
 export function TripsPage() {
+  const { m } = useI18n();
   const { user } = useAuth();
   const location = useLocation();
   const [trips, setTrips] = useState<Booking[]>([]);
+  const [tab, setTab] = useState<TripTab>('upcoming');
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [paymentSuccess, setPaymentSuccess] = useState(
     Boolean((location.state as { paymentSuccess?: boolean } | null)?.paymentSuccess),
   );
@@ -32,10 +141,22 @@ export function TripsPage() {
   }, [location.state]);
 
   const reload = () => {
+    setLoading(true);
     staysApi
       .myTrips()
-      .then((r) => setTrips(r.data))
-      .catch((e) => setError(e.message));
+      .then((r) =>
+        setTrips(
+          r.data.filter(
+            (t) =>
+              !(
+                t.amends_booking_id &&
+                (t.status === 'completed' || t.status === 'declined_by_host' || t.status === 'rejected')
+              ),
+          ),
+        ),
+      )
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
   };
 
   useEffect(() => {
@@ -43,36 +164,81 @@ export function TripsPage() {
     reload();
   }, [user]);
 
+  const counts = useMemo(() => {
+    const c = { upcoming: 0, past: 0, cancelled: 0 };
+    for (const t of trips) c[tripTab(t)] += 1;
+    return c;
+  }, [trips]);
+
+  const filtered = useMemo(() => trips.filter((t) => tripTab(t) === tab), [trips, tab]);
+
   if (!user) {
     return (
       <div className="container page">
         <p>
-          Please <Link to="/login">log in</Link> to see your trips.
+          <Link to="/login">{m.nav.login}</Link>
         </p>
       </div>
     );
   }
 
+  const tabs: Array<{ id: TripTab; label: string }> = [
+    { id: 'upcoming', label: m.trips.upcoming },
+    { id: 'past', label: m.trips.past },
+    { id: 'cancelled', label: m.trips.cancelled },
+  ];
+
+  const emptyCopy =
+    tab === 'upcoming'
+      ? { text: m.trips.emptyUpcoming, cta: m.trips.emptyCta, to: '/search' }
+      : tab === 'past'
+        ? { text: m.trips.emptyPast, cta: m.trips.emptyPastCta, to: '/search' }
+        : { text: m.trips.emptyCancelled, cta: m.trips.emptyCta, to: '/search' };
+
   return (
-    <div className="container page">
-      <h1>Trips</h1>
-      {pendingNotice && (
-        <BookingPendingNotice onDismiss={() => setPendingNotice(false)} />
-      )}
+    <div className="container page zw-trips">
+      <h1 className="zw-trips__title">{m.trips.title}</h1>
+
+      <div className="zw-trips-tabs" role="tablist" aria-label={m.trips.title}>
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            className={`zw-trips-tabs__btn${tab === t.id ? ' is-active' : ''}`}
+            onClick={() => setTab(t.id)}
+          >
+            <span>{t.label}</span>
+            <span className="zw-trips-tabs__count" aria-label={String(counts[t.id])}>
+              {counts[t.id]}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {pendingNotice && <BookingPendingNotice onDismiss={() => setPendingNotice(false)} />}
       {paymentSuccess && (
         <p className="trip-payment-success" role="status">
-          {en.trips.paymentSuccess}
+          {m.trips.paymentSuccess}
         </p>
       )}
       {error && <p className="error">{error}</p>}
-      {trips.length === 0 ? (
-        <p className="muted">
-          No trips yet. <Link to="/search">Start searching</Link>
-        </p>
+
+      {loading ? (
+        <p className="muted">{m.trips.loading}</p>
+      ) : filtered.length === 0 ? (
+        <div className="zw-trips-empty">
+          <TripsEmptyIllustration tab={tab} />
+          <p className="zw-trips-empty__text">{emptyCopy.text}</p>
+          <Link to={emptyCopy.to} className="zw-trips-empty__cta">
+            {emptyCopy.cta}
+          </Link>
+        </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {trips.map((t) => (
-            <TripCard key={t.id} trip={t} onChange={reload} />
+        <div className="zw-trips-list">
+          {filtered.map((t) => (
+            <TripCard key={t.id} trip={t} tab={tab} onChange={reload} />
           ))}
         </div>
       )}
@@ -80,104 +246,196 @@ export function TripsPage() {
   );
 }
 
-function TripCard({ trip: initialTrip, onChange }: { trip: Booking; onChange: () => void }) {
+function TripCard({
+  trip: initialTrip,
+  tab,
+  onChange,
+}: {
+  trip: Booking;
+  tab: TripTab;
+  onChange: () => void;
+}) {
+  const { m, t, locale } = useI18n();
+  const { formatPrice } = useCurrency();
   const navigate = useNavigate();
   const [trip, setTrip] = useState(initialTrip);
   const [process, setProcess] = useState<BookingProcess | null>(null);
   const [payOpen, setPayOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [canReviewBtn, setCanReviewBtn] = useState(false);
+
   useEffect(() => {
     setTrip(initialTrip);
   }, [initialTrip]);
 
-  const isHomeStay = trip.booking_kind !== 'experience' && trip.booking_kind !== 'service' && trip.offering_type !== 'experience' && trip.offering_type !== 'service';
-  const awaitingHost = trip.status === 'pending' || trip.status === 'pending_approval';
+  const isHomeStay =
+    trip.booking_kind !== 'experience' &&
+    trip.booking_kind !== 'service' &&
+    trip.offering_type !== 'experience' &&
+    trip.offering_type !== 'service';
+  const awaitingHost = isPendingHostDecision(trip.status);
+  const isUpcoming = tab === 'upcoming';
+  const isPast = tab === 'past';
+  const statusEligibleForReview = canLeaveReview(trip.status, trip.booking_kind ?? trip.offering_type);
 
   useEffect(() => {
     if (!isHomeStay) return;
     staysApi.bookingProcess(trip.id).then((r) => setProcess(r.data)).catch(() => setProcess(null));
   }, [trip.id, trip.status, isHomeStay]);
 
+  useEffect(() => {
+    if (!isPast || !statusEligibleForReview) {
+      setCanReviewBtn(false);
+      return;
+    }
+    let cancelled = false;
+    staysApi
+      .reviewEligibility(trip.id)
+      .then((r) => {
+        if (cancelled) return;
+        // Spec: completed AND no existing review
+        setCanReviewBtn(r.eligible && !r.already_reviewed);
+      })
+      .catch(() => {
+        if (!cancelled) setCanReviewBtn(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [trip.id, isPast, statusEligibleForReview]);
+
   const applyServerBooking = (updated: Booking) => {
     setTrip((prev) => ({ ...prev, ...updated, status: updated.status }));
     onChange();
   };
 
-  const photo = trip.photos?.[0] || '';
+  const photo = ensureGalleryPhotos(trip.photos ?? [])[0] || '';
   const isExperience = trip.booking_kind === 'experience' || trip.offering_type === 'experience';
   const isService = trip.booking_kind === 'service' || trip.offering_type === 'service';
-  const sessionLine =
-    trip.session_starts_at &&
-    new Date(trip.session_starts_at).toLocaleString('en-US', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    });
-  const canReview =
-    !isService &&
-    (trip.status === 'completed' ||
-      (['paid', 'confirmed'].includes(trip.status) && new Date(trip.check_out) < new Date()));
+  const sessionLine = trip.session_starts_at
+    ? locale === 'fa'
+      ? formatJalaliDateTime(trip.session_starts_at)
+      : new Date(trip.session_starts_at).toLocaleString()
+    : null;
+  const processSteps = localizeBookingProcessSteps(process);
   const qrData = trip.qr_token ? `stays-ticket:${trip.id}:${trip.qr_token}` : null;
+  const badgeTone = tripBadgeTone(trip.status);
+  const datesLine = sessionLine ?? formatTripDates(trip.check_in, trip.check_out, locale);
+  const showCancel = isUpcoming && isCancellableStatus(trip.status);
 
   return (
-    <div style={{ display: 'flex', gap: 16, border: '1px solid var(--border)', borderRadius: 12, padding: 16 }}>
-      {photo && <img src={photo} alt="" style={{ width: 120, height: 90, objectFit: 'cover', borderRadius: 8 }} />}
-      <div style={{ flex: 1 }}>
-        <h3>{trip.listing_title}</h3>
-        <p className="muted">
-          {trip.city} · {sessionLine ?? `${trip.check_in} → ${trip.check_out}`}
-          {isExperience && trip.guests > 1 ? ` · ${trip.guests} guests` : ''}
-        </p>
-        {trip.service_address && (
-          <p className="muted">
-            Service at: {trip.service_address}
-            {trip.service_type ? ` (${trip.service_type})` : ''}
-          </p>
+    <article className="zw-trip-card">
+      <Link to={`/trips/${trip.id}`} className="zw-trip-card__thumb" aria-hidden={false}>
+        {photo ? (
+          <img src={photo} alt="" />
+        ) : (
+          <span className="zw-trip-card__thumb-fallback" aria-hidden />
         )}
-        <p>
-          Status: <strong>{trip.status}</strong> · Total ${trip.total_price}
+      </Link>
+
+      <div className="zw-trip-card__body">
+        <div className="zw-trip-card__head">
+          <div className="zw-trip-card__meta">
+            <h3 className="zw-trip-card__title">
+              <Link to={`/trips/${trip.id}`}>{trip.listing_title}</Link>
+            </h3>
+            <p className="zw-trip-card__dates muted">
+              {trip.city ? `${trip.city} · ` : ''}
+              {datesLine}
+              {isExperience && trip.guests > 1
+                ? ` · ${t(m.trips.guestsCount, { count: String(trip.guests) })}`
+                : ''}
+            </p>
+            {trip.service_address && (
+              <p className="muted zw-trip-card__service">
+                {t(m.trips.serviceAt, { address: trip.service_address })}
+                {trip.service_type ? ` (${trip.service_type})` : ''}
+              </p>
+            )}
+          </div>
+          <span className={`zw-trip-badge zw-trip-badge--${badgeTone}`}>
+            {bookingStatusLabel(trip.status, m.profile.status)}
+          </span>
+        </div>
+
+        <p className="zw-trip-card__total muted">
+          {m.trips.totalLine} {formatPrice(Number(trip.total_price))}
         </p>
-        {isHomeStay && process && (
-          <div style={{ marginTop: 12, marginBottom: 8 }}>
-            <p className="muted" style={{ marginBottom: 8 }}>Process dashboard</p>
-            <ProcessTracker steps={process.steps} compact />
+
+        {isHomeStay && isUpcoming && processSteps.length > 0 && (
+          <div className="zw-trip-card__process">
+            <p className="muted">{m.trips.processTitle}</p>
+            <ProcessTracker steps={processSteps} compact />
           </div>
         )}
+
         {isExperience && trip.status === 'confirmed' && qrData && (
-          <div className="trip-qr" style={{ marginTop: 12 }}>
-            <p className="muted" style={{ marginBottom: 8 }}>
-              Your ticket (show at check-in)
-            </p>
+          <div className="trip-qr">
+            <p className="muted">{m.trips.ticketHint}</p>
             <img
-              src={`https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(qrData)}`}
-              alt="Booking QR code"
-              width={140}
-              height={140}
-              style={{ borderRadius: 8, border: '1px solid var(--border)' }}
+              src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`}
+              alt=""
+              width={120}
+              height={120}
             />
           </div>
         )}
+
         {isService && trip.status === 'pending' && (
-          <p className="muted">Waiting for provider to confirm your request…</p>
+          <p className="muted">{m.trips.waitingProvider}</p>
         )}
         {!isService && awaitingHost && (
-          <p className="trip-awaiting-host muted">{en.trips.awaitingHost}</p>
+          <p className="trip-awaiting-host muted">{m.trips.awaitingHost}</p>
         )}
-        {trip.status === 'confirmed' && !isExperience && (
-          <button
-            type="button"
-            className="btn btn-primary"
-            style={{ marginRight: 8 }}
-            onClick={() => setPayOpen(true)}
-          >
-            Pay (demo)
-          </button>
+
+        <div className="zw-trip-card__actions">
+          <Link className="btn btn-outline btn-sm" to={`/messages?listing=${trip.listing_id}`}>
+            {m.trips.messageHost}
+          </Link>
+
+          {canGuestPayBooking(trip) && (
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setPayOpen(true)}>
+              {m.trips.payDemo}
+            </button>
+          )}
+
+          {showCancel && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCancelOpen(true)}>
+              {m.trips.cancelTrip}
+            </button>
+          )}
+
+          {isPast && canReviewBtn && !reviewOpen && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => setReviewOpen(true)}>
+              {m.trips.leaveReview}
+            </button>
+          )}
+
+          {isPast && (
+            <Link className="btn btn-ghost btn-sm" to={`/listing/${trip.listing_id}`}>
+              {m.trips.bookAgain}
+            </Link>
+          )}
+        </div>
+
+        {reviewOpen && canReviewBtn && (
+          <div className="zw-trip-card__review">
+            <GuestReviewForm
+              bookingId={trip.id}
+              onDone={() => {
+                setReviewOpen(false);
+                setCanReviewBtn(false);
+                onChange();
+              }}
+            />
+          </div>
         )}
+
         <DemoPaymentModal
-          open={payOpen}
-          bookingId={payOpen ? trip.id : null}
-          listingTitle={trip.listing_title ?? 'Stay'}
+          open={payOpen && canGuestPayBooking(trip)}
+          bookingId={payOpen && canGuestPayBooking(trip) ? trip.id : null}
+          listingTitle={trip.listing_title ?? ''}
           totalPrice={trip.total_price}
           onClose={() => setPayOpen(false)}
           onSuccess={(updated) => {
@@ -185,110 +443,16 @@ function TripCard({ trip: initialTrip, onChange }: { trip: Booking; onChange: ()
             navigate('/trips', { replace: true, state: { paymentSuccess: true } });
           }}
         />
-        {['pending', 'pending_approval', 'confirmed', 'paid'].includes(trip.status) && (
-          <CancelButton bookingId={trip.id} onServerUpdate={applyServerBooking} />
-        )}
-        {canReview && <ReviewForm bookingId={trip.id} onDone={onChange} />}
+
+        <CancelReservationModal
+          open={cancelOpen}
+          bookingId={trip.id}
+          listingTitle={trip.listing_title}
+          initiatorRole="guest"
+          onClose={() => setCancelOpen(false)}
+          onCancelled={applyServerBooking}
+        />
       </div>
-    </div>
-  );
-}
-
-function CancelButton({
-  bookingId,
-  onServerUpdate,
-}: {
-  bookingId: number;
-  onServerUpdate: (b: Booking) => void;
-}) {
-  const [preview, setPreview] = useState<string | null>(null);
-  const [reason, setReason] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const loadPreview = async () => {
-    setError(null);
-    try {
-      const p = await staysApi.cancelPreview(bookingId);
-      setPreview(`Refund preview: $${p.refund_amount} (${p.policy} policy)`);
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Could not load cancel preview');
-    }
-  };
-
-  const confirmCancel = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await staysApi.cancelBooking(bookingId, { reason, initiator_role: 'guest' });
-      onServerUpdate(r.data);
-      setPreview(null);
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Cancel failed');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div style={{ marginTop: 8 }}>
-      <button type="button" className="btn btn-ghost" onClick={loadPreview}>
-        Cancel booking
-      </button>
-      {error && <p className="error">{error}</p>}
-      {preview && (
-        <div style={{ marginTop: 8 }}>
-          <p className="muted">{preview}</p>
-          <input className="input" placeholder="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
-          <button type="button" className="btn btn-outline" onClick={confirmCancel} disabled={busy}>
-            {busy ? 'Cancelling…' : 'Confirm cancel'}
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ReviewForm({ bookingId, onDone }: { bookingId: number; onDone: () => void }) {
-  const [rating, setRating] = useState(5);
-  const [ratingHost, setRatingHost] = useState(5);
-  const [comment, setComment] = useState('');
-  const [done, setDone] = useState(false);
-  if (done) return <p className="muted">Thanks for your review!</p>;
-  return (
-    <form
-      onSubmit={async (e) => {
-        e.preventDefault();
-        await staysApi.review({ booking_id: bookingId, rating, rating_host: ratingHost, comment });
-        setDone(true);
-        onDone();
-      }}
-      style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}
-    >
-      <label>
-        Listing
-        <select value={rating} onChange={(e) => setRating(Number(e.target.value))}>
-          {[5, 4, 3, 2, 1].map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Host
-        <select value={ratingHost} onChange={(e) => setRatingHost(Number(e.target.value))}>
-          {[5, 4, 3, 2, 1].map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
-      </label>
-      <input className="input" style={{ flex: 1, minWidth: 200 }} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Comment" />
-      <button className="btn btn-primary" type="submit">
-        Review
-      </button>
-    </form>
+    </article>
   );
 }

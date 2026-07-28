@@ -1,5 +1,5 @@
 import { pool } from '../db.js';
-import { photosForCity } from './seedListings.js';
+import { ensureMinPhotos, photosForCity } from './seedListings.js';
 
 const REVIEW_MARKER = '__review_seed__';
 
@@ -46,9 +46,9 @@ async function ensureListingPhotos(): Promise<void> {
     `SELECT id, city, photos FROM stays.listings WHERE listing_status = 'published'`,
   );
   for (const row of rows.rows) {
-    const existing = Array.isArray(row.photos) ? row.photos : [];
-    if (existing.length >= 4) continue;
-    const photos = photosForCity(row.city, row.id);
+    const existing = Array.isArray(row.photos) ? (row.photos as string[]) : [];
+    const photos = ensureMinPhotos(existing, row.city);
+    if (photos.length === existing.length && existing.length >= 4) continue;
     await pool.query(`UPDATE stays.listings SET photos = $2::jsonb WHERE id = $1`, [
       row.id,
       JSON.stringify(photos),

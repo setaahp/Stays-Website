@@ -2,6 +2,7 @@ import type { WorkflowSessionRow } from './workflowEngine.js';
 import {
   stepIndex,
   stepsForType,
+  normalizeWorkflowStep,
   type WorkflowStep,
   type WorkflowType,
 } from './workflowSteps.js';
@@ -40,15 +41,22 @@ export type WorkflowInstanceSummary = {
 };
 
 const STEP_LABELS: Record<WorkflowStep, string> = {
-  offering: 'What will you offer?',
-  category: 'Category',
-  activity: 'Activity',
-  details: 'Property details',
-  location: 'Location',
-  notes: 'Notes',
-  amenities: 'Amenities',
-  photos: 'Photos',
-  pricing: 'Pricing',
+  offering: 'نوع پیشنهاد',
+  category: 'دسته‌بندی',
+  activity: 'فعالیت',
+  property: 'نوع ملک',
+  placement: 'نوع اقامت',
+  details: 'جزئیات ملک',
+  location: 'موقعیت',
+  basics: 'ظرفیت',
+  notes: 'توضیحات',
+  amenities: 'امکانات',
+  photos: 'عکس‌ها',
+  title: 'عنوان',
+  description: 'توضیحات',
+  pricing: 'قیمت',
+  availability: 'دسترس‌پذیری',
+  review: 'بازبینی',
 };
 
 type WorkflowMeta = {
@@ -99,7 +107,7 @@ export function validateStepAccess(
   requestedStep: WorkflowStep | null,
 ): { allowed_step: WorkflowStep; step_access_denied: boolean } {
   const steps = stepsForType(session.type);
-  const current = session.current_step;
+  const current = normalizeWorkflowStep(session.current_step);
 
   if (!requestedStep || !steps.includes(requestedStep)) {
     return { allowed_step: current, step_access_denied: false };

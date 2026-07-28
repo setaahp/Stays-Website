@@ -1,0 +1,187 @@
+import { Router } from 'express';
+import { pool } from '../db.js';
+import { optionalAuth, requireAuth } from '../middleware/auth.js';
+
+const router = Router();
+
+async function isAdmin(userId: number): Promise<boolean> {
+  const row = await pool.query(
+    `SELECT is_admin, email FROM stays.users WHERE id = $1`,
+    [userId],
+  );
+  const u = row.rows[0];
+  if (!u) return false;
+  if (u.is_admin) return true;
+  const email = String(u.email || '').toLowerCase();
+  return email.includes('admin') || email === 'host@test.stays.sandbox' || email === 'host@stays.demo';
+}
+
+/** Platform settings — booking calendar + instant book */
+router.get('/platform', optionalAuth, async (_req, res) => {
+  const { getPlatformBookingSettings } = await import('../lib/platformBookingSettings.js');
+  const settings = await getPlatformBookingSettings();
+  return res.json({
+    ok: true,
+    data: {
+      instant_book_global: settings.instant_book_global,
+      lock_pending_bookings: settings.lock_pending_bookings,
+      minimum_stay: settings.minimum_stay,
+      maximum_stay: settings.maximum_stay,
+      advance_notice_days: settings.advance_notice_days,
+      allow_same_day_booking: settings.allow_same_day_booking,
+      booking_window_days: settings.booking_window_days,
+    },
+  });
+});
+
+router.put('/platform', requireAuth, async (req, res) => {
+  if (!(await isAdmin(req.authUser!.id))) {
+    return res.status(403).json({ ok: false, error: 'فقط ادمین می‌تواند این تنظیم را تغییر دهد' });
+  }
+  const body = req.body as {
+    instant_book_global?: boolean;
+    lock_pending_bookings?: boolean;
+    minimum_stay?: number;
+    maximum_stay?: number | null;
+    advance_notice_days?: number;
+    allow_same_day_booking?: boolean;
+    booking_window_days?: number | null;
+  };
+
+  if (body.instant_book_global !== undefined) {
+    await pool.query(
+      `INSERT INTO stays.platform_settings (key, value, updated_at)
+       VALUES ('instant_book_global', $1::jsonb, NOW())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+      [JSON.stringify({ enabled: Boolean(body.instant_book_global) })],
+    );
+  }
+  if (body.lock_pending_bookings !== undefined) {
+    await pool.query(
+      `INSERT INTO stays.platform_settings (key, value, updated_at)
+       VALUES ('lock_pending_bookings', $1::jsonb, NOW())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+      [JSON.stringify({ enabled: Boolean(body.lock_pending_bookings) })],
+    );
+  }
+
+  const rulesPatch: Record<string, unknown> = {};
+  if (body.minimum_stay !== undefined) rulesPatch.minimum_stay = Number(body.minimum_stay) || 1;
+  if (body.maximum_stay !== undefined) rulesPatch.maximum_stay = body.maximum_stay;
+  if (body.advance_notice_days !== undefined) {
+    rulesPatch.advance_notice_days = Number(body.advance_notice_days) || 0;
+  }
+  if (body.allow_same_day_booking !== undefined) {
+    rulesPatch.allow_same_day_booking = Boolean(body.allow_same_day_booking);
+  }
+  if (body.booking_window_days !== undefined) {
+    rulesPatch.booking_window_days = body.booking_window_days;
+  }
+  if (Object.keys(rulesPatch).length) {
+    await pool.query(
+      `INSERT INTO stays.platform_settings (key, value, updated_at)
+       VALUES ('booking_rules', $1::jsonb, NOW())
+       ON CONFLICT (key) DO UPDATE SET value = COALESCE(stays.platform_settings.value, '{}'::jsonb) || EXCLUDED.value, updated_at = NOW()`,
+      [JSON.stringify(rulesPatch)],
+    );
+  }
+
+  const { getPlatformBookingSettings } = await import('../lib/platformBookingSettings.js');
+  const settings = await getPlatformBookingSettings();
+  return res.json({
+    ok: true,
+    data: {
+      instant_book_global: settings.instant_book_global,
+      lock_pending_bookings: settings.lock_pending_bookings,
+      minimum_stay: settings.minimum_stay,
+      maximum_stay: settings.maximum_stay,
+      advance_notice_days: settings.advance_notice_days,
+      allow_same_day_booking: settings.allow_same_day_booking,
+      booking_window_days: settings.booking_window_days,
+    },
+  });
+});
+
+/** Cohost invites */
+router.get('/cohost-invites', requireAuth, async (req, res) => {
+  const rows = await pool.query(
+    `SELECT id, email, role, status, created_at FROM stays.cohost_invites
+     WHERE host_id = $1 ORDER BY created_at DESC LIMIT 50`,
+    [req.authUser!.id],
+  );
+  return res.json({ ok: true, data: rows.rows });
+});
+
+router.post('/cohost-invites', requireAuth, async (req, res) => {
+  const { email, role } = req.body as { email?: string; role?: string };
+  if (!email?.trim() || !role?.trim()) {
+    return res.status(400).json({ ok: false, error: 'ایمیل و نقش لازم است' });
+  }
+  if (!['calendar', 'messages'].includes(role)) {
+    return res.status(400).json({ ok: false, error: 'نقش نامعتبر است' });
+  }
+  const row = await pool.query(
+    `INSERT INTO stays.cohost_invites (host_id, email, role, status)
+     VALUES ($1, $2, $3, 'sent') RETURNING id, email, role, status, created_at`,
+    [req.authUser!.id, email.trim().toLowerCase(), role],
+  );
+  return res.status(201).json({ ok: true, data: row.rows[0] });
+});
+
+/** Demo gift cards */
+router.post('/gift-cards', requireAuth, async (req, res) => {
+  const amount = Number((req.body as { amount?: number }).amount);
+  if (!amount || amount < 100000) {
+    return res.status(400).json({ ok: false, error: 'مبلغ نامعتبر است' });
+  }
+  const code = `SABAT-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  const row = await pool.query(
+    `INSERT INTO stays.gift_cards (user_id, code, amount, demo)
+     VALUES ($1, $2, $3, true) RETURNING id, code, amount, demo, created_at`,
+    [req.authUser!.id, code, amount],
+  );
+  return res.status(201).json({ ok: true, data: row.rows[0] });
+});
+
+router.get('/gift-cards/mine', requireAuth, async (req, res) => {
+  const rows = await pool.query(
+    `SELECT id, code, amount, demo, created_at FROM stays.gift_cards
+     WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20`,
+    [req.authUser!.id],
+  );
+  return res.json({ ok: true, data: rows.rows });
+});
+
+/** Refer host */
+router.get('/refer', requireAuth, async (req, res) => {
+  let row = await pool.query(
+    `SELECT id, refer_code, refer_success_count FROM stays.users WHERE id = $1`,
+    [req.authUser!.id],
+  );
+  let code = row.rows[0]?.refer_code as string | null;
+  if (!code) {
+    code = `HOST${req.authUser!.id}`;
+    await pool.query(`UPDATE stays.users SET refer_code = $2 WHERE id = $1`, [req.authUser!.id, code]);
+  }
+  return res.json({
+    ok: true,
+    data: {
+      code,
+      success_count: Number(row.rows[0]?.refer_success_count || 0),
+      path: `/signup?ref=${code}`,
+    },
+  });
+});
+
+router.post('/refer/hit', async (req, res) => {
+  const code = String((req.body as { code?: string }).code || '').trim().toUpperCase();
+  if (!code) return res.status(400).json({ ok: false, error: 'کد لازم است' });
+  await pool.query(
+    `UPDATE stays.users SET refer_success_count = refer_success_count + 1
+     WHERE UPPER(refer_code) = $1 OR CONCAT('HOST', id::text) = $1`,
+    [code],
+  );
+  return res.json({ ok: true });
+});
+
+export default router;

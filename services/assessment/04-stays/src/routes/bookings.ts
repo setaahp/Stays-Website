@@ -2,11 +2,9 @@ import { Router } from 'express';
 import { randomBytes } from 'node:crypto';
 import { pool } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
-import {
-  ACTIVE_BOOKING_STATUSES,
-  calcRefundAmount,
-  nightsBetween,
-} from '../lib/bookingHelpers.js';
+import { calcRefundAmount, nightsBetween } from '../lib/bookingHelpers.js';
+import { getInventoryHoldStatuses, getPlatformBookingSettings } from '../lib/platformBookingSettings.js';
+import { resolveListingStayRules, validateStayRules } from '../lib/stayRules.js';
 import {
   approveBooking,
   BookingValidationError,
@@ -18,30 +16,40 @@ import {
 } from '../lib/bookingService.js';
 import { buildBookingProcessView } from '../lib/bookingProgress.js';
 import { isServiceAvailable, serviceAreaMessage } from '../lib/serviceArea.js';
+import { checkGuestMayBook } from '../lib/guestVerification.js';
 import {
   hasSoftLockConflict,
-  releaseGuestListingLocks,
   releaseSoftLock,
   SOFT_LOCK_MINUTES,
   upsertSoftLock,
 } from '../lib/bookingLocks.js';
 import {
   bookingFromRow,
-  onBookingCancelled,
   onBookingCreated,
   onBookingUpdated,
 } from '../lib/processHooks.js';
+import {
+  BookingEngineError,
+  cancelBooking,
+  checkIn as engineCheckIn,
+  checkOut as engineCheckOut,
+  complete as engineComplete,
+  guestPay,
+  previewTripChange,
+  requestTripChange,
+} from '../bookingEngine/actions.js';
+import { bookingTimeline, currentState, resolveMode } from '../bookingEngine/machine.js';
 const router = Router();
 
 function mapBookingError(err: unknown, res: import('express').Response): boolean {
-  if (err instanceof BookingValidationError) {
+  if (err instanceof BookingValidationError || err instanceof BookingEngineError) {
+    const code = err.code;
     const status =
-      err.code === 'NOT_FOUND' ? 404
-      : err.code === 'FORBIDDEN' ? 403
-      : err.code === 'DATE_CONFLICT' ? 409
-      : err.code === 'SELF_BOOK' || err.code === 'INVALID_DATES' || err.code === 'TOO_MANY_GUESTS' || err.code === 'NOT_PENDING' ? 400
+      code === 'NOT_FOUND' ? 404
+      : code === 'FORBIDDEN' || code === 'GUEST_NOT_VERIFIED' ? 403
+      : code === 'DATE_CONFLICT' ? 409
       : 400;
-    res.status(status).json({ ok: false, error: err.message });
+    res.status(status).json({ ok: false, error: err.message, code });
     return true;
   }
   if (err instanceof Error && err.message === 'Database Update Failed') {
@@ -56,7 +64,8 @@ async function hasBookingConflict(  listingId: number,
   checkOut: string,
   excludeBookingId?: number,
 ): Promise<boolean> {
-  const params: unknown[] = [listingId, checkIn, checkOut, ACTIVE_BOOKING_STATUSES];
+  const holdStatuses = await getInventoryHoldStatuses();
+  const params: unknown[] = [listingId, checkIn, checkOut, holdStatuses];
   let sql = `SELECT 1 FROM stays.bookings
      WHERE listing_id = $1 AND status = ANY($4::text[])
        AND check_in < $3::date AND check_out > $2::date`;
@@ -88,19 +97,30 @@ router.post('/soft-lock', requireAuth, async (req, res) => {
     return res.status(400).json({ ok: false, error: 'listing_id, check_in, check_out required' });
   }
   if (nightsBetween(check_in, check_out) < 1) {
-    return res.status(400).json({ ok: false, error: 'check_out must be after check_in' });
+    return res.status(400).json({ ok: false, error: 'check_out must be after check_in', code: 'INVALID_DATES' });
   }
 
   const listing = await pool.query(
-    `SELECT id FROM stays.listings WHERE id = $1 AND listing_status = 'published' AND is_active = true`,
+    `SELECT id, minimum_stay, maximum_stay, advance_notice_days, allow_same_day_booking, booking_window_days
+     FROM stays.listings WHERE id = $1 AND listing_status = 'published' AND is_active = true`,
     [listing_id],
   );
   if (!listing.rows[0]) {
     return res.status(404).json({ ok: false, error: 'Listing not found' });
   }
 
+  const platform = await getPlatformBookingSettings();
+  const stayErr = validateStayRules(
+    check_in,
+    check_out,
+    resolveListingStayRules(listing.rows[0], platform),
+  );
+  if (stayErr) {
+    return res.status(400).json({ ok: false, error: stayErr.message, code: stayErr.code });
+  }
+
   if (await hasBookingConflict(listing_id, check_in, check_out)) {
-    return res.status(409).json({ ok: false, error: 'Dates not available' });
+    return res.status(409).json({ ok: false, error: 'Dates not available', code: 'DATE_CONFLICT' });
   }
 
   try {
@@ -166,6 +186,33 @@ router.get('/mine', requireAuth, async (req, res) => {
   return res.json({ ok: true, data: rows.rows });
 });
 
+router.get('/:id', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isFinite(id)) {
+    return res.status(400).json({ ok: false, error: 'Invalid booking id' });
+  }
+  const row = await pool.query(
+    `SELECT b.*, l.title AS listing_title, l.city, l.photos, l.cancellation_policy, l.offering_type, l.host_id,
+      g.full_name AS guest_name, g.email AS guest_email,
+      h.full_name AS host_name,
+      ls.starts_at AS session_starts_at, ls.label AS session_label
+     FROM stays.bookings b
+     JOIN stays.listings l ON l.id = b.listing_id
+     JOIN stays.users g ON g.id = b.guest_id
+     JOIN stays.users h ON h.id = l.host_id
+     LEFT JOIN stays.listing_sessions ls ON ls.id = b.session_id
+     WHERE b.id = $1`,
+    [id],
+  );
+  const b = row.rows[0];
+  if (!b) return res.status(404).json({ ok: false, error: 'Not found' });
+  const uid = req.authUser!.id;
+  if (b.guest_id !== uid && b.host_id !== uid) {
+    return res.status(403).json({ ok: false, error: 'Forbidden' });
+  }
+  return res.json({ ok: true, data: b });
+});
+
 router.post('/', requireAuth, async (req, res) => {
   const body = req.body as {
     listing_id?: number;
@@ -193,10 +240,16 @@ router.post('/', requireAuth, async (req, res) => {
   const offering = (l.offering_type ?? 'home') as string;
   const guestCount = Math.max(1, guests ?? 1);
 
+  const guestGate = await checkGuestMayBook(l, req.authUser!.id);
+  if (!guestGate.ok) {
+    return res.status(403).json({ ok: false, error: guestGate.message, code: guestGate.code });
+  }
+
   if (offering === 'experience' || body.booking_kind === 'experience') {
     if (l.host_id === req.authUser!.id) {
       return res.status(400).json({ ok: false, error: 'Cannot book your own listing' });
-    }    if (!session_id) {
+    }
+    if (!session_id) {
       return res.status(400).json({ ok: false, error: 'session_id required for experience bookings' });
     }
     const sess = await pool.query(
@@ -389,6 +442,81 @@ router.post('/', requireAuth, async (req, res) => {
   }
 });
 
+/** Multi-step checkout confirm — revalidates price/availability under row lock. */
+router.post('/checkout', requireAuth, async (req, res) => {
+  const body = req.body as {
+    listing_id?: number;
+    check_in?: string;
+    check_out?: string;
+    guests?: number;
+    message_to_host?: string;
+    expected_total?: number;
+  };
+  const listing_id = Number(body.listing_id);
+  const check_in = body.check_in;
+  const check_out = body.check_out;
+  const guestCount = Math.max(1, Number(body.guests) || 1);
+  if (!listing_id || !check_in || !check_out) {
+    return res.status(400).json({ ok: false, error: 'listing_id, check_in, check_out required' });
+  }
+
+  const listingRow = await pool.query(
+    `SELECT id, host_id, price_per_night, cleaning_fee, max_guests, instant_book,
+            listing_status, is_active, require_verified_guest, title
+     FROM stays.listings WHERE id = $1`,
+    [listing_id],
+  );
+  const l = listingRow.rows[0];
+  if (!l || l.listing_status !== 'published' || !l.is_active) {
+    return res.status(404).json({ ok: false, error: 'Listing not found' });
+  }
+  if (Number(l.host_id) === req.authUser!.id) {
+    return res.status(400).json({ ok: false, error: 'Cannot book your own listing' });
+  }
+
+  const gate = await checkGuestMayBook(l, req.authUser!.id);
+  if (!gate.ok) {
+    return res.status(403).json({ ok: false, error: gate.message, code: gate.code });
+  }
+
+  try {
+    const row = await createStayBooking({
+      listing: {
+        id: l.id,
+        host_id: l.host_id,
+        price_per_night: l.price_per_night,
+        cleaning_fee: l.cleaning_fee,
+        max_guests: l.max_guests,
+        instant_book: Boolean(l.instant_book),
+      },
+      guestId: req.authUser!.id,
+      checkIn: check_in,
+      checkOut: check_out,
+      guests: guestCount,
+      messageToHost: body.message_to_host,
+      checkout: true,
+    });
+
+    const priceChanged =
+      body.expected_total != null &&
+      Number.isFinite(Number(body.expected_total)) &&
+      Math.abs(Number(row.total_price) - Number(body.expected_total)) > 1;
+
+    return res.status(201).json({
+      ok: true,
+      data: row,
+      meta: {
+        price_changed: priceChanged,
+        payment_authorization: row.payment_authorization ?? null,
+        instant_book: Boolean(row.checkout_instant) || String(row.status) === 'confirmed',
+      },
+    });
+  } catch (err) {
+    if (mapBookingError(err, res)) return;
+    throw err;
+  }
+});
+
 router.post('/:id/race-check', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
   const row = await pool.query(
@@ -420,10 +548,51 @@ router.post('/:id/respond', requireAuth, async (req, res) => {
   }
 });
 
+router.post('/:id/change-preview', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const body = req.body as { check_in?: string; check_out?: string };
+  if (!body.check_in || !body.check_out) {
+    return res.status(400).json({ ok: false, error: 'check_in, check_out required' });
+  }
+  try {
+    const data = await previewTripChange({
+      bookingId: id,
+      guestId: req.authUser!.id,
+      checkIn: body.check_in,
+      checkOut: body.check_out,
+    });
+    return res.json({ ok: true, data });
+  } catch (err) {
+    if (mapBookingError(err, res)) return;
+    throw err;
+  }
+});
+
+router.post('/:id/change-request', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const body = req.body as { check_in?: string; check_out?: string; message?: string };
+  if (!body.check_in || !body.check_out) {
+    return res.status(400).json({ ok: false, error: 'check_in, check_out required' });
+  }
+  try {
+    const result = await requestTripChange({
+      bookingId: id,
+      guestId: req.authUser!.id,
+      checkIn: body.check_in,
+      checkOut: body.check_out,
+      message: body.message,
+    });
+    return res.status(201).json({ ok: true, data: result.request, preview: result.preview });
+  } catch (err) {
+    if (mapBookingError(err, res)) return;
+    throw err;
+  }
+});
+
 router.get('/:id/process', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
   const row = await pool.query(
-    `SELECT b.id, b.status, b.host_response_status, b.guest_id, l.host_id
+    `SELECT b.*, l.host_id, l.instant_book
      FROM stays.bookings b
      JOIN stays.listings l ON l.id = b.listing_id
      WHERE b.id = $1`,
@@ -435,13 +604,34 @@ router.get('/:id/process', requireAuth, async (req, res) => {
   if (b.guest_id !== uid && b.host_id !== uid) {
     return res.status(403).json({ ok: false, error: 'Forbidden' });
   }
+  const record = {
+    id: Number(b.id),
+    status: String(b.status),
+    host_response_status: b.host_response_status != null ? String(b.host_response_status) : null,
+    paid_at: b.paid_at != null ? String(b.paid_at) : null,
+    instant_book: Boolean(b.instant_book),
+    booking_mode: b.booking_mode != null ? String(b.booking_mode) : null,
+    check_in: String(b.check_in).slice(0, 10),
+    check_out: String(b.check_out).slice(0, 10),
+  };
+  const mode = resolveMode(record);
+  const view = buildBookingProcessView(
+    Number(b.id),
+    String(b.status),
+    b.host_response_status,
+    mode,
+    b.paid_at != null ? String(b.paid_at) : null,
+  );
   return res.json({
     ok: true,
-    data: buildBookingProcessView(
-      Number(b.id),
-      String(b.status),
-      b.host_response_status != null ? String(b.host_response_status) : 'pending',
-    ),
+    data: {
+      ...view,
+      fsm_state: currentState(record),
+      booking_mode: mode,
+      timeline: bookingTimeline(record),
+      approval_deadline: b.approval_deadline ?? null,
+      payment_deadline: b.payment_deadline ?? null,
+    },
   });
 });
 
@@ -469,121 +659,114 @@ router.post('/:id/reject', requireAuth, async (req, res) => {
 
 router.post('/:id/pay', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
-  const row = await pool.query('SELECT * FROM stays.bookings WHERE id = $1 AND guest_id = $2', [
-    id,
-    req.authUser!.id,
-  ]);
-  const b = row.rows[0];
-  if (!b) return res.status(404).json({ ok: false, error: 'Not found' });
-  if (b.status !== 'confirmed') {
-    return res.status(400).json({
-      ok: false,
-      error:
-        b.status === 'pending_approval' || b.status === 'pending'
-          ? 'Waiting for host approval before payment'
-          : 'Cannot pay for this booking',
-    });
+  try {
+    const updated = await guestPay(id, req.authUser!.id);
+    return res.json({ ok: true, data: updated });
+  } catch (err) {
+    if (mapBookingError(err, res)) return;
+    throw err;
   }
-  const updated = await pool.query(
-    `UPDATE stays.bookings SET status = 'paid' WHERE id = $1 RETURNING *`,
-    [id],
-  );
-  const listing = await pool.query('SELECT offering_type FROM stays.listings WHERE id = $1', [
-    updated.rows[0]!.listing_id,
-  ]);
-  onBookingUpdated(
-    bookingFromRow(updated.rows[0]!),
-    String(listing.rows[0]?.offering_type ?? 'home'),
-    'BOOKING_PAID',
-    req.authUser!.id,
-    'GUEST',
-    'host_confirm',
-  );
-  return res.json({ ok: true, data: updated.rows[0] });
 });
 
 router.post('/:id/check-in', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
-  const row = await pool.query(
-    `SELECT b.*, l.host_id FROM stays.bookings b
-     JOIN stays.listings l ON l.id = b.listing_id WHERE b.id = $1`,
-    [id],
-  );
-  const b = row.rows[0];
-  if (!b) return res.status(404).json({ ok: false, error: 'Not found' });
-  const uid = req.authUser!.id;
-  if (b.guest_id !== uid && b.host_id !== uid) {
-    return res.status(403).json({ ok: false, error: 'Forbidden' });
+  try {
+    const updated = await engineCheckIn(id, req.authUser!.id);
+    return res.json({ ok: true, data: updated });
+  } catch (err) {
+    if (mapBookingError(err, res)) return;
+    throw err;
   }
-  if (b.status !== 'paid') {
-    return res.status(400).json({ ok: false, error: 'Booking must be paid before check-in' });
+});
+
+router.post('/:id/check-out', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const updated = await engineCheckOut(id, req.authUser!.id);
+    return res.json({ ok: true, data: updated });
+  } catch (err) {
+    if (mapBookingError(err, res)) return;
+    throw err;
   }
-  const updated = await pool.query(
-    `UPDATE stays.bookings SET status = 'in_stay'
-     WHERE id = $1 AND status = 'paid' RETURNING *`,
-    [id],
-  );
-  if (!updated.rows[0]) return res.status(400).json({ ok: false, error: 'Cannot check in' });
-  const checkInListing = await pool.query('SELECT offering_type FROM stays.listings WHERE id = $1', [
-    updated.rows[0].listing_id,
-  ]);
-  onBookingUpdated(
-    bookingFromRow(updated.rows[0]),
-    String(checkInListing.rows[0]?.offering_type ?? 'home'),
-    'BOOKING_CHECK_IN',
-    req.authUser!.id,
-    b.guest_id === uid ? 'GUEST' : 'HOST',
-    'payment',
-  );
-  return res.json({ ok: true, data: updated.rows[0] });
 });
 
 router.post('/:id/complete', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
-  const row = await pool.query(
-    `SELECT b.*, l.host_id FROM stays.bookings b
-     JOIN stays.listings l ON l.id = b.listing_id WHERE b.id = $1`,
-    [id],
-  );
-  const b = row.rows[0];
-  if (!b) return res.status(404).json({ ok: false, error: 'Not found' });
-  const uid = req.authUser!.id;
-  if (b.guest_id !== uid && b.host_id !== uid) {
-    return res.status(403).json({ ok: false, error: 'Forbidden' });
+  try {
+    const updated = await engineComplete(id, req.authUser!.id);
+    return res.json({ ok: true, data: updated });
+  } catch (err) {
+    if (mapBookingError(err, res)) return;
+    throw err;
   }
-  const updated = await pool.query(
-    `UPDATE stays.bookings SET status = 'completed'
-     WHERE id = $1 AND status = 'in_stay' RETURNING *`,
-    [id],
-  );
-  if (!updated.rows[0]) {
-    return res.status(400).json({ ok: false, error: 'Booking must be in stay to complete' });
-  }
-  const listing = await pool.query('SELECT offering_type FROM stays.listings WHERE id = $1', [
-    updated.rows[0].listing_id,
-  ]);
-  onBookingUpdated(
-    bookingFromRow(updated.rows[0]),
-    String(listing.rows[0]?.offering_type ?? 'home'),
-    'BOOKING_COMPLETED',
-    req.authUser!.id,
-    b.guest_id === uid ? 'GUEST' : 'HOST',
-    'in_stay',
-  );
-  return res.json({ ok: true, data: updated.rows[0] });
 });
 
 router.get('/:id/eligible-for-review', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
+  const policyRow = await pool.query(
+    `SELECT value FROM stays.platform_settings WHERE key = 'review_policy'`,
+  );
+  const editHours =
+    typeof policyRow.rows[0]?.value?.edit_window_hours === 'number'
+      ? policyRow.rows[0].value.edit_window_hours
+      : 48;
+
   const row = await pool.query(
-    `SELECT b.* FROM stays.bookings b WHERE b.id = $1 AND b.guest_id = $2`,
-    [id, req.authUser!.id],
+    `SELECT b.*, l.host_id FROM stays.bookings b
+     JOIN stays.listings l ON l.id = b.listing_id
+     WHERE b.id = $1`,
+    [id],
   );
   const b = row.rows[0];
   if (!b) return res.status(404).json({ ok: false, error: 'Not found' });
-  const eligible =
-    b.status === 'completed' || (b.status === 'paid' && new Date(b.check_out) < new Date());
-  return res.json({ ok: true, eligible });
+
+  const uid = req.authUser!.id;
+  const isGuest = Number(b.guest_id) === uid;
+  const isHost = Number(b.host_id) === uid;
+  if (!isGuest && !isHost) {
+    return res.status(403).json({ ok: false, error: 'Forbidden' });
+  }
+
+  const st = String(b.status).toLowerCase();
+  const completed = st === 'completed';
+  const kind = String(b.booking_kind ?? '');
+  const serviceBlocked = kind === 'service';
+
+  const guestReview = await pool.query(
+    `SELECT id, created_at, moderation_status FROM stays.reviews WHERE booking_id = $1`,
+    [id],
+  );
+  const hostReview = await pool.query(
+    `SELECT id, created_at, moderation_status FROM stays.guest_reviews WHERE booking_id = $1`,
+    [id],
+  );
+
+  const gr = guestReview.rows[0];
+  const hr = hostReview.rows[0];
+  const editMs = editHours * 60 * 60 * 1000;
+  const guestEditable =
+    gr != null && Date.now() <= new Date(gr.created_at).getTime() + editMs;
+  const hostEditable =
+    hr != null && Date.now() <= new Date(hr.created_at).getTime() + editMs;
+
+  return res.json({
+    ok: true,
+    eligible: isGuest && completed && !serviceBlocked && !gr,
+    host_eligible: isHost && completed && !serviceBlocked && !hr,
+    already_reviewed: Boolean(gr),
+    host_already_reviewed: Boolean(hr),
+    review_id: gr?.id ?? null,
+    guest_review_id: hr?.id ?? null,
+    editable: Boolean(isGuest && guestEditable),
+    host_editable: Boolean(isHost && hostEditable),
+    edit_window_hours: editHours,
+    editable_until: gr
+      ? new Date(new Date(gr.created_at).getTime() + editMs).toISOString()
+      : null,
+    host_editable_until: hr
+      ? new Date(new Date(hr.created_at).getTime() + editMs).toISOString()
+      : null,
+  });
 });
 
 router.post('/:id/cancel/preview', requireAuth, async (req, res) => {
@@ -598,57 +781,47 @@ router.post('/:id/cancel/preview', requireAuth, async (req, res) => {
   if (b.guest_id !== req.authUser!.id && b.host_id !== req.authUser!.id) {
     return res.status(403).json({ ok: false, error: 'Forbidden' });
   }
-  const refund = calcRefundAmount(b.cancellation_policy, b.total_price, b.check_in);
-  const needsAck = b.host_id === req.authUser!.id;
+  const st = String(b.status).toLowerCase();
+  const wasPending =
+    st === 'pending_approval' ||
+    st === 'pending' ||
+    st === 'waiting_for_host_approval' ||
+    st === 'request_submitted' ||
+    st === 'waiting_for_payment';
+  const total = Number(b.total_price) || 0;
+  const refund =
+    wasPending && !b.paid_at
+      ? 0
+      : calcRefundAmount(b.cancellation_policy, total, b.check_in);
+  const needsAck = b.host_id === req.authUser!.id && !wasPending;
+  const refundPercent = total > 0 ? Math.round((refund / total) * 100) : 0;
   return res.json({
     ok: true,
     refund_amount: refund,
-    policy: b.cancellation_policy,
+    refund_percent: refundPercent,
+    total_price: total,
+    policy: b.cancellation_policy || 'moderate',
     needs_counterparty_ack: needsAck,
+    was_pending: wasPending,
   });
 });
 
 router.post('/:id/cancel', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
   const { reason, initiator_role } = req.body as { reason?: string; initiator_role?: string };
-  const row = await pool.query(
-    `SELECT b.*, l.host_id, l.cancellation_policy FROM stays.bookings b
-     JOIN stays.listings l ON l.id = b.listing_id WHERE b.id = $1`,
-    [id],
-  );
-  const b = row.rows[0];
-  if (!b) return res.status(404).json({ ok: false, error: 'Not found' });
-  const isGuest = b.guest_id === req.authUser!.id;
-  const isHost = b.host_id === req.authUser!.id;
-  if (!isGuest && !isHost) return res.status(403).json({ ok: false, error: 'Forbidden' });
-  if (!['pending_approval', 'pending', 'confirmed', 'paid'].includes(b.status)) {
-    return res.status(400).json({ ok: false, error: 'Cannot cancel this booking' });
+  try {
+    const updated = await cancelBooking(id, req.authUser!.id, { reason });
+    return res.json({
+      ok: true,
+      data: updated,
+      reason: reason ?? '',
+      initiator_role: initiator_role ?? updated.cancelled_by ?? '',
+      stripe_refund: updated.stripe_refund ?? null,
+    });
+  } catch (err) {
+    if (mapBookingError(err, res)) return;
+    throw err;
   }
-  const refund = calcRefundAmount(b.cancellation_policy, b.total_price, b.check_in);
-  const status = refund > 0 ? 'refunded' : 'cancelled';
-  const updated = await pool.query(
-    `UPDATE stays.bookings SET status = $2, refund_amount = $3 WHERE id = $1 RETURNING *`,
-    [id, status, refund],
-  );
-  if (['pending_approval', 'pending', 'confirmed', 'paid'].includes(b.status)) {
-    await releaseSessionSpot(b);
-  }
-  const offeringType = (await pool.query('SELECT offering_type FROM stays.listings WHERE id = $1', [
-    b.listing_id,
-  ])).rows[0]?.offering_type ?? 'home';
-  onBookingCancelled(
-    bookingFromRow(updated.rows[0]!),
-    String(offeringType),
-    req.authUser!.id,
-    isGuest ? 'GUEST' : 'HOST',
-    reason,
-  );
-  return res.json({
-    ok: true,
-    data: updated.rows[0],
-    reason: reason ?? '',
-    initiator_role: initiator_role ?? (isGuest ? 'guest' : 'host'),
-  });
 });
 
 export default router;

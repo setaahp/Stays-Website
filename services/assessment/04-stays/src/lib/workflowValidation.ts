@@ -12,6 +12,9 @@ export type WizardFormData = {
   room_type?: string;
   title?: string;
   description?: string;
+  description_space?: string;
+  description_access?: string;
+  description_other?: string;
   city?: string;
   country?: string;
   address?: string;
@@ -25,6 +28,12 @@ export type WizardFormData = {
   baths?: number;
   price_per_night?: number;
   cleaning_fee?: number;
+  weekend_price?: number | null;
+  smart_pricing?: boolean;
+  smart_pricing_min?: number;
+  smart_pricing_max?: number;
+  min_nights?: number;
+  max_nights?: number;
   instant_book?: boolean;
   cancellation_policy?: string;
   available_from?: string;
@@ -50,6 +59,15 @@ function profileActivityOk(form: WizardFormData): boolean {
     return (p.activity_custom?.trim().length ?? 0) >= 3;
   }
   return Boolean(p.activity_preset);
+}
+
+function hasDescriptionContent(form: WizardFormData): boolean {
+  return Boolean(
+    form.description?.trim() ||
+      form.description_space?.trim() ||
+      form.description_access?.trim() ||
+      form.description_other?.trim(),
+  );
 }
 
 export function validateStepData(
@@ -81,10 +99,13 @@ export function validateStepData(
         );
       }
       return;
+    case 'property':
     case 'details':
       if (!data.property_type) {
         throw new WorkflowValidationError('Select a property type.', 'STEP_DATA');
       }
+      return;
+    case 'placement':
       if (!data.room_type) {
         throw new WorkflowValidationError('Select how much of the place guests will have.', 'STEP_DATA');
       }
@@ -98,6 +119,20 @@ export function validateStepData(
         throw new WorkflowValidationError('Set your location on the map.', 'STEP_DATA');
       }
       return;
+    case 'basics':
+      if (!data.max_guests || data.max_guests < 1) {
+        throw new WorkflowValidationError('Set at least 1 guest.', 'STEP_DATA');
+      }
+      if (data.bedrooms == null || data.bedrooms < 0) {
+        throw new WorkflowValidationError('Set number of bedrooms.', 'STEP_DATA');
+      }
+      if (!data.beds || data.beds < 1) {
+        throw new WorkflowValidationError('Set at least 1 bed.', 'STEP_DATA');
+      }
+      if (!data.baths || data.baths < 1) {
+        throw new WorkflowValidationError('Set at least 1 bathroom.', 'STEP_DATA');
+      }
+      return;
     case 'notes':
       return;
     case 'amenities':
@@ -108,6 +143,22 @@ export function validateStepData(
     case 'photos':
       if (!data.photos?.length) {
         throw new WorkflowValidationError('Add at least one photo.', 'STEP_DATA');
+      }
+      if (type === 'home' && data.photos.length < 5) {
+        throw new WorkflowValidationError('Add at least 5 photos.', 'STEP_DATA');
+      }
+      return;
+    case 'title':
+      if (!data.title?.trim()) {
+        throw new WorkflowValidationError('Enter a listing title.', 'STEP_DATA');
+      }
+      if (data.title.trim().length > 32) {
+        throw new WorkflowValidationError('Title must be 32 characters or fewer.', 'STEP_DATA');
+      }
+      return;
+    case 'description':
+      if (!hasDescriptionContent(data)) {
+        throw new WorkflowValidationError('Add a description for your listing.', 'STEP_DATA');
       }
       return;
     case 'pricing':
@@ -123,6 +174,19 @@ export function validateStepData(
       if (type === 'experience' && !data.session_starts_at) {
         throw new WorkflowValidationError('Add at least one upcoming session (date & time).', 'STEP_DATA');
       }
+      return;
+    case 'availability':
+      if (!data.cancellation_policy) {
+        throw new WorkflowValidationError('Select a cancellation policy.', 'STEP_DATA');
+      }
+      if (!data.min_nights || data.min_nights < 1) {
+        throw new WorkflowValidationError('Set minimum nights.', 'STEP_DATA');
+      }
+      if (!data.max_nights || data.max_nights < data.min_nights) {
+        throw new WorkflowValidationError('Maximum nights must be at least minimum nights.', 'STEP_DATA');
+      }
+      return;
+    case 'review':
       return;
     default:
       throw new WorkflowValidationError(`Unknown step: ${step}`, 'INVALID_STEP');

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import type { PlaceholderIcon } from '../config/placeholderFeatures';
-import { en } from '../i18n/en';
+import { useI18n } from '../i18n/LocaleContext';
 
 type Props = {
   featureKey: string;
@@ -86,6 +86,7 @@ function PlaceholderIconSvg({ name }: { name: PlaceholderIcon }) {
 }
 
 export function FeaturePlaceholder({ featureKey, icon = 'default' }: Props) {
+  const { m } = useI18n();
   useEffect(() => {
     console.log(`Log: Feature [${featureKey}] is currently under development and planned for V2 update.`);
   }, [featureKey]);
@@ -96,13 +97,13 @@ export function FeaturePlaceholder({ featureKey, icon = 'default' }: Props) {
         <div className="feature-placeholder__icon" aria-hidden>
           <PlaceholderIconSvg name={icon} />
         </div>
-        <h1 className="feature-placeholder__title">{en.placeholder.title}</h1>
+        <h1 className="feature-placeholder__title">{m.placeholder.title}</h1>
         <p className="feature-placeholder__subtitle muted">{featureKey}</p>
         <p className="feature-placeholder__body">
-          {en.placeholder.body}
+          {m.placeholder.body}
         </p>
         <Link to="/" className="btn btn-outline">
-          {en.placeholder.backHome}
+          {m.placeholder.backHome}
         </Link>
       </div>
     </div>

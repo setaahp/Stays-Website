@@ -1,30 +1,20 @@
-import { isAwaitingHostApproval } from './bookingHelpers.js';
+/**
+ * Booking process / timeline view — driven by bookingEngine FSM timeline.
+ */
+import { BookingState, normalizeStateWithFlags, type BookingMode } from '../bookingEngine/states.js';
+import { buildTimeline, type TimelineStep } from '../bookingEngine/timeline.js';
 
 export type BookingProcessStep = {
   step: string;
   label: string;
-  status: 'completed' | 'active' | 'locked';
+  status: 'completed' | 'active' | 'locked' | 'failed';
 };
 
-const HOME_STEPS: Array<{ step: string; label: string }> = [
-  { step: 'submitted', label: 'Request submitted' },
-  { step: 'host_approval', label: 'Waiting for Host Approval' },
-  { step: 'confirmed', label: 'Confirmed by host' },
-  { step: 'payment', label: 'Payment' },
-  { step: 'in_stay', label: 'In stay' },
-  { step: 'completed', label: 'Trip completed' },
-];
-
-function stepStatus(
-  stepKey: string,
-  activeKey: string,
-  completedBefore: string[],
-  terminal?: 'rejected' | 'cancelled',
-): 'completed' | 'active' | 'locked' {
-  if (terminal === 'rejected' && stepKey === 'host_approval') return 'active';
-  if (terminal === 'cancelled' && stepKey === 'host_approval') return 'completed';
-  if (completedBefore.includes(stepKey)) return 'completed';
-  if (stepKey === activeKey) return 'active';
+function mapTimelineStatus(s: TimelineStep['status']): BookingProcessStep['status'] {
+  if (s === 'done') return 'completed';
+  if (s === 'current') return 'active';
+  if (s === 'failed') return 'failed';
+  // upcoming → locked (hidden future steps are omitted by timeline builder on terminal)
   return 'locked';
 }
 
@@ -32,59 +22,42 @@ export function buildBookingProcessView(
   bookingId: number,
   status: string,
   hostResponseStatus?: string | null,
+  mode: BookingMode = 'request_to_book',
+  paidAt?: string | null,
 ): {
   booking_id: number;
   status: string;
   host_response_status: string;
-  terminal?: 'rejected' | 'cancelled';
+  fsm_state: string;
+  booking_mode: BookingMode;
+  terminal?: string;
   steps: BookingProcessStep[];
+  timeline: TimelineStep[];
 } {
-  const s = status.toLowerCase();
-  const hostResp = (hostResponseStatus ?? 'pending').toLowerCase();
+  const effective = normalizeStateWithFlags(status, {
+    hostResponse: hostResponseStatus,
+    paidAt: paidAt ?? null,
+  });
 
-  let activeKey = 'submitted';
-  const completed: string[] = ['submitted'];
-  let terminal: 'rejected' | 'cancelled' | undefined;
-
-  if (isAwaitingHostApproval(s)) {
-    activeKey = 'host_approval';
-  } else if (s === 'rejected' || hostResp === 'rejected') {
-    terminal = 'rejected';
-    activeKey = 'host_approval';
-    completed.push('host_approval');
-  } else if (s === 'confirmed') {
-    completed.push('host_approval');
-    activeKey = 'payment';
-  } else if (s === 'paid') {
-    completed.push('host_approval', 'confirmed', 'payment');
-    activeKey = 'in_stay';
-  } else if (s === 'in_stay') {
-    completed.push('host_approval', 'confirmed', 'payment');
-    activeKey = 'in_stay';
-  } else if (s === 'completed') {
-    completed.push('host_approval', 'confirmed', 'payment', 'in_stay', 'completed');
-    activeKey = 'completed';
-  } else if (s === 'cancelled' || s === 'refunded') {
-    terminal = 'cancelled';
-    if (hostResp === 'accepted') completed.push('host_approval', 'confirmed');
-    else completed.push('host_approval');
-    activeKey = 'host_approval';
-  }
-
-  const steps = HOME_STEPS.map((def) => ({
-    ...def,
-    label:
-      terminal === 'rejected' && def.step === 'host_approval'
-        ? 'Declined by host'
-        : def.label,
-    status: stepStatus(def.step, activeKey, completed, terminal),
+  const timeline = buildTimeline({ state: effective, mode });
+  const steps = timeline.map((t) => ({
+    step: t.key,
+    label: t.label,
+    status: mapTimelineStatus(t.status),
   }));
+
+  const failed = timeline.find((t) => t.status === 'failed');
+  const terminal =
+    failed?.key ?? (effective === BookingState.Completed ? 'completed' : undefined);
 
   return {
     booking_id: bookingId,
-    status: s,
-    host_response_status: hostResp,
+    status: String(status).toLowerCase(),
+    host_response_status: (hostResponseStatus ?? 'pending').toLowerCase(),
+    fsm_state: effective,
+    booking_mode: mode,
     ...(terminal ? { terminal } : {}),
     steps,
+    timeline,
   };
 }

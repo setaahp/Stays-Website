@@ -1,8 +1,7 @@
 import { pool } from '../db.js';
-import { CITIES, photosForCity } from './seedListings.js';
 
-const TARGET_EXPERIENCE_COUNT = 50;
-const TARGET_SERVICE_COUNT = 50;
+const TARGET_EXPERIENCE_COUNT = 2;
+const TARGET_SERVICE_COUNT = 2;
 
 type ExperienceSeed = {
   title: string;
@@ -43,351 +42,120 @@ type ServiceSeed = {
   };
 };
 
-const EXPERIENCE_ACTIVITIES: Array<{
-  category: string;
-  preset: string;
-  label: string;
-  duration: number;
-}> = [
-  { category: 'cooking', preset: 'persian_dinner', label: 'کلاس شام ایرانی', duration: 150 },
-  { category: 'cooking', preset: 'bread_baking', label: 'پخت نان سنتی', duration: 120 },
-  { category: 'cooking', preset: 'street_food', label: 'گشت غذای خیابانی', duration: 180 },
-  { category: 'cooking', preset: 'home_cooking', label: 'آشپزی در خانهٔ محلی', duration: 150 },
-  { category: 'pottery', preset: 'wheel_throwing', label: 'آشنایی با چرخ سفال', duration: 120 },
-  { category: 'pottery', preset: 'glazing', label: 'کارگاه لعاب', duration: 90 },
-  { category: 'pottery', preset: 'miniature', label: 'نقاشی مینیاتور', duration: 120 },
-  { category: 'pottery', preset: 'calligraphy', label: 'خوشنویسی فارسی', duration: 90 },
-  { category: 'lecture', preset: 'history_talk', label: 'گفت‌وگوی تاریخ محلی', duration: 90 },
-  { category: 'lecture', preset: 'storytelling', label: 'شب قصه‌گویی', duration: 120 },
-  { category: 'lecture', preset: 'startup_mentor', label: 'جلسهٔ منتورینگ', duration: 60 },
-  { category: 'lecture', preset: 'language_exchange', label: 'تبادل زبان', duration: 90 },
-  { category: 'outdoor', preset: 'mountain_hike', label: 'پیاده‌روی کوهستانی', duration: 180 },
-  { category: 'outdoor', preset: 'desert_camp', label: 'کمپ کویر', duration: 240 },
-  { category: 'outdoor', preset: 'bird_watching', label: 'پرنده‌نگری', duration: 150 },
-  { category: 'outdoor', preset: 'cycling_tour', label: 'تور دوچرخه', duration: 120 },
-  { category: 'art', preset: 'gallery_tour', label: 'بازدید گالری', duration: 90 },
-  { category: 'art', preset: 'live_music', label: 'موسیقی سنتی زنده', duration: 120 },
-  { category: 'art', preset: 'theater', label: 'اجرای تئاتر', duration: 150 },
-  { category: 'art', preset: 'photo_walk', label: 'گشت عکاسی', duration: 120 },
-  { category: 'wellness', preset: 'yoga', label: 'جلسهٔ یوگا', duration: 75 },
-  { category: 'wellness', preset: 'meditation', label: 'مدیتیشن راهنما', duration: 60 },
-  { category: 'wellness', preset: 'breathwork', label: 'تمرین تنفس', duration: 60 },
-  { category: 'wellness', preset: 'spa_ritual', label: 'آیین آرامش سنتی', duration: 90 },
+const CURATED_EXPERIENCES: ExperienceSeed[] = [
+  {
+    title: 'کلاس شام ایرانی در خانهٔ محلی',
+    description:
+      'همراه میزبان محلی، خورش و نان سنتی بپزید و سر یک میز صمیمی شام بخورید. مناسب همهٔ سطوح.',
+    city: 'اصفهان',
+    country: 'ایران',
+    address: 'جلفا، اصفهان',
+    price: 45,
+    max_guests: 8,
+    duration_minutes: 150,
+    photos: [
+      'https://images.unsplash.com/photo-1556910103-1c02745aae4d?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&w=1200&q=80',
+    ],
+    instant_book: true,
+    offering_profile: {
+      category: 'cooking',
+      activity_preset: 'persian_dinner',
+      activity_custom: '',
+      extra_notes: 'مواد اولیه فراهم است. آلرژی‌ها را از قبل بگویید.',
+    },
+  },
+  {
+    title: 'کارگاه سفال و لعاب',
+    description:
+      'روی چرخ سفال کار کنید و قطعهٔ خودتان را لعاب بزنید. فضای کارگاهی آرام با راهنمای هنرمند.',
+    city: 'یزد',
+    country: 'ایران',
+    address: 'بافت تاریخی، یزد',
+    price: 38,
+    max_guests: 6,
+    duration_minutes: 120,
+    photos: [
+      'https://images.unsplash.com/photo-1565193566173-7a0ee3dbe261?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1578749556568-bc2c40e68b61?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1493106819501-66d381c466f1?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1452860606245-08befc0ff44b?auto=format&fit=crop&w=1200&q=80',
+    ],
+    instant_book: true,
+    offering_profile: {
+      category: 'pottery',
+      activity_preset: 'wheel_throwing',
+      activity_custom: '',
+      extra_notes: 'لباس راحت بپوشید. قطعه بعد از پخت قابل تحویل است.',
+    },
+  },
 ];
 
-const SERVICE_ACTIVITIES: Array<{
-  category: string;
-  preset: string;
-  label: string;
-  packages: Array<{ id: string; label: string; price: number }>;
-}> = [
+const CURATED_SERVICES: ServiceSeed[] = [
   {
-    category: 'beauty',
-    preset: 'bridal_makeup',
-    label: 'آرایش عروس',
-    packages: [
-      { id: 'trial', label: 'آرایش آزمایشی عروس', price: 60 },
-      { id: 'day', label: 'آرایش روز عروسی', price: 120 },
+    title: 'عکاسی پرتره و فضای باز',
+    description: 'جلسهٔ عکاسی حرفه‌ای در فضای شهری یا طبیعت. تحویل ادیت‌شده ظرف ۴۸ ساعت.',
+    city: 'تهران',
+    country: 'ایران',
+    address: 'ونک، تهران',
+    price: 90,
+    max_guests: 4,
+    photos: [
+      'https://images.unsplash.com/photo-1542038784456-1ea8e935640e?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1452587925148-ce544e77e70d?auto=format&fit=crop&w=1200&q=80',
     ],
-  },
-  {
-    category: 'beauty',
-    preset: 'everyday_makeup',
-    label: 'آرایش روزانه',
-    packages: [
-      { id: 'basic', label: 'استایل ساده', price: 45 },
-      { id: 'premium', label: 'استایل ویژه', price: 70 },
-    ],
-  },
-  {
-    category: 'beauty',
-    preset: 'hair_styling',
-    label: 'آرایش مو',
-    packages: [
-      { id: 'style', label: 'جلسهٔ استایل', price: 55 },
-      { id: 'cut_style', label: 'کوتاهی و استایل', price: 85 },
-    ],
-  },
-  {
-    category: 'beauty',
-    preset: 'manicure',
-    label: 'مانیکور و ناخن',
-    packages: [
-      { id: 'classic', label: 'مانیکور کلاسیک', price: 35 },
-      { id: 'gel', label: 'مانیکور ژل', price: 50 },
-    ],
-  },
-  {
-    category: 'photography',
-    preset: 'portrait',
-    label: 'عکاسی پرتره',
-    packages: [
+    instant_book: false,
+    service_area: { type: 'cities', cities: ['تهران'] },
+    service_types: [
       { id: '1hr', label: 'جلسهٔ یک‌ساعته', price: 90 },
       { id: '2hr', label: 'جلسهٔ دوساعته', price: 150 },
     ],
+    offering_profile: {
+      category: 'photography',
+      activity_preset: 'portrait',
+      activity_custom: '',
+      extra_notes: 'لوکیشن پیشنهادی: پارک آب‌وآتش یا تجریش.',
+    },
   },
   {
-    category: 'photography',
-    preset: 'wedding',
-    label: 'عکاسی عروسی',
-    packages: [
-      { id: 'half', label: 'پوشش نیم‌روز', price: 250 },
-      { id: 'full', label: 'پوشش یک‌روزه', price: 450 },
+    title: 'نظافت حرفه‌ای منزل',
+    description: 'تیم نظافت با مواد استاندارد. مناسب آپارتمان و خانه؛ بسته‌های یک‌خوابه تا عمیق.',
+    city: 'تهران',
+    country: 'ایران',
+    address: 'سعادت‌آباد، تهران',
+    price: 70,
+    max_guests: 1,
+    photos: [
+      'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1563453392212-326f5e854473?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1585421514738-01798e348b17?auto=format&fit=crop&w=1200&q=80',
     ],
-  },
-  {
-    category: 'photography',
-    preset: 'product',
-    label: 'عکاسی محصول',
-    packages: [
-      { id: '10', label: '۱۰ عکس محصول', price: 80 },
-      { id: '25', label: '۲۵ عکس محصول', price: 160 },
-    ],
-  },
-  {
-    category: 'photography',
-    preset: 'family',
-    label: 'عکاسی خانواده',
-    packages: [
-      { id: 'outdoor', label: 'جلسهٔ فضای باز', price: 100 },
-      { id: 'studio', label: 'جلسهٔ استودیو', price: 120 },
-    ],
-  },
-  {
-    category: 'cleaning',
-    preset: '1br_clean',
-    label: 'نظافت یک‌خوابه',
-    packages: [
+    instant_book: true,
+    service_area: { type: 'cities', cities: ['تهران'] },
+    service_types: [
       { id: '1br', label: 'نظافت یک‌خوابه', price: 70 },
-      { id: '1br_deep', label: 'نظافت عمیق یک‌خوابه', price: 95 },
+      { id: 'deep', label: 'نظافت عمیق', price: 130 },
     ],
-  },
-  {
-    category: 'cleaning',
-    preset: '2br_clean',
-    label: 'نظافت دوخوابه',
-    packages: [
-      { id: '2br', label: 'نظافت دوخوابه', price: 100 },
-      { id: '2br_deep', label: 'نظافت عمیق دوخوابه', price: 140 },
-    ],
-  },
-  {
-    category: 'cleaning',
-    preset: 'deep_clean',
-    label: 'نظافت عمیق',
-    packages: [
-      { id: 'standard', label: 'نظافت عمیق استاندارد', price: 130 },
-      { id: 'premium', label: 'نظافت عمیق ویژه', price: 180 },
-    ],
-  },
-  {
-    category: 'cleaning',
-    preset: 'move_out',
-    label: 'نظافت هنگام تخلیه',
-    packages: [
-      { id: 'apt', label: 'تخلیه آپارتمان', price: 150 },
-      { id: 'house', label: 'تخلیه خانه', price: 220 },
-    ],
-  },
-  {
-    category: 'repair',
-    preset: 'plumbing',
-    label: 'بازدید لوله‌کشی',
-    packages: [
-      { id: 'inspect', label: 'بازدید کارشناسی', price: 50 },
-      { id: 'repair', label: 'بازدید تعمیر', price: 90 },
-    ],
-  },
-  {
-    category: 'repair',
-    preset: 'electrical',
-    label: 'تعمیر برق',
-    packages: [
-      { id: 'basic', label: 'تعمیر ساده', price: 60 },
-      { id: 'complex', label: 'تعمیر پیچیده', price: 110 },
-    ],
-  },
-  {
-    category: 'repair',
-    preset: 'appliance',
-    label: 'تعمیر لوازم',
-    packages: [
-      { id: 'diag', label: 'عیب‌یابی', price: 45 },
-      { id: 'fix', label: 'عیب‌یابی + repair', price: 95 },
-    ],
-  },
-  {
-    category: 'repair',
-    preset: 'ac_service',
-    label: 'سرویس کولر',
-    packages: [
-      { id: 'service', label: 'سرویس کولر', price: 55 },
-      { id: 'deep', label: 'Deep سرویس کولر', price: 85 },
-    ],
-  },
-  {
-    category: 'tutoring',
-    preset: 'english',
-    label: 'تدریس انگلیسی',
-    packages: [
-      { id: '1hr', label: 'کلاس یک‌ساعته', price: 35 },
-      { id: '5hr', label: 'بستهٔ ۵ ساعته', price: 150 },
-    ],
-  },
-  {
-    category: 'tutoring',
-    preset: 'music',
-    label: 'کلاس موسیقی',
-    packages: [
-      { id: 'trial', label: 'جلسهٔ آزمایشی', price: 30 },
-      { id: '4pack', label: 'بستهٔ ۴ جلسه', price: 110 },
-    ],
-  },
-  {
-    category: 'tutoring',
-    preset: 'math',
-    label: 'تدریس ریاضی',
-    packages: [
-      { id: '1hr', label: 'کلاس یک‌ساعته', price: 40 },
-      { id: '5hr', label: 'بستهٔ ۵ ساعته', price: 175 },
-    ],
-  },
-  {
-    category: 'tutoring',
-    preset: 'coding',
-    label: 'کلاس برنامه‌نویسی',
-    packages: [
-      { id: 'intro', label: 'جلسهٔ آشنایی', price: 45 },
-      { id: 'project', label: 'همراهی پروژه', price: 90 },
-    ],
-  },
-  {
-    category: 'catering',
-    preset: 'home_party',
-    label: 'کترینگ مهمانی خانگی',
-    packages: [
-      { id: '10', label: 'تا ۱۰ مهمان', price: 180 },
-      { id: '20', label: 'تا ۲۰ مهمان', price: 320 },
-    ],
-  },
-  {
-    category: 'catering',
-    preset: 'corporate',
-    label: 'ناهار سازمانی',
-    packages: [
-      { id: '15', label: 'ناهار ۱۵ نفره', price: 200 },
-      { id: '30', label: 'ناهار ۳۰ نفره', price: 380 },
-    ],
-  },
-  {
-    category: 'catering',
-    preset: 'bbq',
-    label: 'چیدمان باربیکیو',
-    packages: [
-      { id: 'basic', label: 'Basic چیدمان باربیکیو', price: 150 },
-      { id: 'premium', label: 'Premium چیدمان باربیکیو', price: 250 },
-    ],
-  },
-  {
-    category: 'catering',
-    preset: 'dessert_table',
-    label: 'میز دسر',
-    packages: [
-      { id: 'small', label: 'میز دسر کوچک', price: 120 },
-      { id: 'large', label: 'میز دسر بزرگ', price: 220 },
-    ],
+    offering_profile: {
+      category: 'cleaning',
+      activity_preset: '1br_clean',
+      activity_custom: '',
+      extra_notes: 'زمان تقریبی ۲ تا ۴ ساعت بسته به متراژ.',
+    },
   },
 ];
-
-const EXPERIENCE_TITLE_STEMS = [
-  '{label} در {city}',
-  '{label} — تجربهٔ محلی {city}',
-  '{label} نزدیک {area}',
-  'تجربهٔ گروهی {label} در {area}',
-  '{label} اصیل در {city}',
-];
-
-const SERVICE_TITLE_STEMS = [
-  '{label} — {city}',
-  'خدمات {label} در {city}',
-  '{label} در محل شما · {city}',
-  '{label} حرفه‌ای — {area}',
-  'رزرو {label} در {city}',
-];
-
-function pick<T>(arr: readonly T[], index: number): T {
-  return arr[index % arr.length]!;
-}
 
 export function generateExperienceSeeds(count: number, startIndex = 0): ExperienceSeed[] {
-  const seeds: ExperienceSeed[] = [];
-  for (let i = 0; i < count; i++) {
-    const n = startIndex + i;
-    const loc = pick(CITIES, n);
-    const activity = pick(EXPERIENCE_ACTIVITIES, n);
-    const stem = pick(EXPERIENCE_TITLE_STEMS, n)
-      .replace('{label}', activity.label)
-      .replace('{city}', loc.city)
-      .replace('{area}', loc.area);
-    const maxGuests = 6 + (n % 7);
-    const price = 25 + (n % 10) * 8;
-    seeds.push({
-      title: stem,
-      description: `تجربهٔ گروهی ${activity.label} در ${loc.area}، ${loc.city}. با میزبانی یک راهنمای محلی و فضای صمیمی.`,
-      city: loc.city,
-      country: loc.country,
-      address: `${loc.area}، ${loc.city}`,
-      price,
-      max_guests: maxGuests,
-      duration_minutes: activity.duration,
-      photos: photosForCity(loc.city, n + 1000),
-      instant_book: n % 4 !== 0,
-      offering_profile: {
-        category: activity.category,
-        activity_preset: activity.preset,
-        activity_custom: '',
-        extra_notes: `قرار ملاقات در ${loc.area}. مناسب همهٔ سطوح.`,
-      },
-    });
-  }
-  return seeds;
+  return CURATED_EXPERIENCES.slice(startIndex, startIndex + count);
 }
 
 export function generateServiceSeeds(count: number, startIndex = 0): ServiceSeed[] {
-  const seeds: ServiceSeed[] = [];
-  for (let i = 0; i < count; i++) {
-    const n = startIndex + i;
-    const loc = pick(CITIES, n);
-    const activity = pick(SERVICE_ACTIVITIES, n);
-    const stem = pick(SERVICE_TITLE_STEMS, n)
-      .replace('{label}', activity.label)
-      .replace('{city}', loc.city)
-      .replace('{area}', loc.area);
-    const basePrice = activity.packages[0]?.price ?? 80;
-    seeds.push({
-      title: stem,
-      description: `رزرو ${activity.label} در ${loc.city}. زمان‌بندی منعطف و بسته‌های شفاف قیمت.`,
-      city: loc.city,
-      country: loc.country,
-      address: `مرکز خدمات، ${loc.city}`,
-      price: basePrice,
-      max_guests: 4 + (n % 5),
-      photos: photosForCity(loc.city, n + 2000).slice(0, 4),
-      instant_book: n % 5 === 0,
-      service_area: {
-        type: 'cities',
-        cities: [loc.city],
-      },
-      service_types: activity.packages,
-      offering_profile: {
-        category: activity.category,
-        activity_preset: activity.preset,
-        activity_custom: '',
-        extra_notes: `Serving ${loc.city} and nearby areas.`,
-      },
-    });
-  }
-  return seeds;
+  return CURATED_SERVICES.slice(startIndex, startIndex + count);
 }
 
 async function seedSessions(
@@ -413,24 +181,12 @@ async function seedSessions(
 }
 
 export async function ensureExperienceServiceListings(hostId: number): Promise<void> {
-  const expCount = await pool.query<{ c: number }>(
-    `SELECT COUNT(*)::int AS c FROM stays.listings WHERE host_id = $1 AND offering_type = 'experience'`,
-    [hostId],
-  );
-  const svcCount = await pool.query<{ c: number }>(
-    `SELECT COUNT(*)::int AS c FROM stays.listings WHERE host_id = $1 AND offering_type = 'service'`,
+  await pool.query(
+    `DELETE FROM stays.listings WHERE host_id = $1 AND offering_type IN ('experience', 'service')`,
     [hostId],
   );
 
-  const haveExp = expCount.rows[0]?.c ?? 0;
-  const haveSvc = svcCount.rows[0]?.c ?? 0;
-
-  const needExp = Math.max(0, TARGET_EXPERIENCE_COUNT - haveExp);
-  const needSvc = Math.max(0, TARGET_SERVICE_COUNT - haveSvc);
-
-  if (needExp === 0 && needSvc === 0) return;
-
-  for (const e of generateExperienceSeeds(needExp, haveExp)) {
+  for (const e of CURATED_EXPERIENCES) {
     const exp = await pool.query<{ id: number }>(
       `INSERT INTO stays.listings (
         host_id, title, description, property_type, room_type, city, country, address,
@@ -457,13 +213,16 @@ export async function ensureExperienceServiceListings(hostId: number): Promise<v
       ],
     );
     const expId = exp.rows[0]!.id;
-    await seedSessions(expId, Math.ceil(e.duration_minutes / 60), Math.min(8, e.max_guests), [
-      'نشست صبح',
-      'نشست بعدازظهر',
-    ], 2 + (expId % 5));
+    await seedSessions(
+      expId,
+      Math.ceil(e.duration_minutes / 60),
+      Math.min(8, e.max_guests),
+      ['نشست صبح', 'نشست بعدازظهر'],
+      2,
+    );
   }
 
-  for (const s of generateServiceSeeds(needSvc, haveSvc)) {
+  for (const s of CURATED_SERVICES) {
     const svc = await pool.query<{ id: number }>(
       `INSERT INTO stays.listings (
         host_id, title, description, property_type, room_type, city, country, address,
@@ -491,23 +250,22 @@ export async function ensureExperienceServiceListings(hostId: number): Promise<v
       ],
     );
     const svcId = svc.rows[0]!.id;
-    await seedSessions(svcId, 2, 1, ['نوبت ۹ صبح', 'نوبت ۲ بعدازظهر'], 2 + (svcId % 4));
+    await seedSessions(svcId, 2, 1, ['نوبت ۹ صبح', 'نوبت ۲ بعدازظهر'], 2);
   }
 
   console.log(
-    `[stays] added ${needExp} experiences (${haveExp} → ${TARGET_EXPERIENCE_COUNT}) and ${needSvc} services (${haveSvc} → ${TARGET_SERVICE_COUNT})`,
+    `[stays] curated offerings: ${TARGET_EXPERIENCE_COUNT} experiences + ${TARGET_SERVICE_COUNT} services`,
   );
 }
 
-/** Rewrite existing experience/service demo listings to Persian copy. */
 export async function localizeExistingOfferings(hostId: number): Promise<void> {
   const expRows = await pool.query<{ id: number }>(
     `SELECT id FROM stays.listings WHERE host_id = $1 AND offering_type = 'experience' ORDER BY id`,
     [hostId],
   );
   for (let i = 0; i < expRows.rows.length; i++) {
-    const id = expRows.rows[i]!.id;
-    const seed = generateExperienceSeeds(1, i)[0]!;
+    const seed = CURATED_EXPERIENCES[i];
+    if (!seed) break;
     await pool.query(
       `UPDATE stays.listings SET
         title = $1, description = $2, city = $3, country = $4, address = $5,
@@ -521,7 +279,7 @@ export async function localizeExistingOfferings(hostId: number): Promise<void> {
         seed.address,
         JSON.stringify(seed.photos),
         JSON.stringify(seed.offering_profile),
-        id,
+        expRows.rows[i]!.id,
       ],
     );
   }
@@ -531,8 +289,8 @@ export async function localizeExistingOfferings(hostId: number): Promise<void> {
     [hostId],
   );
   for (let i = 0; i < svcRows.rows.length; i++) {
-    const id = svcRows.rows[i]!.id;
-    const seed = generateServiceSeeds(1, i)[0]!;
+    const seed = CURATED_SERVICES[i];
+    if (!seed) break;
     await pool.query(
       `UPDATE stays.listings SET
         title = $1, description = $2, city = $3, country = $4, address = $5,
@@ -549,12 +307,12 @@ export async function localizeExistingOfferings(hostId: number): Promise<void> {
         JSON.stringify(seed.service_area),
         JSON.stringify(seed.service_types),
         JSON.stringify(seed.offering_profile),
-        id,
+        svcRows.rows[i]!.id,
       ],
     );
   }
 
   console.log(
-    `[stays] localized ${expRows.rowCount ?? 0} experiences and ${svcRows.rowCount ?? 0} services to Persian`,
+    `[stays] synced ${expRows.rowCount ?? 0} experiences and ${svcRows.rowCount ?? 0} services`,
   );
 }

@@ -1,0 +1,751 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { staysApi, type Booking, type Listing, type StayQuote } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { useCurrency } from '../context/CurrencyContext';
+import { useI18n } from '../i18n/LocaleContext';
+import {
+  formatWhoLabel,
+  GuestCountsPanel,
+  totalPayingGuests,
+  type GuestCounts,
+} from '../components/GuestCountsPicker';
+import { AvailabilityCalendar, dualMonthBounds } from '../components/AvailabilityCalendar';
+import {
+  availabilityModelFromApi,
+  emptyAvailabilityModel,
+  selectDateRange,
+  type AvailabilityModel,
+} from '../bookingCalendar';
+import { localizeStaySelectionError } from '../utils/localizeStaySelectionError';
+import { ensureGuestBooker } from '../utils/ensureGuestBooker';
+import { isStayInstantBookable } from '../utils/instantBook';
+import { ensureGalleryPhotos } from '../utils/ensureGalleryPhotos';
+import { formatJalaliShort } from '../utils/jalaali';
+import { isContactVerified } from '../components/VerificationBadges';
+
+type SavedCard = { id: string; brand: string; last4: string; exp: string };
+type PayMode = 'saved' | 'new';
+
+const SAVED_CARDS_KEY = 'sabat_demo_payment_methods';
+
+function loadSavedCards(): SavedCard[] {
+  try {
+    const raw = localStorage.getItem(SAVED_CARDS_KEY);
+    if (!raw) {
+      const seed: SavedCard[] = [{ id: 'demo-visa', brand: 'Visa', last4: '4242', exp: '12/28' }];
+      localStorage.setItem(SAVED_CARDS_KEY, JSON.stringify(seed));
+      return seed;
+    }
+    const parsed = JSON.parse(raw) as SavedCard[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCards(cards: SavedCard[]) {
+  localStorage.setItem(SAVED_CARDS_KEY, JSON.stringify(cards));
+}
+
+function formatCardInput(value: string): string {
+  const digits = value.replace(/\D/g, '').slice(0, 16);
+  return digits.replace(/(\d{4})(?=\d)/g, '$1 ').trim();
+}
+
+function formatExp(value: string): string {
+  const digits = value.replace(/\D/g, '').slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+}
+
+function formatDate(iso: string, locale: string) {
+  if (!iso) return '';
+  if (locale === 'fa') return formatJalaliShort(iso);
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+function policyNeedsAgreement(policy: string | undefined) {
+  return policy === 'strict' || policy === 'moderate';
+}
+
+export function CheckoutPage() {
+  const [params] = useSearchParams();
+  const nav = useNavigate();
+  const { user, switchDemoRole, refresh } = useAuth();
+  const { m, t, locale } = useI18n();
+  const { formatPrice } = useCurrency();
+
+  const listingId = Number(params.get('listingId') || params.get('listing_id') || 0);
+  const [checkIn, setCheckIn] = useState(params.get('checkIn') || params.get('check_in') || '');
+  const [checkOut, setCheckOut] = useState(params.get('checkOut') || params.get('check_out') || '');
+  const [guestCounts, setGuestCounts] = useState<GuestCounts>({
+    adults: Math.max(1, Number(params.get('adults') || 1)),
+    children: Math.max(0, Number(params.get('children') || 0)),
+    infants: Math.max(0, Number(params.get('infants') || 0)),
+    pets: Math.max(0, Number(params.get('pets') || 0)),
+  });
+
+  const [listing, setListing] = useState<Listing | null>(null);
+  const [quote, setQuote] = useState<StayQuote | null>(null);
+  const [availModel, setAvailModel] = useState<AvailabilityModel>(emptyAvailabilityModel());
+  const [calYear, setCalYear] = useState(() => new Date().getFullYear());
+  const [calMonth, setCalMonth] = useState(() => new Date().getMonth() + 1);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const [editDates, setEditDates] = useState(false);
+  const [editGuests, setEditGuests] = useState(false);
+  const datesRef = useRef<HTMLDivElement>(null);
+  const guestsRef = useRef<HTMLDivElement>(null);
+
+  const [savedCards, setSavedCards] = useState<SavedCard[]>(() => loadSavedCards());
+  const [payMode, setPayMode] = useState<PayMode>(savedCards.length ? 'saved' : 'new');
+  const [selectedCardId, setSelectedCardId] = useState(savedCards[0]?.id ?? '');
+  const [cardNumber, setCardNumber] = useState('4242 4242 4242 4242');
+  const [cardExp, setCardExp] = useState('12/28');
+  const [cardCvc, setCardCvc] = useState('123');
+  const [cardName, setCardName] = useState('');
+  const [saveNewCard, setSaveNewCard] = useState(true);
+
+  const [phone, setPhone] = useState('');
+  const [phoneConfirmed, setPhoneConfirmed] = useState(false);
+  const [idVerified, setIdVerified] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+
+  const [message, setMessage] = useState('');
+  const [policyAgreed, setPolicyAgreed] = useState(false);
+
+  const [confirmed, setConfirmed] = useState<{
+    booking: Booking;
+    instant: boolean;
+  } | null>(null);
+
+  const guests = totalPayingGuests(guestCounts);
+  const lockIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!user) {
+      nav('/login', { replace: true, state: { from: `/checkout?${params.toString()}` } });
+    }
+  }, [user, nav, params]);
+
+  useEffect(() => {
+    if (!listingId || !checkIn || !checkOut) {
+      setLoading(false);
+      setError(m.checkout.missingTrip);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    staysApi
+      .getListing(listingId)
+      .then((r) => {
+        if (cancelled) return;
+        setListing(r.data);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : m.checkout.loadError);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [listingId, m.checkout.loadError, m.checkout.missingTrip]);
+
+  useEffect(() => {
+    if (!user) return;
+    setPhone(user.phone || '');
+    setPhoneConfirmed(Boolean(user.phone_verified));
+    setIdVerified(Boolean(user.identity_verified));
+  }, [user]);
+
+  useEffect(() => {
+    if (!listingId || !checkIn || !checkOut) {
+      setQuote(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      staysApi
+        .quoteStay(listingId, { check_in: checkIn, check_out: checkOut, guests })
+        .then((r) => {
+          if (!cancelled) setQuote(r.data);
+        })
+        .catch(() => {
+          if (!cancelled) setQuote(null);
+        });
+    }, 200);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [listingId, checkIn, checkOut, guests]);
+
+  useEffect(() => {
+    if (!listingId || !editDates) return;
+    const { from, to } = dualMonthBounds(calYear, calMonth);
+    staysApi
+      .getAvailability(listingId, from, to)
+      .then((r) => setAvailModel(availabilityModelFromApi(r.data)))
+      .catch(() => setAvailModel(emptyAvailabilityModel()));
+  }, [listingId, calYear, calMonth, editDates]);
+
+  useEffect(() => {
+    if (!listing || !checkIn || !checkOut || !user) return;
+    let cancelled = false;
+    staysApi
+      .createSoftLock({ listing_id: listing.id, check_in: checkIn, check_out: checkOut })
+      .then((r) => {
+        if (!cancelled) lockIdRef.current = r.data.id;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      const id = lockIdRef.current;
+      lockIdRef.current = null;
+      if (id) void staysApi.releaseSoftLock(id).catch(() => {});
+    };
+  }, [listing?.id, checkIn, checkOut, user?.id]);
+
+  useEffect(() => {
+    if (!editDates && !editGuests) return;
+    const onDoc = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (editDates && datesRef.current && !datesRef.current.contains(target)) setEditDates(false);
+      if (editGuests && guestsRef.current && !guestsRef.current.contains(target)) setEditGuests(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [editDates, editGuests]);
+
+  const hostName =
+    listing?.host_profile?.full_name || listing?.host_name || m.checkout.hostFallback;
+  const instant = listing
+    ? isStayInstantBookable(checkIn, checkOut, listing, true)
+    : true;
+  const messageRequired = !instant;
+  const needsPolicyAgree = policyNeedsAgreement(listing?.cancellation_policy);
+  const needsId = !idVerified;
+  const needsPhone = !phoneConfirmed;
+  const photo = ensureGalleryPhotos(listing?.photos ?? [])[0];
+
+  const onSelectDate = (date: string) => {
+    const next = selectDateRange(date, { checkIn, checkOut }, availModel);
+    if (next.error || next.errorCode) {
+      setError(localizeStaySelectionError(next, m, t));
+      return;
+    }
+    setError(null);
+    setCheckIn(next.checkIn);
+    setCheckOut(next.checkOut);
+    if (next.completed) setEditDates(false);
+  };
+
+  const verifyPhone = async () => {
+    if (!phone.trim()) {
+      setError(m.checkout.phoneRequired);
+      return;
+    }
+    setVerifying(true);
+    setError(null);
+    try {
+      await staysApi.verifyAccount({ phone: true, channel: 'phone' });
+      setPhoneConfirmed(true);
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : m.checkout.verifyFailed);
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const verifyId = async () => {
+    setVerifying(true);
+    setError(null);
+    try {
+      await staysApi.verifyAccount({ identity: true, channel: 'identity' });
+      setIdVerified(true);
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : m.checkout.verifyFailed);
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const validatePayment = (): boolean => {
+    if (payMode === 'saved') {
+      if (!selectedCardId) {
+        setError(m.checkout.pickPayment);
+        return false;
+      }
+      return true;
+    }
+    const digits = cardNumber.replace(/\D/g, '');
+    if (digits.length < 16 || cardExp.length < 4 || cardCvc.length < 3) {
+      setError(m.checkout.cardInvalid);
+      return false;
+    }
+    return true;
+  };
+
+  const onConfirm = async () => {
+    if (!user || !listing || !checkIn || !checkOut) return;
+    setError(null);
+
+    if (!validatePayment()) return;
+    if (needsPhone) {
+      setError(m.checkout.phoneConfirmFirst);
+      return;
+    }
+    if (listing.require_verified_guest && !isContactVerified({ ...user, phone_verified: phoneConfirmed })) {
+      setError(m.detail.verifiedGuestRequired);
+      return;
+    }
+    if (messageRequired && !message.trim()) {
+      setError(m.checkout.messageRequired);
+      return;
+    }
+    if (needsPolicyAgree && !policyAgreed) {
+      setError(m.checkout.agreeRequired);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const guestOk = await ensureGuestBooker(listing.host_id, user, switchDemoRole);
+      if (!guestOk.ok) {
+        setError(guestOk.error);
+        return;
+      }
+
+      if (payMode === 'new' && saveNewCard) {
+        const digits = cardNumber.replace(/\D/g, '');
+        const next: SavedCard = {
+          id: `card-${Date.now()}`,
+          brand: digits.startsWith('4') ? 'Visa' : 'Card',
+          last4: digits.slice(-4),
+          exp: cardExp,
+        };
+        const cards = [...savedCards.filter((c) => c.last4 !== next.last4), next];
+        saveCards(cards);
+        setSavedCards(cards);
+      }
+
+      const res = await staysApi.checkoutStay({
+        listing_id: listing.id,
+        check_in: checkIn,
+        check_out: checkOut,
+        guests,
+        message_to_host: message.trim() || undefined,
+        expected_total: quote?.total,
+      });
+
+      lockIdRef.current = null;
+      const instantDone =
+        Boolean(res.meta?.instant_book) ||
+        res.data.status === 'confirmed' ||
+        res.meta?.payment_authorization === 'captured';
+
+      setConfirmed({ booking: res.data, instant: instantDone });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : m.checkout.submitFailed);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (confirmed) {
+    return (
+      <div className="container page zw-checkout zw-checkout--done">
+        <div className="zw-checkout-confirm" role="status">
+          <div className="zw-checkout-confirm__check" aria-hidden>
+            <svg viewBox="0 0 52 52" width="72" height="72">
+              <circle className="zw-checkout-confirm__ring" cx="26" cy="26" r="24" fill="none" />
+              <path
+                className="zw-checkout-confirm__tick"
+                fill="none"
+                d="M14.5 27.5l7.5 7.5 15-16"
+              />
+            </svg>
+          </div>
+          <h1>
+            {confirmed.instant ? m.checkout.confirmedTitle : m.checkout.requestSentTitle}
+          </h1>
+          <p className="muted">
+            {confirmed.instant ? m.checkout.confirmedBody : m.checkout.requestSentBody}
+          </p>
+          <div className="zw-checkout-confirm__card">
+            {photo && <img src={photo} alt="" />}
+            <div>
+              <strong>{listing?.title}</strong>
+              <p>
+                {formatDate(confirmed.booking.check_in, locale)} –{' '}
+                {formatDate(confirmed.booking.check_out, locale)}
+              </p>
+              <p>{t(m.trips.guestsCount, { count: String(confirmed.booking.guests) })}</p>
+              <p className="zw-checkout-confirm__total">{formatPrice(confirmed.booking.total_price)}</p>
+            </div>
+          </div>
+          <Link className="btn btn-primary btn-block" to={`/trips/${confirmed.booking.id}`}>
+            {m.checkout.viewTrip}
+          </Link>
+          <Link className="btn btn-ghost btn-block" to="/trips">
+            {m.checkout.allTrips}
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="container page zw-checkout">
+        <p className="muted">{m.checkout.loading}</p>
+      </div>
+    );
+  }
+
+  if (!listing) {
+    return (
+      <div className="container page zw-checkout">
+        <p className="error">{error || m.checkout.loadError}</p>
+        <Link to="/">{m.checkout.backHome}</Link>
+      </div>
+    );
+  }
+
+  const policyLabel =
+    listing.cancellation_policy === 'flexible'
+      ? m.detail.policyNames.flexible
+      : listing.cancellation_policy === 'strict'
+        ? m.detail.policyNames.strict
+        : m.detail.policyNames.moderate;
+  const policySummary =
+    listing.cancellation_policy === 'flexible'
+      ? m.detail.policyFlexibleShort
+      : listing.cancellation_policy === 'strict'
+        ? m.detail.policyStrictShort
+        : m.detail.policyModerateShort;
+
+  return (
+    <div className="container page zw-checkout">
+      <h1 className="zw-checkout__title">{m.checkout.title}</h1>
+
+      <div className="zw-checkout__layout">
+        <div className="zw-checkout__main">
+          {/* Step 1 — Your trip */}
+          <section className="zw-checkout-step" aria-labelledby="checkout-trip">
+            <h2 id="checkout-trip">{m.checkout.stepTrip}</h2>
+            <div className="zw-checkout-trip" ref={datesRef}>
+              <div className="zw-checkout-trip__row">
+                <div>
+                  <span className="zw-checkout-trip__label">{m.checkout.dates}</span>
+                  <p>
+                    {checkIn && checkOut
+                      ? `${formatDate(checkIn, locale)} – ${formatDate(checkOut, locale)}`
+                      : m.checkout.addDates}
+                  </p>
+                </div>
+                <button type="button" className="zw-checkout-edit" onClick={() => setEditDates((v) => !v)}>
+                  {m.checkout.edit}
+                </button>
+              </div>
+              {editDates && (
+                <div className="zw-checkout-inline-picker">
+                  <AvailabilityCalendar
+                    year={calYear}
+                    month={calMonth}
+                    months={1}
+                    model={availModel}
+                    variant="guest"
+                    showLegend={false}
+                    selectable
+                    compact
+                    checkIn={checkIn}
+                    checkOut={checkOut}
+                    onMonthChange={(y, mo) => {
+                      setCalYear(y);
+                      setCalMonth(mo);
+                    }}
+                    onSelectDate={onSelectDate}
+                  />
+                </div>
+              )}
+            </div>
+            <div className="zw-checkout-trip" ref={guestsRef}>
+              <div className="zw-checkout-trip__row">
+                <div>
+                  <span className="zw-checkout-trip__label">{m.checkout.guests}</span>
+                  <p>{formatWhoLabel(guestCounts)}</p>
+                </div>
+                <button type="button" className="zw-checkout-edit" onClick={() => setEditGuests((v) => !v)}>
+                  {m.checkout.edit}
+                </button>
+              </div>
+              {editGuests && (
+                <div className="zw-checkout-inline-picker">
+                  <GuestCountsPanel
+                    counts={guestCounts}
+                    onChange={setGuestCounts}
+                    maxGuests={listing.max_guests}
+                  />
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Step 2 — Pay with */}
+          <section className="zw-checkout-step" aria-labelledby="checkout-pay">
+            <h2 id="checkout-pay">{m.checkout.stepPay}</h2>
+            <p className="zw-demo-banner">{m.demoPayment.banner}</p>
+
+            {savedCards.length > 0 && (
+              <div className="zw-checkout-pay-list">
+                {savedCards.map((card) => (
+                  <label key={card.id} className="zw-checkout-pay-option">
+                    <input
+                      type="radio"
+                      name="pay-method"
+                      checked={payMode === 'saved' && selectedCardId === card.id}
+                      onChange={() => {
+                        setPayMode('saved');
+                        setSelectedCardId(card.id);
+                      }}
+                    />
+                    <span>
+                      {card.brand} ···· {card.last4}
+                      <span className="muted"> {card.exp}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              className="zw-checkout-add-pay"
+              onClick={() => setPayMode((p) => (p === 'new' ? (savedCards.length ? 'saved' : 'new') : 'new'))}
+            >
+              {payMode === 'new' ? m.checkout.hideCardForm : m.checkout.addPayment}
+            </button>
+
+            {payMode === 'new' && (
+              <div className="zw-checkout-card-form" aria-label={m.checkout.cardForm}>
+                <label>
+                  <span>{m.checkout.cardNumber}</span>
+                  <input
+                    className="input"
+                    inputMode="numeric"
+                    autoComplete="cc-number"
+                    value={cardNumber}
+                    onChange={(e) => setCardNumber(formatCardInput(e.target.value))}
+                  />
+                </label>
+                <div className="zw-checkout-card-form__row">
+                  <label>
+                    <span>{m.checkout.cardExp}</span>
+                    <input
+                      className="input"
+                      inputMode="numeric"
+                      autoComplete="cc-exp"
+                      placeholder="MM/YY"
+                      value={cardExp}
+                      onChange={(e) => setCardExp(formatExp(e.target.value))}
+                    />
+                  </label>
+                  <label>
+                    <span>{m.checkout.cardCvc}</span>
+                    <input
+                      className="input"
+                      inputMode="numeric"
+                      autoComplete="cc-csc"
+                      value={cardCvc}
+                      onChange={(e) => setCardCvc(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    />
+                  </label>
+                </div>
+                <label>
+                  <span>{m.checkout.cardName}</span>
+                  <input
+                    className="input"
+                    autoComplete="cc-name"
+                    value={cardName}
+                    onChange={(e) => setCardName(e.target.value)}
+                  />
+                </label>
+                <label className="zw-checkout-check">
+                  <input
+                    type="checkbox"
+                    checked={saveNewCard}
+                    onChange={(e) => setSaveNewCard(e.target.checked)}
+                  />
+                  <span>{m.checkout.saveCard}</span>
+                </label>
+              </div>
+            )}
+
+            {!instant && (
+              <p className="muted zw-checkout-auth-note">{m.checkout.authorizeNote}</p>
+            )}
+          </section>
+
+          {/* Step 3 — Required for your trip */}
+          {(needsId || needsPhone || listing.require_verified_guest) && (
+            <section className="zw-checkout-step" aria-labelledby="checkout-required">
+              <h2 id="checkout-required">{m.checkout.stepRequired}</h2>
+              {needsId && (
+                <div className="zw-checkout-required-block">
+                  <p>{m.checkout.govtIdPrompt}</p>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    disabled={verifying}
+                    onClick={() => void verifyId()}
+                  >
+                    {m.checkout.verifyId}
+                  </button>
+                </div>
+              )}
+              {needsPhone && (
+                <div className="zw-checkout-required-block">
+                  <p>{m.checkout.phonePrompt}</p>
+                  <label>
+                    <span>{m.checkout.phoneLabel}</span>
+                    <input
+                      className="input"
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    disabled={verifying}
+                    onClick={() => void verifyPhone()}
+                  >
+                    {m.checkout.confirmPhone}
+                  </button>
+                </div>
+              )}
+              {!needsPhone && (
+                <p className="muted">{m.checkout.phoneConfirmed}</p>
+              )}
+            </section>
+          )}
+
+          {/* Step 4 — Message the host */}
+          <section className="zw-checkout-step" aria-labelledby="checkout-message">
+            <h2 id="checkout-message">
+              {m.checkout.stepMessage}
+              {messageRequired ? (
+                <span className="zw-checkout-required-tag">{m.checkout.required}</span>
+              ) : (
+                <span className="zw-checkout-optional-tag">{m.checkout.optional}</span>
+              )}
+            </h2>
+            <textarea
+              className="input zw-checkout-message"
+              rows={4}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              placeholder={t(m.checkout.messagePlaceholder, { hostName })}
+              required={messageRequired}
+            />
+          </section>
+
+          {/* Step 5 — Cancellation */}
+          <section className="zw-checkout-step" aria-labelledby="checkout-cancel">
+            <h2 id="checkout-cancel">{m.checkout.stepCancel}</h2>
+            <p>
+              <strong>{policyLabel}</strong> — {policySummary}
+            </p>
+            {needsPolicyAgree && (
+              <label className="zw-checkout-check">
+                <input
+                  type="checkbox"
+                  checked={policyAgreed}
+                  onChange={(e) => setPolicyAgreed(e.target.checked)}
+                />
+                <span>{t(m.checkout.agreePolicy, { policy: policyLabel })}</span>
+              </label>
+            )}
+          </section>
+
+          {error && <p className="error">{error}</p>}
+        </div>
+
+        <aside className="zw-checkout__sidebar">
+          <div className="zw-checkout-summary booking-sticky">
+            <div className="zw-checkout-summary__listing">
+              {photo && <img src={photo} alt="" />}
+              <div>
+                <strong>{listing.title}</strong>
+                <p className="muted">
+                  {listing.city}
+                  {listing.avg_rating != null && Number(listing.avg_rating) > 0
+                    ? ` · ★ ${Number(listing.avg_rating).toFixed(1)}`
+                    : ''}
+                </p>
+              </div>
+            </div>
+
+            {quote && (
+              <ul className="zw-checkout-summary__breakdown">
+                <li>
+                  <span>
+                    {formatPrice(quote.nightly_avg)} ×{' '}
+                    {t(m.detail.nightsCount, { count: String(quote.nights) })}
+                  </span>
+                  <span>{formatPrice(quote.gross_subtotal)}</span>
+                </li>
+                {quote.cleaning_fee > 0 && (
+                  <li>
+                    <span>{m.detail.cleaningFee}</span>
+                    <span>{formatPrice(quote.cleaning_fee)}</span>
+                  </li>
+                )}
+                <li>
+                  <span>{m.detail.serviceFee}</span>
+                  <span>{formatPrice(quote.service_fee)}</span>
+                </li>
+                {quote.occupancy_tax > 0 && (
+                  <li>
+                    <span>{m.detail.occupancyTax}</span>
+                    <span>{formatPrice(quote.occupancy_tax)}</span>
+                  </li>
+                )}
+                <li className="zw-checkout-summary__total">
+                  <span>{m.detail.breakdownTotal}</span>
+                  <strong>{formatPrice(quote.total)}</strong>
+                </li>
+              </ul>
+            )}
+
+            <button
+              type="button"
+              className="btn btn-primary btn-block btn-reserve zw-checkout-confirm-btn"
+              disabled={submitting || !checkIn || !checkOut}
+              onClick={() => void onConfirm()}
+            >
+              {submitting ? m.checkout.submitting : m.checkout.confirmPay}
+            </button>
+            <p className="muted zw-checkout-summary__note">
+              {instant ? m.checkout.chargedNote : m.checkout.authorizeSidebarNote}
+            </p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

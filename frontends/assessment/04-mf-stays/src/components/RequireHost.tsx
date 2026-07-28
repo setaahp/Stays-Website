@@ -1,16 +1,17 @@
 import { Link, Navigate } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { fa } from '../i18n/fa';
+import { useI18n } from '../i18n/LocaleContext';
 
 /** Host-only pages: guests are sent home; anonymous users see login. */
 export function RequireHost({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
+  const { m } = useI18n();
 
   if (loading) {
     return (
       <div className="container page">
-        <p className="muted">{fa.detail.loading}</p>
+        <p className="muted">{m.detail.loading}</p>
       </div>
     );
   }
@@ -19,7 +20,7 @@ export function RequireHost({ children }: { children: ReactNode }) {
     return (
       <div className="container page">
         <p>
-          <Link to="/login">{fa.nav.login}</Link> تا بخش میزبانی را ببینی.
+          <Link to="/login">{m.nav.login}</Link> تا بخش میزبانی را ببینی.
         </p>
       </div>
     );

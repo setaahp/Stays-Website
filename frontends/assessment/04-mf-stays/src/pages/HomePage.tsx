@@ -1,86 +1,55 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { staysApi, type Listing } from '../api/client';
 import { ListingRow } from '../components/ListingRow';
-import { SabatHero } from '../components/SabatHero';
 import { Footer } from '../components/Footer';
-import {
-  IconArch,
-  IconLeaf,
-  IconNature,
-  IconSun,
-} from '../components/icons/SabatIcons';
 import { useWishlistHeart } from '../hooks/useWishlistHeart';
-import { useReveal } from '../hooks/useReveal';
 import { buildHomeSections } from '../utils/homeSections';
 import { loadRecentListingIds } from '../utils/recentListings';
-import { fa } from '../i18n/fa';
+import { useI18n } from '../i18n/LocaleContext';
+import { useReveal } from '../hooks/useReveal';
 
 const DESTINATIONS = [
   {
     city: 'اصفهان',
     label: 'اصفهان',
-    hint: 'نقش جهان و خانه‌های آجری',
-    image: 'https://images.unsplash.com/photo-1578662996442-48f60103fc96?auto=format&fit=crop&w=900&q=80',
+    hint: 'فرهنگ و خانه‌های آجری',
+    image: 'https://images.unsplash.com/photo-1578662996442-48f60103fc96?auto=format&fit=crop&w=200&q=80',
   },
   {
     city: 'یزد',
     label: 'یزد',
-    hint: 'بادگیر و سکوت کویر',
-    image: 'https://images.unsplash.com/photo-1548013146-72479768bada?auto=format&fit=crop&w=900&q=80',
+    hint: 'کویر و معماری بومی',
+    image: 'https://images.unsplash.com/photo-1548013146-72479768bada?auto=format&fit=crop&w=200&q=80',
   },
   {
     city: 'شیراز',
     label: 'شیراز',
-    hint: 'عطر بهارنارنج',
-    image: 'https://images.unsplash.com/photo-1564501049412-61c2a3083791?auto=format&fit=crop&w=900&q=80',
+    hint: 'باغ و عطر بهار',
+    image: 'https://images.unsplash.com/photo-1564501049412-61c2a3083791?auto=format&fit=crop&w=200&q=80',
   },
   {
     city: 'ماسوله',
     label: 'ماسوله',
-    hint: 'خانه‌های پلکانی گیلان',
-    image: 'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=900&q=80',
+    hint: 'شمال و خانه‌های پلکانی',
+    image: 'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=200&q=80',
   },
 ];
 
-const REVIEWS = [
-  {
-    quote: 'حس کردم تو سایهٔ یک ساباط قدیمی نشسته‌ام؛ آرام، امن، و خودمونی.',
-    who: 'مریم',
-    place: 'اقامت در یزد',
-  },
-  {
-    quote: 'رزرو بدون استرس بود. از اولین پیام تا کلید، همه‌چیز نرم و انسانی پیش رفت.',
-    who: 'آرش',
-    place: 'تجربهٔ محلی در اصفهان',
-  },
-  {
-    quote: 'اینجا شبیه بقیهٔ سایت‌ها نیست. انگار کسی برات مسیر سفر را با حوصله چیده.',
-    who: 'سارا',
-    place: 'خانهٔ جنگلی در شمال',
-  },
-];
-
-function RevealSection({
-  children,
-  className = '',
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  const ref = useReveal<HTMLElement>();
-  return (
-    <section ref={ref} className={`sabat-section reveal ${className}`.trim()}>
-      {children}
-    </section>
-  );
-}
-
+/**
+ * Airbnb home structure:
+ * Header (logo + offering tabs + large search)
+ * → Discovery rails
+ * → Inspiration
+ * → Footer
+ */
 export function HomePage() {
+  const { m } = useI18n();
   const [listings, setListings] = useState<Listing[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [scrolled, setScrolled] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [recentIds, setRecentIds] = useState<number[]>([]);
+  const inspireRef = useReveal<HTMLElement>();
 
   const { toggleWishlist, wishlistModal } = useWishlistHeart((id, wishlisted) => {
     setListings((prev) => prev.map((l) => (l.id === id ? { ...l, is_wishlisted: wishlisted } : l)));
@@ -88,150 +57,82 @@ export function HomePage() {
 
   useEffect(() => {
     setRecentIds(loadRecentListingIds());
+    setLoading(true);
     staysApi
       .searchListings({ guests: '1' })
       .then((r) => setListings(r.data))
-      .catch((e) => setError(e.message));
-  }, []);
-
-  useEffect(() => {
-    const onScroll = () => {
-      const next = window.scrollY > window.innerHeight * 0.72;
-      setScrolled(next);
-      document.body.classList.toggle('sabat-home-top', !next);
-      document.documentElement.dataset.sabatHomeScroll = next ? '1' : '0';
-      window.dispatchEvent(new CustomEvent('sabat:home-scroll', { detail: { scrolled: next } }));
-    };
-    document.body.classList.add('sabat-home-top');
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      document.body.classList.remove('sabat-home-top');
-      delete document.documentElement.dataset.sabatHomeScroll;
-    };
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
   }, []);
 
   const sections = buildHomeSections(listings, recentIds);
-  const homes = sections.filter((s) => s.id === 'homes' || s.id === 'isfahan' || s.id === 'flexible');
-  const experiences = sections.filter((s) => s.id === 'popular-offerings');
-  const rest = sections.filter(
-    (s) => !['homes', 'isfahan', 'flexible', 'popular-offerings'].includes(s.id),
-  );
+  const skeletonSections = [
+    { id: 'sk-popular', title: 'محبوب‌ترین اقامتگاه‌ها', subtitle: 'انتخاب کاربران در این هفته' },
+    { id: 'sk-new', title: 'اقامتگاه‌های جدید', subtitle: 'تازه‌های این ماه روی ساباط' },
+    { id: 'sk-near', title: 'نزدیک شما', subtitle: 'پیشنهادهایی اطراف شما' },
+    { id: 'sk-special', title: 'پیشنهادهای ویژه', subtitle: 'رزرو آنی و اقامتگاه‌های منتخب' },
+  ];
 
   return (
-    <div className={`sabat-home${scrolled ? ' is-scrolled' : ''}`}>
-      <SabatHero />
+    <div className="zw-home">
 
-      <div className="container" id="explore">
+      <main className="zw-home__main" id="explore">
         {error && <p className="error">{error}</p>}
 
-        <RevealSection className="sabat-section--glass">
-          <div className="sabat-section__head">
-            <span className="sabat-section__eyebrow">
-              <IconSun size={18} /> {fa.home.popularDestinations}
-            </span>
-            <h2 className="sabat-section__title">{fa.home.popularDestinations}</h2>
-            <p className="sabat-section__sub">{fa.home.popularDestinationsSub}</p>
+        <div className="zw-home__rails">
+          {loading &&
+            skeletonSections.map((s) => (
+              <ListingRow
+                key={s.id}
+                title={s.title}
+                subtitle={s.subtitle}
+                listings={[]}
+                loading
+                skeletonCount={6}
+              />
+            ))}
+
+          {!loading &&
+            sections.map((section) => (
+              <ListingRow
+                key={section.id}
+                title={section.title}
+                subtitle={section.subtitle}
+                listings={section.listings}
+                href={section.href ?? '/search?offering_type=home'}
+                showAllLabel="مشاهده همه"
+                onToggleWishlist={toggleWishlist}
+              />
+            ))}
+        </div>
+
+        <section className="zw-inspire zw-reveal" ref={inspireRef} aria-label={m.home.popularDestinations}>
+          <div className="zw-inspire__head">
+            <div>
+              <h2 className="zw-inspire__title">{m.home.popularDestinations}</h2>
+              <p className="zw-inspire__sub">{m.home.popularDestinationsSub}</p>
+            </div>
+            <Link to="/search" className="listing-row__show-all">
+              مشاهده همه
+            </Link>
           </div>
-          <div className="dest-grid">
+          <div className="zw-inspire__grid">
             {DESTINATIONS.map((d) => (
-              <Link key={d.city} to={`/search?city=${encodeURIComponent(d.city)}`} className="dest-card">
+              <Link
+                key={d.city}
+                to={`/search?city=${encodeURIComponent(d.city)}`}
+                className="zw-inspire__card"
+              >
                 <img src={d.image} alt="" loading="lazy" />
-                <div className="dest-card__meta">
-                  <h3>{d.label}</h3>
-                  <p>{d.hint}</p>
+                <div>
+                  <strong>{d.label}</strong>
+                  <span>{d.hint}</span>
                 </div>
               </Link>
             ))}
           </div>
-        </RevealSection>
-
-        {[...homes, ...rest].map((section) => (
-          <RevealSection key={section.id} className="sabat-section--glass">
-            <ListingRow
-              title={section.title}
-              subtitle={section.subtitle}
-              listings={section.listings}
-              onToggleWishlist={toggleWishlist}
-            />
-          </RevealSection>
-        ))}
-
-        {experiences.map((section) => (
-          <RevealSection key={section.id} className="sabat-section--glass">
-            <ListingRow
-              title={section.title}
-              subtitle={section.subtitle}
-              listings={section.listings}
-              onToggleWishlist={toggleWishlist}
-            />
-          </RevealSection>
-        ))}
-
-        <RevealSection className="sabat-section--olive">
-          <div className="sabat-section__head">
-            <span className="sabat-section__eyebrow">
-              <IconNature size={18} /> {fa.home.whyTitle}
-            </span>
-            <h2 className="sabat-section__title">{fa.home.whyTitle}</h2>
-            <p className="sabat-section__sub">{fa.home.whySub}</p>
-          </div>
-          <div className="why-grid">
-            <article className="why-card">
-              <div className="why-card__icon">
-                <IconArch size={48} />
-              </div>
-              <h3>{fa.home.whyShade}</h3>
-              <p>{fa.home.whyShadeBody}</p>
-            </article>
-            <article className="why-card">
-              <div className="why-card__icon">
-                <IconSun size={48} />
-              </div>
-              <h3>{fa.home.whyTrust}</h3>
-              <p>{fa.home.whyTrustBody}</p>
-            </article>
-            <article className="why-card">
-              <div className="why-card__icon">
-                <IconLeaf size={48} />
-              </div>
-              <h3>{fa.home.whyNature}</h3>
-              <p>{fa.home.whyNatureBody}</p>
-            </article>
-          </div>
-        </RevealSection>
-
-        <RevealSection className="sabat-host-cta-wrap">
-          <div className="sabat-host-cta">
-            <div className="sabat-host-cta__copy">
-              <h2 className="sabat-host-cta__title">{fa.home.hostTitle}</h2>
-              <p className="sabat-host-cta__sub">{fa.home.hostSub}</p>
-            </div>
-            <Link to="/host/new-listing?demo=1" className="btn btn-primary sabat-host-cta__btn">
-              {fa.home.hostCta}
-            </Link>
-          </div>
-        </RevealSection>
-
-        <RevealSection className="sabat-section--glass">
-          <div className="sabat-section__head">
-            <h2 className="sabat-section__title">{fa.home.reviewsTitle}</h2>
-            <p className="sabat-section__sub">{fa.home.reviewsSub}</p>
-          </div>
-          <div className="review-rail">
-            {REVIEWS.map((r) => (
-              <article key={r.who} className="review-card">
-                <p className="review-card__quote">«{r.quote}»</p>
-                <div className="review-card__who">
-                  <strong>{r.who}</strong>
-                  <span className="muted">{r.place}</span>
-                </div>
-              </article>
-            ))}
-          </div>
-        </RevealSection>
-      </div>
+        </section>
+      </main>
 
       <Footer />
       {wishlistModal}

@@ -35,6 +35,9 @@ function buildDescription(data: WizardFormData, type: WorkflowType): string {
     const act = activityLabel(data);
     if (act) parts.push(`Activity: ${act}`);
   }
+  if (data.description_space?.trim()) parts.push(data.description_space.trim());
+  if (data.description_access?.trim()) parts.push(data.description_access.trim());
+  if (data.description_other?.trim()) parts.push(data.description_other.trim());
   if (data.description?.trim()) parts.push(data.description.trim());
   if (p.extra_notes?.trim()) parts.push(p.extra_notes.trim());
   return parts.join('\n\n');
@@ -63,6 +66,9 @@ export function mergedFormFromSessionData(
     room_type: 'entire_place',
     title: '',
     description: '',
+    description_space: '',
+    description_access: '',
+    description_other: '',
     city: '',
     country: 'Iran',
     address: '',
@@ -76,6 +82,12 @@ export function mergedFormFromSessionData(
     baths: 1,
     price_per_night: 50,
     cleaning_fee: 0,
+    weekend_price: null,
+    smart_pricing: false,
+    smart_pricing_min: 0,
+    smart_pricing_max: 0,
+    min_nights: 1,
+    max_nights: 365,
     instant_book: false,
     cancellation_policy: 'moderate',
     available_from: '',

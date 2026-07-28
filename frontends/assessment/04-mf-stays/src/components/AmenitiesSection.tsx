@@ -9,21 +9,18 @@ export function AmenitiesSection({ amenities }: Props) {
   const groups = groupAmenities(amenities);
   if (!groups.length) return <p className="muted">No amenities listed.</p>;
 
+  const flat = groups.flatMap((g) => g.items);
+
   return (
     <div className="amenity-groups">
-      {groups.map((g) => (
-        <div key={g.title} className="amenity-group">
-          <h3 className="amenity-group__title">{g.title}</h3>
-          <ul className="amenity-group__list">
-            {g.items.map((a) => (
-              <li key={a} className="amenity-item">
-                <AmenityIcon name={a} className="amenity-item__icon" />
-                <span>{amenityLabel(a)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+      <ul className="amenity-group__list amenity-group__list--flat">
+        {flat.map((a) => (
+          <li key={a} className="amenity-item">
+            <AmenityIcon name={a} className="amenity-item__icon" />
+            <span>{amenityLabel(a)}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

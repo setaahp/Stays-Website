@@ -1,34 +1,39 @@
-/** Shared check-in / check-out range selection (Airbnb-style). Selection is tempRange only — not persisted as bookings. */
-import type { AvailabilitySnapshot } from './availability';
-import { isDateAvailableForCheckout, isDateAvailableForSelection, stayRangeConflicts } from './availability';
-import { compareIso, normalizeIso } from './dates';
+/** @deprecated Prefer `selectDateRange` from `../bookingCalendar`. */
+
+import { selectDateRange as engineSelect, type AvailabilityModel } from '../bookingCalendar';
+import { snapshotToModel, type AvailabilitySnapshot } from './availability';
+import { normalizeIso } from './dates';
 
 export function selectDateRange(
   date: string,
   checkIn: string,
   checkOut: string,
-  snapshot?: AvailabilitySnapshot | null,
+  snapshot?: AvailabilitySnapshot | AvailabilityModel | null,
 ): { checkIn: string; checkOut: string; completed: boolean; error?: string } {
-  const picked = normalizeIso(date);
-  const start = checkIn ? normalizeIso(checkIn) : '';
-  const end = checkOut ? normalizeIso(checkOut) : '';
+  const model: AvailabilityModel =
+    snapshot && 'bookings' in snapshot
+      ? (snapshot as AvailabilityModel)
+      : snapshot
+        ? snapshotToModel(snapshot as AvailabilitySnapshot)
+        : {
+            bookings: [],
+            holds: [],
+            blockedDates: [],
+            availableFrom: null,
+            settings: {
+              lockPendingBookings: false,
+              minimumStay: 1,
+              maximumStay: null,
+              advanceNoticeDays: 0,
+              allowSameDayBooking: true,
+              bookingWindowDays: null,
+            },
+            myPending: [],
+          };
 
-  if (!start || (start && end)) {
-    if (snapshot && !isDateAvailableForSelection(picked, snapshot)) {
-      return { checkIn: start, checkOut: end, completed: false, error: 'این تاریخ‌ها در دسترس نیست' };
-    }
-    return { checkIn: picked, checkOut: '', completed: false };
-  }
-  if (compareIso(picked, start) <= 0) {
-    if (snapshot && !isDateAvailableForSelection(picked, snapshot)) {
-      return { checkIn: start, checkOut: end, completed: false, error: 'این تاریخ‌ها در دسترس نیست' };
-    }
-    return { checkIn: picked, checkOut: '', completed: false };
-  }
-
-  if (snapshot && !isDateAvailableForCheckout(picked, start, snapshot)) {
-    return { checkIn: start, checkOut: '', completed: false, error: 'بازه با رزروهای موجود تداخل دارد' };
-  }
-
-  return { checkIn: start, checkOut: picked, completed: true };
+  return engineSelect(
+    normalizeIso(date),
+    { checkIn: checkIn ? normalizeIso(checkIn) : '', checkOut: checkOut ? normalizeIso(checkOut) : '' },
+    model,
+  );
 }

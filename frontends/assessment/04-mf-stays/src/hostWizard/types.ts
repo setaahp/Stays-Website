@@ -4,12 +4,20 @@ export type WizardStep =
   | 'offering'
   | 'category'
   | 'activity'
-  | 'details'
+  | 'property'
+  | 'placement'
   | 'location'
+  | 'basics'
   | 'notes'
   | 'amenities'
   | 'photos'
-  | 'pricing';
+  | 'title'
+  | 'description'
+  | 'pricing'
+  | 'availability'
+  | 'review'
+  /** @deprecated use `property` */
+  | 'details';
 
 export type OfferingProfile = {
   category: string;
@@ -25,6 +33,9 @@ export type HostWizardForm = {
   room_type: string;
   title: string;
   description: string;
+  description_space: string;
+  description_access: string;
+  description_other: string;
   city: string;
   country: string;
   address: string;
@@ -38,6 +49,12 @@ export type HostWizardForm = {
   baths: number;
   price_per_night: number;
   cleaning_fee: number;
+  weekend_price: number | null;
+  smart_pricing: boolean;
+  smart_pricing_min: number;
+  smart_pricing_max: number;
+  min_nights: number;
+  max_nights: number;
   instant_book: boolean;
   cancellation_policy: string;
   available_from: string;
@@ -61,3 +78,9 @@ export type WizardPersistedState = {
   form: HostWizardForm;
   updatedAt: string;
 };
+
+/** Map legacy workflow step ids to the current home flow. */
+export function normalizeWizardStep(step: string): WizardStep {
+  if (step === 'details') return 'property';
+  return step as WizardStep;
+}

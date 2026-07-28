@@ -1,82 +1,100 @@
 /**
-
  * Maps Workflow Studio form keys → mf-stays UI (assessment only).
-
  */
-
 export const STAYS_FORM_ROUTES: Record<string, { page: string; label: string }> = {
-
   'stays.host.become.v1': { page: '/host/new-listing', label: 'Become a host (unified flow)' },
-
   'stays.listing.offering.form.v1': { page: '/host/new-listing?step=offering', label: 'Offering type' },
-
   'stays.listing.experience.category.form.v1': { page: '/host/new-listing?step=category', label: 'Experience category' },
-
   'stays.listing.experience.activity.form.v1': { page: '/host/new-listing?step=activity', label: 'Experience activity' },
-
   'stays.listing.experience.notes.form.v1': { page: '/host/new-listing?step=notes', label: 'Experience notes' },
-
   'stays.listing.service.category.form.v1': { page: '/host/new-listing?step=category', label: 'Service category' },
-
   'stays.listing.service.activity.form.v1': { page: '/host/new-listing?step=activity', label: 'Service type' },
-
   'stays.listing.service.notes.form.v1': { page: '/host/new-listing?step=notes', label: 'Service notes' },
-
-  'stays.listing.details.form.v1': { page: '/host/new-listing?step=details', label: 'Property details' },
-
+  'stays.listing.details.form.v1': { page: '/host/new-listing?step=property', label: 'Property type' },
+  'stays.listing.placement.form.v1': { page: '/host/new-listing?step=placement', label: 'Placement' },
   'stays.listing.location.form.v1': { page: '/host/new-listing?step=location', label: 'Location' },
-
   'stays.listing.amenities.form.v1': { page: '/host/new-listing?step=amenities', label: 'Amenities' },
-
-  'stays.listing.basics.form.v1': { page: '/host/new-listing?step=details', label: 'Listing basics' },
-
+  'stays.listing.basics.form.v1': { page: '/host/new-listing?step=basics', label: 'Listing basics' },
   'stays.listing.photos.form.v1': { page: '/host/new-listing?step=photos', label: 'Photos' },
-
-  'stays.listing.pricing.form.v1': { page: '/host/new-listing?step=pricing', label: 'Pricing & calendar' },
-
-  'stays.listing.calendar.form.v1': { page: '/host/new-listing?step=pricing', label: 'Calendar & policy' },
-
-  'stays.search.criteria.form.v1': { page: '/search', label: 'Search' },
-
-  'stays.search.destinations.form.v1': { page: '/', label: 'Destination suggestions' },
-
+  'stays.listing.title.form.v1': { page: '/host/new-listing?step=title', label: 'Title' },
+  'stays.listing.description.form.v1': { page: '/host/new-listing?step=description', label: 'Description' },
+  'stays.listing.pricing.form.v1': { page: '/host/new-listing?step=pricing', label: 'Pricing' },
+  'stays.listing.calendar.form.v1': { page: '/host/new-listing?step=availability', label: 'Availability' },
+  'stays.listing.review.form.v1': { page: '/host/new-listing?step=review', label: 'Review & publish' },
+  'stays.listing.edit.form.v1': { page: '/host/listings', label: 'Edit listing' },
+  'stays.listing.unpublish.form.v1': { page: '/host/listings', label: 'Unpublish listing' },
+  'stays.listing.republish.form.v1': { page: '/host/listings', label: 'Republish listing' },
+  'stays.listing.delete.form.v1': { page: '/host/listings', label: 'Delete listing' },
   'stays.listing.photo-tour.form.v1': { page: '/listing/:id/photos', label: 'Photo tour' },
 
-  'stays.wishlist.collection.pick.form.v1': { page: '/', label: 'Save to wishlist' },
-
-  'stays.wishlist.collection.create.form.v1': { page: '/wishlist', label: 'Create wishlist collection' },
+  'stays.search.criteria.form.v1': { page: '/search', label: 'Search' },
+  'stays.search.destinations.form.v1': { page: '/', label: 'Destination suggestions' },
+  'stays.search.filters.form.v1': { page: '/search', label: 'Search filters' },
+  'stays.search.filters.rooms.form.v1': { page: '/search', label: 'Rooms & beds filters' },
+  'stays.search.map.open.form.v1': { page: '/search', label: 'Open listing from map pin' },
+  'stays.trips.tabs.form.v1': { page: '/trips', label: 'Trips tabs' },
+  'stays.host.hub.form.v1': { page: '/host/listings', label: 'Host hub navigation' },
+  'stays.host.calendar.manage.form.v1': { page: '/host/listings/:id/calendar', label: 'Host calendar manage' },
+  'stays.listing.booking-rules.form.v1': { page: '/host/listings/:id/calendar', label: 'Listing booking rules' },
+  'stays.listing.verified-guest.form.v1': { page: '/host/listings/:id/calendar', label: 'Require verified guests' },
+  'stays.listing.discounts.form.v1': { page: '/host/listings/:id/calendar', label: 'Listing discounts' },
+  'stays.host.calendar.day.form.v1': { page: '/host/listings/:id/calendar', label: 'Host calendar day override' },
+  'stays.host.calendar.instant-day.form.v1': {
+    page: '/host/listings/:id/calendar',
+    label: 'Host calendar instant-book night',
+  },
+  'stays.listing.instant-book-scope.form.v1': {
+    page: '/host/listings/:id/calendar',
+    label: 'Listing instant book scope',
+  },
+  'stays.host.dashboard.form.v1': { page: '/host/listings', label: 'Host dashboard' },
+  'stays.host.trust.form.v1': { page: '/host/listings', label: 'Host trust checklist' },
+  'stays.header.inbox.form.v1': { page: '/messages', label: 'Header inbox badges' },
 
   'stays.profile.security.form.v1': { page: '/profile', label: 'Profile' },
+  'stays.profile.verification.form.v1': { page: '/profile', label: 'Account verification' },
+
+  'stays.wishlist.collection.pick.form.v1': { page: '/', label: 'Save to wishlist' },
+  'stays.wishlist.collection.create.form.v1': { page: '/wishlist', label: 'Create wishlist collection' },
+  'stays.wishlist.share.form.v1': { page: '/wishlist/:collectionId', label: 'Share wishlist link' },
+  'stays.wishlist.share.public.form.v1': { page: '/wishlist/shared/:token', label: 'Public shared wishlist' },
+
+  'stays.account.languages.form.v1': { page: '/account/languages', label: 'Language (IRR prices only)' },
+  'stays.account.settings.form.v1': { page: '/account/settings', label: 'Account settings' },
+  'stays.notifications.inbox.form.v1': { page: '/notifications', label: 'Notifications inbox' },
+  'stays.notifications.prefs.form.v1': { page: '/account/settings', label: 'Notification preferences' },
+  'stays.help.center.form.v1': { page: '/help', label: 'Help Center' },
+  'stays.gift.cards.form.v1': { page: '/gift-cards', label: 'Gift cards' },
+  'stays.host.cohost.form.v1': { page: '/host/cohost', label: 'Find a co-host' },
+  'stays.host.refer.form.v1': { page: '/host/refer', label: 'Refer a host' },
+  'stays.listing.instant-book.form.v1': { page: '/host/listings', label: 'Listing instant book' },
+  'stays.platform.instant-book.form.v1': { page: '/account/settings', label: 'Platform instant book (admin)' },
 
   'stays.booking.request.form.v1': { page: '/listing/:id', label: 'Booking request' },
-
   'stays.booking.experience.form.v1': { page: '/listing/:id', label: 'Experience booking' },
-
   'stays.booking.service.form.v1': { page: '/listing/:id', label: 'Service request' },
+  'stays.booking.payment.form.v1': { page: '/trips/:id', label: 'Demo payment' },
+  'stays.payment.demo.form.v1': { page: '/trips/:id', label: 'Demo payment (IRR)' },
+  'stays.booking.detail.form.v1': { page: '/trips/:id|/host/bookings/:id', label: 'Booking detail' },
+  'stays.booking.checkin.form.v1': { page: '/host/reservations', label: 'Check-in' },
+  'stays.booking.complete.form.v1': { page: '/host/reservations', label: 'Complete stay' },
 
-  // Session manager is not a separate host dashboard — reservations covers host inbox
   'stays.host.sessions.form.v1': { page: '/host/reservations', label: 'Host reservations (sessions via listing)' },
-
   'stays.host.service.queue.form.v1': { page: '/host/reservations', label: 'Service requests' },
-
   'stays.host.confirm.form.v1': { page: '/host/reservations', label: 'Host decision' },
+  'stays.host.earnings.form.v1': { page: '/host/earnings', label: 'Host earnings' },
 
   'stays.cancellation.request.form.v1': { page: '/trips', label: 'Cancellation request' },
-
+  'stays.booking.trip-change.form.v1': { page: '/trips/:id', label: 'Trip change request' },
   'stays.cancellation.ack.form.v1': { page: '/trips', label: 'Cancellation ack' },
-
-  'stays.messaging.inquiry.form.v1': { page: '/listing/:id#messages', label: 'Guest message' },
-
-  'stays.messaging.reply.form.v1': { page: '/host/reservations', label: 'Host reply' },
-
+  'stays.messaging.inquiry.form.v1': { page: '/listing/:id#inquiry', label: 'Inquiry before booking' },
+  'stays.messaging.reply.form.v1': { page: '/messages', label: 'Host reply' },
+  'stays.messaging.context.form.v1': { page: '/messages', label: 'Message from booking/listing' },
   'stays.guest.review.form.v1': { page: '/trips', label: 'Guest review' },
-
-  'stays.host.review.reply.form.v1': { page: '/host/reservations', label: 'Review reply' },
-
+  'stays.guest.review.categories.form.v1': { page: '/trips', label: 'Guest review with categories' },
+  'stays.host.review.reply.form.v1': { page: '/host/listings', label: 'Review reply' },
+  'stays.host.review.guest.form.v1': { page: '/host/bookings/:id', label: 'Host reviews guest' },
+  'stays.review.moderate.form.v1': { page: '/host/listings', label: 'Review moderation' },
   'stays.auth.login.form.v1': { page: '/login', label: 'Log in' },
-
   'stays.auth.signup.form.v1': { page: '/signup', label: 'Sign up' },
-
 };
-
-

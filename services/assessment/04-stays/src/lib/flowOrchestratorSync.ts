@@ -17,11 +17,18 @@ const SUBJECT_TYPE = 'stays.workflow';
 const STEP_TO_NODE: Record<WorkflowType, Partial<Record<WorkflowStep, string>>> = {
   home: {
     offering: 'pick_offering',
+    property: 'home_details',
     details: 'home_details',
+    placement: 'home_placement',
     location: 'home_location',
+    basics: 'home_basics',
     amenities: 'home_amenities',
     photos: 'home_photos',
+    title: 'home_title',
+    description: 'home_description',
     pricing: 'home_pricing',
+    availability: 'home_availability',
+    review: 'home_review',
   },
   experience: {
     offering: 'pick_offering',
@@ -31,6 +38,7 @@ const STEP_TO_NODE: Record<WorkflowType, Partial<Record<WorkflowStep, string>>> 
     notes: 'experience_notes',
     photos: 'experience_photos',
     pricing: 'experience_pricing',
+    review: 'experience_review',
   },
   service: {
     offering: 'pick_offering',
@@ -40,6 +48,7 @@ const STEP_TO_NODE: Record<WorkflowType, Partial<Record<WorkflowStep, string>>> 
     notes: 'service_notes',
     photos: 'service_photos',
     pricing: 'service_pricing',
+    review: 'service_review',
   },
 };
 

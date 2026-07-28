@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { staysApi } from '../api/client';
-import { en } from '../i18n/en';
+import { useI18n } from '../i18n/LocaleContext';
 import { buildPhotoTourSections } from '../utils/photoTour';
 
 const FALLBACK = 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=1200&q=80';
 
 export function ListingPhotoTourPage() {
+  const { m } = useI18n();
   const { id } = useParams();
   const nav = useNavigate();
   const location = useLocation();
@@ -52,19 +53,19 @@ export function ListingPhotoTourPage() {
     return (
       <div className="photo-tour">
         <header className="photo-tour__header">
-          <button type="button" className="photo-tour__close" onClick={() => nav(-1)} aria-label={en.detail.back}>
+          <button type="button" className="photo-tour__close" onClick={() => nav(-1)} aria-label={m.detail.back}>
             ×
           </button>
-          <p className="muted">{en.detail.loading}</p>
+          <p className="muted">{m.detail.loading}</p>
         </header>
       </div>
     );
   }
 
   return (
-    <div className="photo-tour" role="dialog" aria-label={en.detail.photoTour}>
+    <div className="photo-tour" role="dialog" aria-label={m.detail.photoTour}>
       <header className="photo-tour__header">
-        <button type="button" className="photo-tour__close" onClick={() => nav(-1)} aria-label={en.detail.back}>
+        <button type="button" className="photo-tour__close" onClick={() => nav(-1)} aria-label={m.detail.back}>
           ×
         </button>
         <div className="photo-tour__header-text">
