@@ -112,10 +112,32 @@ export function canCompleteStay(status: string): boolean {
   return status.toLowerCase() === 'checked_out';
 }
 
-/** Reviews only after the stay is fully completed (booking is otherwise read-only). */
-export function canLeaveReview(status: string, bookingKind?: string | null): boolean {
+/** True once local calendar date is on/after checkout day (YYYY-MM-DD). */
+export function checkoutDatePassed(checkOut: string | null | undefined): boolean {
+  if (!checkOut) return false;
+  return String(checkOut).slice(0, 10) <= new Date().toISOString().slice(0, 10);
+}
+
+/**
+ * Reviews open after the stay period ends (checkout day passed).
+ * Status need not be manually marked "completed".
+ */
+export function canLeaveReview(
+  status: string,
+  bookingKind?: string | null,
+  checkOut?: string | null,
+): boolean {
   if (bookingKind === 'service') return false;
-  return status.toLowerCase() === 'completed';
+  if (checkOut != null && !checkoutDatePassed(checkOut)) return false;
+  const s = status.toLowerCase();
+  return (
+    s === 'completed' ||
+    s === 'checked_out' ||
+    s === 'checked_in' ||
+    s === 'in_stay' ||
+    s === 'confirmed' ||
+    s === 'paid'
+  );
 }
 
 export function isDecidedHostStatus(status: string): boolean {

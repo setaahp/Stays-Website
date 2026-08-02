@@ -14,6 +14,8 @@ type Props = {
   loading?: boolean;
   skeletonCount?: number;
   onToggleWishlist?: (id: number, wishlisted: boolean) => void;
+  /** When true, listing cards show a single static cover photo (no carousel). */
+  staticPhoto?: boolean;
 };
 
 function RailSkeleton({ count }: { count: number }) {
@@ -38,6 +40,7 @@ export function ListingRow({
   loading,
   skeletonCount = 6,
   onToggleWishlist,
+  staticPhoto,
 }: Props) {
   const trackRef = useRef<HTMLDivElement>(null);
   const revealRef = useReveal<HTMLElement>();
@@ -83,7 +86,7 @@ export function ListingRow({
         <div className="listing-row__track" role="list" ref={trackRef}>
           {listings.map((l) => (
             <div key={l.id} className="listing-row__item" role="listitem">
-              <ListingCard listing={l} onToggleWishlist={onToggleWishlist} />
+              <ListingCard listing={l} onToggleWishlist={onToggleWishlist} staticPhoto={staticPhoto} />
             </div>
           ))}
         </div>

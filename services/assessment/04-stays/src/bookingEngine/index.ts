@@ -12,6 +12,8 @@ export {
   hostApprove,
   hostDecline,
   guestPay,
+  confirmBookingFromPaymentIntent,
+  confirmBookingRefundFromStripe,
   checkIn,
   checkOut,
   complete,

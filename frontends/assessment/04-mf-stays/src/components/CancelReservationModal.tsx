@@ -2,6 +2,12 @@ import { useEffect, useState } from 'react';
 import { staysApi, type Booking, type CancelPreview } from '../api/client';
 import { useCurrency } from '../context/CurrencyContext';
 import { useI18n } from '../i18n/LocaleContext';
+import {
+  cancellationPolicyLines,
+  cancellationPolicyName,
+} from '../utils/cancellationCopy';
+import { asDateStr } from '../utils/dates';
+import { formatJalaliShort } from '../utils/jalaali';
 import { DetailModal } from './detail/DetailModal';
 
 type Props = {
@@ -21,6 +27,18 @@ const REASON_KEYS = [
   'other',
 ] as const;
 
+function formatDeadline(iso: string, locale: string) {
+  const day = asDateStr(iso);
+  if (!day) return '';
+  if (locale === 'fa') return formatJalaliShort(day);
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
 export function CancelReservationModal({
   open,
   bookingId,
@@ -29,7 +47,7 @@ export function CancelReservationModal({
   onClose,
   onCancelled,
 }: Props) {
-  const { m, t } = useI18n();
+  const { m, t, locale } = useI18n();
   const { formatPrice } = useCurrency();
   const [preview, setPreview] = useState<CancelPreview | null>(null);
   const [reasonKey, setReasonKey] = useState('');
@@ -66,17 +84,10 @@ export function CancelReservationModal({
     };
   }, [open, bookingId, m.trips.cancelPreviewFailed]);
 
-  const policyLabel = (policy: string | undefined) => {
-    const names = m.detail.policyNames as Record<string, string>;
-    if (!policy) return names.moderate;
-    return names[policy] ?? policy;
-  };
+  const policyLabel = (policy: string | undefined) =>
+    cancellationPolicyName(policy, m.detail.policyNames as Record<string, string>);
 
-  const policySummary = (policy: string | undefined) => {
-    if (policy === 'flexible') return m.detail.policyFlexibleShort;
-    if (policy === 'strict') return m.detail.policyStrictShort;
-    return m.detail.policyModerateShort;
-  };
+  const policyLines = (policy: string | undefined) => cancellationPolicyLines(policy, m);
 
   const reasonLabel = (key: string) => {
     const map = m.trips.cancelReasons as Record<string, string>;
@@ -101,6 +112,9 @@ export function CancelReservationModal({
     }
   };
 
+  const deadlineIso = preview?.free_cancellation_before || null;
+  const tierNow = preview?.cancel_tier_now;
+
   return (
     <DetailModal open={open} title={m.trips.cancelModalTitle} onClose={onClose} className="zw-cancel-modal">
       {listingTitle && <p className="zw-cancel-modal__listing">{listingTitle}</p>}
@@ -122,11 +136,23 @@ export function CancelReservationModal({
             )}
           </div>
 
-          <p className="zw-cancel-modal__policy">
-            <strong>{policyLabel(preview.policy)}</strong>
-            {' — '}
-            {policySummary(preview.policy)}
-          </p>
+          {deadlineIso && (
+            <p className="muted">
+              {t(m.trips.freeCancelUntil, { date: formatDeadline(deadlineIso, locale) })}
+            </p>
+          )}
+          {!deadlineIso && tierNow === 'partial' && (
+            <p className="muted">{m.trips.partialRefundNow}</p>
+          )}
+
+          <div className="zw-cancel-policy zw-cancel-modal__policy">
+            <strong className="zw-cancel-policy__name">{policyLabel(preview.policy)}</strong>
+            <ul className="zw-cancel-policy__lines">
+              {policyLines(preview.policy).map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </div>
 
           {Number(preview.refund_amount) <= 0 && (
             <p className="muted zw-cancel-modal__none">{m.trips.noRefundNote}</p>

@@ -6,6 +6,7 @@ import { SearchMap, type MapBounds } from '../components/SearchMap';
 import { EmptyState } from '../components/PageState';
 import { criteriaFromSearchParams } from '../utils/searchParams';
 import { LISTING_FILTER_PARAM_KEYS } from '../utils/searchFilterConfig';
+import { useScrollCenteredListing } from '../hooks/useScrollCenteredListing';
 import { useWishlistHeart } from '../hooks/useWishlistHeart';
 import { getMessages, useI18n } from '../i18n/LocaleContext';
 import { t } from '../i18n/fa';
@@ -65,6 +66,7 @@ function buildQuery(
     offeringType: OfferingType | null;
     sort: SortKey;
     offset: number;
+    pinnedListingId: string | null;
   },
 ): Record<string, string> {
   const q: Record<string, string> = {
@@ -77,6 +79,7 @@ function buildQuery(
   if (opts.checkIn) q.check_in = opts.checkIn;
   if (opts.checkOut) q.check_out = opts.checkOut;
   if (opts.offeringType) q.offering_type = opts.offeringType;
+  if (opts.pinnedListingId) q.pinned_listing_id = opts.pinnedListingId;
   for (const key of LISTING_FILTER_PARAM_KEYS) {
     const v = params.get(key);
     if (v) q[key] = v;
@@ -86,6 +89,15 @@ function buildQuery(
     if (v) q[key] = v;
   }
   return q;
+}
+
+function pinListingFirst(listings: Listing[], pinnedId: number | null): Listing[] {
+  if (!pinnedId || listings.length === 0) return listings;
+  const idx = listings.findIndex((l) => l.id === pinnedId);
+  if (idx <= 0) return listings;
+  const next = [...listings];
+  const [pinned] = next.splice(idx, 1);
+  return [pinned, ...next];
 }
 
 /** Search results — sticky map + scrollable list split view */
@@ -101,7 +113,7 @@ export function SearchPage() {
   const [isWide, setIsWide] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches,
   );
-  const [hoveredId, setHoveredId] = useState<number | null>(null);
+  const [pointerHoveredId, setPointerHoveredId] = useState<number | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [sort, setSort] = useState<SortKey>(() => {
     const s = params.get('sort');
@@ -123,6 +135,10 @@ export function SearchPage() {
   const checkIn = criteria.checkIn;
   const checkOut = criteria.checkOut;
   const appliedBounds = boundsFromParams(params);
+  const pinnedReason = params.get('pinned_reason')?.trim() || null;
+  const pinnedListingRaw = params.get('pinned_listing_id');
+  const pinnedListingId =
+    pinnedListingRaw && !Number.isNaN(Number(pinnedListingRaw)) ? Number(pinnedListingRaw) : null;
   const searchKey = params.toString();
 
   const { toggleWishlist, wishlistModal } = useWishlistHeart((id, wishlisted) => {
@@ -135,12 +151,33 @@ export function SearchPage() {
       if (append) setLoadingMore(true);
       else setLoading(true);
       setError(null);
-      const q = buildQuery(params, { guests, city, checkIn, checkOut, offeringType, sort, offset });
+      const q = buildQuery(params, {
+        guests,
+        city,
+        checkIn,
+        checkOut,
+        offeringType,
+        sort,
+        offset,
+        pinnedListingId: pinnedListingId ? String(pinnedListingId) : null,
+      });
       try {
         const r = await staysApi.searchListings(q);
         if (gen !== fetchGenRef.current) return;
-        setTotal(r.total ?? r.data.length);
-        setListings((prev) => (append ? [...prev, ...r.data] : r.data));
+        let rows = r.data;
+        if (!append && pinnedListingId) {
+          rows = pinListingFirst(rows, pinnedListingId);
+          if (!rows.some((l) => l.id === pinnedListingId)) {
+            try {
+              const pinned = await staysApi.getListing(pinnedListingId);
+              if (pinned.data) rows = [pinned.data, ...rows];
+            } catch {
+              /* pinned listing unavailable */
+            }
+          }
+        }
+        setTotal(r.total ?? rows.length);
+        setListings((prev) => (append ? [...prev, ...rows] : rows));
         if (!append) setFitMap(true);
       } catch (e) {
         if (gen !== fetchGenRef.current) return;
@@ -153,7 +190,7 @@ export function SearchPage() {
         }
       }
     },
-    [params, guests, city, checkIn, checkOut, offeringType, sort],
+    [params, guests, city, checkIn, checkOut, offeringType, sort, pinnedListingId],
   );
 
   useEffect(() => {
@@ -180,11 +217,24 @@ export function SearchPage() {
   }, [params.get('sort')]);
 
   const filtered = listings;
+  /** Map only for homes/stays — experiences & services stay list-only. */
+  const mapEnabled = (!offeringType || offeringType === 'home') && params.get('map') !== '0';
+  const mapVisible = mapEnabled && (isWide || mapOverlayOpen);
+  const scrollCenteredId = useScrollCenteredListing(
+    listRef,
+    filtered.map((l) => l.id),
+    mapVisible && !loading && filtered.length > 0,
+  );
+  const hoveredId = pointerHoveredId ?? scrollCenteredId;
 
   const hasMore = listings.length < total;
   const showSearchArea = mapMoved && Boolean(mapBounds) && !boundsEqual(mapBounds, appliedBounds);
 
-  const title = loading ? m.search.searching : resultTitle(total, city, offeringType);
+  const title = loading
+    ? m.search.searching
+    : pinnedReason
+      ? pinnedReason
+      : resultTitle(total, city, offeringType);
 
   const clearFilters = () => {
     const next = new URLSearchParams(params);
@@ -213,7 +263,7 @@ export function SearchPage() {
 
   const handleMarkerClick = (id: number) => {
     setSelectedId(id);
-    setHoveredId(id);
+    setPointerHoveredId(id);
     const el = listRef.current?.querySelector(`[data-listing-id="${id}"]`);
     el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
@@ -234,8 +284,7 @@ export function SearchPage() {
   }, [fitMap]);
 
   const skeletonCount = 8;
-  const mapVisible = isWide || mapOverlayOpen;
-  const gridMapClass = isWide ? ' zw-search-page__grid--with-map' : '';
+  const gridMapClass = mapVisible && isWide ? ' zw-search-page__grid--with-map' : '';
 
   return (
     <div className="page page--search zw-search-page">
@@ -292,21 +341,22 @@ export function SearchPage() {
               <div
                 ref={listRef}
                 className={`card-grid zw-search-page__grid zw-search-page__grid--fade${gridMapClass}`}
-                onMouseLeave={() => setHoveredId(null)}
+                onMouseLeave={() => setPointerHoveredId(null)}
               >
                 {filtered.map((l) => (
                   <div
                     key={l.id}
                     data-listing-id={l.id}
                     className={`zw-search-page__card${hoveredId === l.id ? ' is-map-hover' : ''}${selectedId === l.id ? ' is-map-active' : ''}`}
-                    onMouseEnter={() => setHoveredId(l.id)}
-                    onFocusCapture={() => setHoveredId(l.id)}
+                    onMouseEnter={() => setPointerHoveredId(l.id)}
+                    onFocusCapture={() => setPointerHoveredId(l.id)}
                   >
                     <ListingCard
                       listing={l}
                       onToggleWishlist={toggleWishlist}
                       searchCheckIn={checkIn}
                       searchCheckOut={checkOut}
+                      attribution="search"
                     />
                   </div>
                 ))}
@@ -343,14 +393,14 @@ export function SearchPage() {
               onSearchArea={() => mapBounds && applyMapBounds(mapBounds)}
               onSearchAsMoveChange={setSearchAsMove}
               onBoundsChange={handleBoundsChange}
-              onHover={setHoveredId}
+              onHover={setPointerHoveredId}
               onMarkerClick={handleMarkerClick}
             />
           </aside>
         )}
       </div>
 
-      {!isWide && !mapOverlayOpen && (
+      {mapEnabled && !isWide && !mapOverlayOpen && (
         <button
           type="button"
           className="zw-search-map-pill"
@@ -362,7 +412,7 @@ export function SearchPage() {
         </button>
       )}
 
-      {!isWide && mapOverlayOpen && (
+      {mapEnabled && !isWide && mapOverlayOpen && (
         <button
           type="button"
           className="zw-search-map-pill zw-search-map-pill--list"

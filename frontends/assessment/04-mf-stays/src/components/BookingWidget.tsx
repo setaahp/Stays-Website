@@ -4,14 +4,19 @@ import { AvailabilityCalendar } from './AvailabilityCalendar';
 import { formatWhoLabel, GuestCountsPanel, totalPayingGuests, type GuestCounts } from './GuestCountsPicker';
 import { useI18n } from '../i18n/LocaleContext';
 import { useCurrency } from '../context/CurrencyContext';
-import { IconChevronRight } from '../design-system/icons';
+import { IconChevronRight, IconStar } from '../design-system/icons';
 import {
   calcStayPricing,
   emptyAvailabilityModel,
   selectDateRange,
   type AvailabilityModel,
 } from '../bookingCalendar';
-import { compareIso } from '../utils/dates';
+import { asDateStr, compareIso } from '../utils/dates';
+import {
+  cancellationPolicyLines,
+  cancellationPolicyName,
+  cancellationPolicyShort,
+} from '../utils/cancellationCopy';
 import { formatJalaliShort } from '../utils/jalaali';
 import { DetailModal } from './detail/DetailModal';
 import { localizeStaySelectionError } from '../utils/localizeStaySelectionError';
@@ -98,10 +103,12 @@ export function BookingWidget({
   const [reportReason, setReportReason] = useState('inaccurate');
   const [reportDetails, setReportDetails] = useState('');
   const [feeExplain, setFeeExplain] = useState<FeeKey | null>(null);
-  const [breakdownOpen, setBreakdownOpen] = useState(true);
+  const [breakdownOpen, setBreakdownOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
   const widgetRef = useRef<HTMLDivElement>(null);
   const guestRef = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<HTMLDivElement>(null);
   const guests = totalPayingGuests(guestCounts);
   const hasDates = Boolean(checkIn && checkOut);
 
@@ -160,22 +167,24 @@ export function BookingWidget({
   const total = serverQuote?.total ?? localPricing?.total ?? 0;
   const showPromo = serverQuote?.show_price_promo ?? false;
   const freeCancelBefore = serverQuote?.free_cancellation_before;
+  const cancelTierNow = serverQuote?.cancel_tier_now;
   const nightlyDisplay =
     nights > 0 ? Math.round(grossSubtotal / nights) : pricePerNight;
   const validQuote = hasDates && nights > 0 && !quoteError;
   const inlineError = quoteError || error;
 
   useEffect(() => {
-    if (!pickerOpen && !guestOpen) return;
+    if (!pickerOpen && !guestOpen && !cancelOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setPickerOpen(false);
         setGuestOpen(false);
+        setCancelOpen(false);
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [pickerOpen, guestOpen]);
+  }, [pickerOpen, guestOpen, cancelOpen]);
 
   useEffect(() => {
     if (!pickerOpen) return;
@@ -199,14 +208,27 @@ export function BookingWidget({
     return () => document.removeEventListener('mousedown', onDoc);
   }, [guestOpen]);
 
+  useEffect(() => {
+    if (!cancelOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (cancelRef.current && !cancelRef.current.contains(e.target as Node)) {
+        setCancelOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [cancelOpen]);
+
   const openPicker = (phase: 'check-in' | 'check-out') => {
     setGuestOpen(false);
+    setCancelOpen(false);
     setPickPhase(phase === 'check-out' && !checkIn ? 'check-in' : phase);
     setPickerOpen(true);
   };
 
   const openGuests = () => {
     setPickerOpen(false);
+    setCancelOpen(false);
     setGuestOpen(true);
   };
 
@@ -255,25 +277,26 @@ export function BookingWidget({
     onBook(e);
   };
 
-  const cancelBannerText = () => {
+  const policyLines = cancellationPolicyLines(cancellationPolicy, m);
+  const policyName = cancellationPolicyName(
+    cancellationPolicy,
+    m.detail.policyNames as Record<string, string>,
+  );
+  const policyShort = cancellationPolicyShort(cancellationPolicy, m);
+
+  const tripCancelStatus = (() => {
     if (!hasDates || !validQuote) return null;
-    const zeroToday = formatPrice(0);
     if (freeCancelBefore) {
       return t(m.detail.payTodayFreeCancel, {
-        amount: zeroToday,
-        date: formatBookingDate(freeCancelBefore, locale),
+        date: formatBookingDate(asDateStr(freeCancelBefore), locale),
       });
     }
-    if (cancellationPolicy === 'moderate') {
-      const d = new Date(`${checkIn}T12:00:00`);
-      d.setDate(d.getDate() - 5);
-      return t(m.detail.payTodayPartialCancel, {
-        amount: zeroToday,
-        date: formatBookingDate(d.toISOString().slice(0, 10), locale),
-      });
+    if (cancelTierNow === 'partial') return m.detail.payTodayPartialOnly;
+    if (cancelTierNow === 'none' || cancellationPolicy === 'strict') {
+      return m.detail.payTodayNonRefundable;
     }
     return null;
-  };
+  })();
 
   const feeExplainCopy: Record<FeeKey, { title: string; body: string }> = {
     nights: {
@@ -338,22 +361,30 @@ export function BookingWidget({
         </div>
       )}
 
-      <div className="zw-booking-card-inner">
+          <div className="zw-booking-card-inner">
         <form onSubmit={handleSubmit} className="booking-sticky__form">
+          {(avgRating != null && Number(avgRating) > 0) || reviewCount > 0 ? (
+            <a href="#reviews" className="zw-booking-card__rating-top">
+              <IconStar size={12} filled className="zw-booking-card__rating-star" />
+              <span className="zw-booking-card__rating-num">
+                {avgRating != null && Number(avgRating) > 0 ? Number(avgRating).toFixed(2) : '—'}
+              </span>
+              {reviewCount > 0 && (
+                <span className="zw-booking-card__rating-count">
+                  ({t(m.detail.reviewsCount, { count: reviewCount })})
+                </span>
+              )}
+            </a>
+          ) : null}
+
           <div className="zw-booking-card__price-row">
-            <p className="zw-booking-card__nightly">
-              <strong>{formatPrice(nightlyDisplay)}</strong>
-              <span className="zw-booking-card__nightly-unit"> {m.detail.perNight}</span>
-            </p>
-            {avgRating != null && Number(avgRating) > 0 && (
-              <a href="#reviews" className="zw-booking-card__rating">
-                ★ {Number(avgRating).toFixed(1)}
-                {reviewCount > 0 && (
-                  <span className="zw-booking-card__rating-count">
-                    ({reviewCount.toLocaleString(locale === 'fa' ? 'fa-IR' : 'en')})
-                  </span>
-                )}
-              </a>
+            {hasDates ? (
+              <p className="zw-booking-card__nightly">
+                <strong>{formatPrice(nightlyDisplay)}</strong>
+                <span className="zw-booking-card__nightly-unit"> {m.detail.perNight}</span>
+              </p>
+            ) : (
+              <h2 className="zw-booking-card__add-dates">{m.detail.addDatesForPrices}</h2>
             )}
           </div>
 
@@ -405,16 +436,57 @@ export function BookingWidget({
 
           {inlineError && <p className="error zw-booking-inline-error">{inlineError}</p>}
 
-          {hasDates && cancelBannerText() && (
-            <p className="zw-booking-info-pill">{cancelBannerText()}</p>
-          )}
+          <div
+            className={`zw-booking-cancel${cancelOpen ? ' is-open' : ''}`}
+            ref={cancelRef}
+          >
+            <button
+              type="button"
+              className="zw-booking-cancel__trigger"
+              aria-expanded={cancelOpen}
+              aria-controls="zw-booking-cancel-panel"
+              onClick={() => {
+                setPickerOpen(false);
+                setGuestOpen(false);
+                setCancelOpen((v) => !v);
+              }}
+            >
+              <span className="zw-booking-cancel__badge">{policyName}</span>
+              <span className="zw-booking-cancel__summary">{policyShort}</span>
+              <IconChevronRight size={14} className="zw-booking-cancel__chevron" />
+            </button>
+            {cancelOpen && (
+              <div
+                id="zw-booking-cancel-panel"
+                className="zw-booking-cancel__panel"
+                role="region"
+                aria-label={m.detail.cancellationPolicy}
+              >
+                <ul className="zw-booking-cancel-card__lines">
+                  {policyLines.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+                {tripCancelStatus && (
+                  <div className="zw-booking-cancel-card__trip">
+                    <span className="zw-booking-cancel-card__trip-label">{m.detail.policyForTheseDates}</span>
+                    <strong>{tripCancelStatus}</strong>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
           <button
             className="btn btn-primary btn-block btn-reserve zw-booking-reserve"
             type="submit"
             disabled={booking || Boolean(quoteError && hasDates)}
           >
-            {booking ? m.detail.reserving : m.detail.reserve}
+            {booking
+              ? m.detail.reserving
+              : hasDates
+                ? m.detail.reserve
+                : m.detail.checkAvailability}
           </button>
 
           <p className="booking-not-charged muted">{m.detail.notChargedYet}</p>

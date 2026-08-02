@@ -6,6 +6,8 @@ export type GeocodingResult = {
   subtext: string;
   city: string;
   source: 'mapbox' | 'catalog';
+  latitude?: number | null;
+  longitude?: number | null;
 };
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN as string | undefined;
@@ -18,6 +20,7 @@ type MapboxFeature = {
   text: string;
   place_name: string;
   place_type?: string[];
+  center?: [number, number];
   context?: Array<{ id: string; text: string }>;
 };
 
@@ -25,12 +28,15 @@ function featureToResult(f: MapboxFeature): GeocodingResult {
   const region = f.context?.find((c) => c.id.startsWith('region'))?.text;
   const country = f.context?.find((c) => c.id.startsWith('country'))?.text;
   const subtext = [region, country].filter(Boolean).join(', ') || f.place_name.replace(`${f.text}, `, '');
+  const [lng, lat] = f.center ?? [];
   return {
     id: f.id,
     name: f.text,
     subtext,
     city: f.text,
     source: 'mapbox',
+    latitude: lat ?? null,
+    longitude: lng ?? null,
   };
 }
 
@@ -117,6 +123,36 @@ export async function reverseGeocodeCity(lat: number, lng: number): Promise<stri
   const json = (await res.json()) as { features?: MapboxFeature[] };
   const f = json.features?.[0];
   return f?.text ?? null;
+}
+
+function buildAddressQuery(parts: {
+  address?: string;
+  city?: string;
+  country?: string;
+}): string {
+  return [parts.address, parts.city, parts.country]
+    .map((s) => s?.trim())
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** Resolve coordinates from address fields (host wizard submit / publish). */
+export async function geocodeListingLocation(form: {
+  address?: string;
+  city?: string;
+  country?: string;
+}): Promise<{ latitude: number; longitude: number } | null> {
+  const query = buildAddressQuery(form);
+  if (query.length < 2) return null;
+
+  const results = await geocodePlaces(query);
+  const hit = results.find((r) => r.latitude != null && r.longitude != null);
+  if (!hit?.latitude || !hit?.longitude) return null;
+
+  return {
+    latitude: Number(hit.latitude.toFixed(5)),
+    longitude: Number(hit.longitude.toFixed(5)),
+  };
 }
 
 export { DEBOUNCE_MS as GEOCODE_DEBOUNCE_MS };

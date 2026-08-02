@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { Listing } from '../api/client';
@@ -34,29 +34,34 @@ type ClusterItem =
   | { kind: 'marker'; listing: Listing; lat: number; lng: number }
   | { kind: 'cluster'; lat: number; lng: number; count: number; ids: number[] };
 
-function pinHtml(priceLabel: string, active: boolean, hovered: boolean, showUnit: boolean) {
+function pinHtml(priceLabel: string, showUnit: boolean) {
   const unit = showUnit ? `<span class="zw-map-pin__unit">تومان</span>` : '';
-  const cls = [
-    'zw-map-pin__bubble',
-    active ? 'is-selected' : '',
-    hovered ? 'is-hovered' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-  return `<button type="button" class="${cls}" tabindex="0"><span class="zw-map-pin__price">${priceLabel}</span>${unit}</button>`;
+  return `<button type="button" class="zw-map-pin__bubble" tabindex="0"><span class="zw-map-pin__price">${priceLabel}</span>${unit}</button>`;
 }
 
 function clusterHtml(count: number) {
   return `<button type="button" class="zw-map-cluster" tabindex="0">${count}</button>`;
 }
 
-function makePinIcon(priceLabel: string, active: boolean, hovered: boolean, showUnit: boolean) {
+function makePinIcon(priceLabel: string, showUnit: boolean) {
   return L.divIcon({
-    className: `zw-map-pin${active ? ' is-active' : ''}${hovered ? ' is-hovered' : ''}`,
-    html: pinHtml(priceLabel, active, hovered, showUnit),
+    className: 'zw-map-pin',
+    html: pinHtml(priceLabel, showUnit),
     iconSize: [110, 42],
     iconAnchor: [55, 21],
   });
+}
+
+function applyPinState(marker: L.Marker, active: boolean, hovered: boolean) {
+  const el = marker.getElement();
+  if (!el) return;
+  el.classList.toggle('is-active', active);
+  el.classList.toggle('is-hovered', hovered);
+  const bubble = el.querySelector<HTMLElement>('.zw-map-pin__bubble');
+  if (bubble) {
+    bubble.classList.toggle('is-selected', active);
+    bubble.classList.toggle('is-hovered', hovered);
+  }
 }
 
 function makeClusterIcon(count: number) {
@@ -152,6 +157,7 @@ export function SearchMap({
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
+  const markersByIdRef = useRef<Map<number, L.Marker>>(new Map());
   const listingsRef = useRef(listings);
   const hoveredIdRef = useRef(hoveredId);
   const selectedIdRef = useRef(selectedId);
@@ -163,7 +169,6 @@ export function SearchMap({
   const fitPendingRef = useRef(fitToListings);
   const boundsTimerRef = useRef<number | null>(null);
   const searchAsMoveRef = useRef(searchAsMove);
-  const [zoomLevel, setZoomLevel] = useState(5);
 
   listingsRef.current = listings;
   hoveredIdRef.current = hoveredId;
@@ -175,14 +180,23 @@ export function SearchMap({
   currencyRef.current = currency;
   searchAsMoveRef.current = searchAsMove;
 
+  const syncMarkerStates = () => {
+    for (const [id, marker] of markersByIdRef.current) {
+      const active = id === selectedIdRef.current;
+      const hovered = id === hoveredIdRef.current;
+      applyPinState(marker, active, hovered);
+      marker.setZIndexOffset(active ? 900 : hovered ? 700 : 0);
+    }
+  };
+
   const renderMarkers = () => {
     const map = mapInstance.current;
     const layer = layerRef.current;
     if (!map || !layer) return;
 
     layer.clearLayers();
+    markersByIdRef.current.clear();
     const zoom = map.getZoom();
-    setZoomLevel(zoom);
     const items = clusterListings(map, listingsRef.current, zoom);
     const showUnit = currencyRef.current === 'irr';
 
@@ -214,7 +228,7 @@ export function SearchMap({
       const hovered = l.id === hoveredIdRef.current;
       const priceLabel = formatPriceRef.current(Number(l.price_per_night), { suffix: false });
       const marker = L.marker([item.lat, item.lng], {
-        icon: makePinIcon(priceLabel, active, hovered, showUnit),
+        icon: makePinIcon(priceLabel, showUnit),
         riseOnHover: true,
         keyboard: true,
         title: formatPriceRef.current(Number(l.price_per_night)),
@@ -222,8 +236,10 @@ export function SearchMap({
       marker.on('mouseover', () => onHoverRef.current?.(l.id));
       marker.on('mouseout', () => onHoverRef.current?.(null));
       marker.on('click', () => onMarkerClickRef.current?.(l.id));
-      marker.setZIndexOffset(active ? 900 : hovered ? 700 : 0);
       marker.addTo(layer);
+      markersByIdRef.current.set(l.id, marker);
+      applyPinState(marker, active, hovered);
+      marker.setZIndexOffset(active ? 900 : hovered ? 700 : 0);
     }
   };
 
@@ -312,9 +328,9 @@ export function SearchMap({
   }, [listings, currency, formatPrice]);
 
   useEffect(() => {
-    renderMarkers();
+    syncMarkerStates();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hoveredId, selectedId, zoomLevel]);
+  }, [hoveredId, selectedId]);
 
   searchAsMoveRef.current = searchAsMove;
 

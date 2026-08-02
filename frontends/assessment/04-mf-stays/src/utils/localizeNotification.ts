@@ -1,5 +1,14 @@
 import type { StaysNotification } from '../api/client';
 
+/** Host vs guest leave_review prompt (payload.audience, else English title). */
+export function isHostLeaveReviewPrompt(n: StaysNotification): boolean {
+  const audience = String(n.payload?.audience ?? '').toLowerCase();
+  if (audience === 'host') return true;
+  if (audience === 'guest') return false;
+  // Do not match body text — guest copy contains "guests" and false-positives to host.
+  return /Review your guest/i.test(n.title);
+}
+
 /** Rebuild Persian title/body for inbox (covers older English rows via payload). */
 export function localizeNotification(n: StaysNotification): { title: string; body: string } {
   const p = n.payload ?? {};
@@ -44,19 +53,20 @@ export function localizeNotification(n: StaysNotification): { title: string; bod
       const by = String(p.cancelled_by ?? '');
       const checkIn = p.check_in != null ? String(p.check_in).slice(0, 10) : '';
       const checkOut = p.check_out != null ? String(p.check_out).slice(0, 10) : '';
+      const refundLine =
+        refund > 0 ? ` مبلغ بازپرداخت مهمان: ${refund.toLocaleString('fa-IR')} تومان.` : '';
       if (by === 'guest') {
         return {
           title: 'درخواست رزرو لغو شد',
-          body: guest
-            ? `${guest} درخواست «${listing}»${checkIn && checkOut ? ` (${checkIn} تا ${checkOut})` : ''} را لغو کرد.`
-            : `درخواست «${listing}» لغو شد.`,
+          body:
+            (guest
+              ? `${guest} درخواست «${listing}»${checkIn && checkOut ? ` (${checkIn} تا ${checkOut})` : ''} را لغو کرد.`
+              : `درخواست «${listing}» لغو شد.`) + refundLine,
         };
       }
       return {
         title: 'رزرو لغو شد',
-        body:
-          `رزرو «${listing}» لغو شد.` +
-          (refund > 0 ? ` مبلغ ${refund} تومان بازمی‌گردد.` : ''),
+        body: `رزرو «${listing}» لغو شد.` + (refund > 0 ? ` مبلغ ${refund.toLocaleString('fa-IR')} تومان بازمی‌گردد.` : ''),
       };
     }
     case 'message': {
@@ -83,6 +93,15 @@ export function localizeNotification(n: StaysNotification): { title: string; bod
         body: amount
           ? `پرداخت ${amount} برای «${listing}» انجام شد.`
           : n.body || `پرداخت رزرو «${listing}» انجام شد.`,
+      };
+    }
+    case 'leave_review': {
+      const isHostPrompt = isHostLeaveReviewPrompt(n);
+      return {
+        title: isHostPrompt ? 'نظر درباره مهمان' : 'ثبت نظر درباره اقامت',
+        body: isHostPrompt
+          ? `برای «${listing}» درباره مهمان نظر بده.`
+          : `اقامت در «${listing}» چطور بود؟ نظرت به مهمان‌های دیگر کمک می‌کند.`,
       };
     }
     default:

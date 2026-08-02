@@ -7,6 +7,7 @@ import {
   listUserWorkflows,
   processBackStep,
   processNextStep,
+  resumeWorkflowForListing,
   startWorkflow,
   syncWorkflowProgress,
   updateWorkflowStep,
@@ -62,6 +63,28 @@ router.post('/start', requireAuth, async (req, res) => {
     message: 'Workflow started. Complete step offering first.',
     current_step: session.current_step,
   });
+});
+
+/** Resume the open session for a draft listing (or attach a new session to it). */
+router.post('/resume', requireAuth, async (req, res) => {
+  const listingId = Number((req.body as { listing_id?: number }).listing_id);
+  if (!Number.isFinite(listingId) || listingId <= 0) {
+    return res.status(400).json({ ok: false, error: 'listing_id required' });
+  }
+  try {
+    const session = await resumeWorkflowForListing(req.authUser!.id, listingId);
+    return res.json({
+      ok: true,
+      data: session,
+      current_step: session.current_step,
+    });
+  } catch (err) {
+    if (err instanceof WorkflowValidationError && err.message === 'Forbidden') {
+      return res.status(403).json({ ok: false, error: 'Forbidden' });
+    }
+    if (mapError(err, res)) return;
+    throw err;
+  }
 });
 
 router.get('/mine', requireAuth, async (req, res) => {

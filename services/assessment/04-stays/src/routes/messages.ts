@@ -4,8 +4,34 @@ import { requireAuth } from '../middleware/auth.js';
 import { moderateMessage } from '../lib/bookingHelpers.js';
 import { onGuestMessage, onHostMessageReply } from '../lib/processHooks.js';
 import { notifyNewMessage } from '../lib/notificationService.js';
+import {
+  assertMessageRateLimit,
+  getPeerTyping,
+  insertUserMessage,
+  isValidAttachmentUrl,
+  markThreadRead,
+  setTyping,
+} from '../lib/messageService.js';
 
 const router = Router();
+
+function mapMessage(r: Record<string, unknown>) {
+  return {
+    id: r.id,
+    listing_id: r.listing_id,
+    sender_id: r.sender_id,
+    recipient_id: r.recipient_id,
+    body: r.body,
+    sender_name: r.sender_name,
+    message_kind: r.message_kind ?? 'user',
+    system_code: r.system_code ?? null,
+    attachment_url: r.attachment_url ?? null,
+    read_at: r.read_at ?? null,
+    created_at: r.created_at,
+    moderated: r.moderated,
+    booking_confirmed: r.booking_confirmed,
+  };
+}
 
 /** Inbox threads — Airbnb Messages list */
 router.get('/inbox', requireAuth, async (req, res) => {
@@ -17,9 +43,20 @@ router.get('/inbox', requireAuth, async (req, res) => {
        l.photos,
        CASE WHEN m.sender_id = $1 THEN m.recipient_id ELSE m.sender_id END AS other_user_id,
        u.full_name AS other_user_name,
+       u.avatar_url AS other_user_avatar,
        m.body AS last_body,
+       m.message_kind AS last_message_kind,
+       m.system_code AS last_system_code,
        m.created_at AS last_at,
        m.sender_id AS last_sender_id,
+       (
+         SELECT COUNT(*)::int FROM stays.messages um
+         WHERE um.listing_id = m.listing_id
+           AND um.recipient_id = $1
+           AND um.sender_id = CASE WHEN m.sender_id = $1 THEN m.recipient_id ELSE m.sender_id END
+           AND um.message_kind = 'user'
+           AND um.read_at IS NULL
+       ) AS unread_count,
        NOT EXISTS (
          SELECT 1 FROM stays.bookings b
          WHERE b.listing_id = m.listing_id
@@ -50,9 +87,13 @@ router.get('/inbox', requireAuth, async (req, res) => {
       listing_photo: Array.isArray(r.photos) ? r.photos[0] : null,
       other_user_id: r.other_user_id,
       other_user_name: r.other_user_name,
+      other_user_avatar: r.other_user_avatar ?? null,
       last_body: r.last_body,
+      last_message_kind: r.last_message_kind ?? 'user',
+      last_system_code: r.last_system_code ?? null,
       last_at: r.last_at,
       last_sender_id: r.last_sender_id,
+      unread_count: Number(r.unread_count ?? 0),
       is_inquiry: Boolean(r.is_inquiry),
     })),
   });
@@ -113,6 +154,10 @@ router.get('/listing/:listingId', requireAuth, async (req, res) => {
     req.query.withUser != null && Number.isFinite(Number(req.query.withUser))
       ? Number(req.query.withUser)
       : null;
+  const sinceId =
+    req.query.since_id != null && Number.isFinite(Number(req.query.since_id))
+      ? Number(req.query.since_id)
+      : null;
   const listing = await pool.query(
     'SELECT id, host_id, title, photos FROM stays.listings WHERE id = $1',
     [listingId],
@@ -130,6 +175,10 @@ router.get('/listing/:listingId', requireAuth, async (req, res) => {
       OR (m.sender_id = $3 AND m.recipient_id = $2)
     )`;
   }
+  if (sinceId != null) {
+    params.push(sinceId);
+    where += ` AND m.id > $${params.length}`;
+  }
 
   const rows = await pool.query(
     `SELECT m.*, u.full_name AS sender_name
@@ -139,18 +188,25 @@ router.get('/listing/:listingId', requireAuth, async (req, res) => {
      ORDER BY m.created_at ASC`,
     params,
   );
+
+  let peerTyping = false;
+  if (withUser != null && withUser !== uid) {
+    peerTyping = await getPeerTyping({ listingId, viewerId: uid, peerId: withUser });
+  }
+
   const confirmed = await pool.query(
     `SELECT 1 FROM stays.bookings b
      WHERE b.listing_id = $1 AND b.guest_id = $2
-       AND b.status IN ('confirmed','paid','in_stay','completed')
+       AND b.status IN ('confirmed','paid','in_stay','completed','checked_in','checked_out')
      LIMIT 1`,
-    [listingId, uid],
+    [listingId, uid === l.host_id && withUser ? withUser : uid],
   );
   const photos = Array.isArray(l.photos) ? l.photos : [];
   return res.json({
     ok: true,
-    data: rows.rows,
+    data: rows.rows.map((r) => mapMessage(r)),
     booking_confirmed: confirmed.rowCount! > 0 || uid === l.host_id,
+    peer_typing: peerTyping,
     listing: {
       id: l.id,
       host_id: l.host_id,
@@ -158,6 +214,45 @@ router.get('/listing/:listingId', requireAuth, async (req, res) => {
       photo: photos[0] ?? null,
     },
   });
+});
+
+router.post('/listing/:listingId/read', requireAuth, async (req, res) => {
+  const listingId = Number(req.params.listingId);
+  const peerId = Number((req.body as { peer_id?: number }).peer_id);
+  if (!peerId) return res.status(400).json({ ok: false, error: 'peer_id required' });
+  const marked = await markThreadRead({
+    listingId,
+    readerId: req.authUser!.id,
+    peerId,
+  });
+  return res.json({ ok: true, marked });
+});
+
+router.post('/typing', requireAuth, async (req, res) => {
+  const { listing_id, peer_id } = req.body as { listing_id?: number; peer_id?: number };
+  if (!listing_id || !peer_id) {
+    return res.status(400).json({ ok: false, error: 'listing_id and peer_id required' });
+  }
+  await setTyping({
+    listingId: listing_id,
+    userId: req.authUser!.id,
+    peerId: peer_id,
+  });
+  return res.json({ ok: true });
+});
+
+router.get('/typing', requireAuth, async (req, res) => {
+  const listingId = Number(req.query.listing_id);
+  const peerId = Number(req.query.peer_id);
+  if (!listingId || !peerId) {
+    return res.status(400).json({ ok: false, error: 'listing_id and peer_id required' });
+  }
+  const typing = await getPeerTyping({
+    listingId,
+    viewerId: req.authUser!.id,
+    peerId,
+  });
+  return res.json({ ok: true, typing });
 });
 
 router.post('/moderate', requireAuth, async (req, res) => {
@@ -171,10 +266,29 @@ router.post('/moderate', requireAuth, async (req, res) => {
 });
 
 router.post('/', requireAuth, async (req, res) => {
-  const { listing_id, body } = req.body as { listing_id?: number; body?: string };
-  if (!listing_id || !body?.trim()) {
-    return res.status(400).json({ ok: false, error: 'listing_id and body required' });
+  const { listing_id, body, attachment_url } = req.body as {
+    listing_id?: number;
+    body?: string;
+    attachment_url?: string;
+  };
+  const text = (body ?? '').trim();
+  if (!listing_id || (!text && !attachment_url)) {
+    return res.status(400).json({ ok: false, error: 'listing_id and body or attachment required' });
   }
+  if (!isValidAttachmentUrl(attachment_url)) {
+    return res.status(400).json({ ok: false, error: 'Invalid attachment' });
+  }
+
+  const rate = assertMessageRateLimit(req.authUser!.id);
+  if (!rate.ok) {
+    return res.status(429).json({
+      ok: false,
+      error: 'Too many messages. Please wait a moment.',
+      code: 'RATE_LIMIT',
+      retry_after_sec: rate.retryAfterSec,
+    });
+  }
+
   const listing = await pool.query('SELECT id, host_id, title FROM stays.listings WHERE id = $1', [
     listing_id,
   ]);
@@ -188,20 +302,25 @@ router.post('/', requireAuth, async (req, res) => {
   const confirmed = await pool.query(
     `SELECT 1 FROM stays.bookings b
      WHERE b.listing_id = $1 AND b.guest_id = $2
-       AND b.status IN ('confirmed','paid','in_stay','completed')
+       AND b.status IN ('confirmed','paid','in_stay','completed','checked_in','checked_out')
      LIMIT 1`,
     [listing_id, senderId],
   );
   const bookingConfirmed = confirmed.rowCount! > 0;
-  const mod = moderateMessage(body.trim(), bookingConfirmed);
+  const mod = text
+    ? moderateMessage(text, bookingConfirmed)
+    : { ok: true as const, body: attachment_url ? '📷 Photo' : '' };
   if (!mod.ok) {
     return res.status(400).json({ ok: false, error: mod.blockedReason });
   }
-  const row = await pool.query(
-    `INSERT INTO stays.messages (listing_id, sender_id, recipient_id, body, moderated, booking_confirmed)
-     VALUES ($1,$2,$3,$4,true,$5) RETURNING *`,
-    [listing_id, senderId, recipientId, mod.body, bookingConfirmed],
-  );
+  const inserted = await insertUserMessage({
+    listingId: listing_id,
+    senderId,
+    recipientId,
+    body: mod.body || (attachment_url ? '📷 Photo' : ''),
+    bookingConfirmed,
+    attachmentUrl: attachment_url ?? null,
+  });
   const sender = await pool.query<{ full_name: string | null; username: string }>(
     'SELECT full_name, username FROM stays.users WHERE id = $1',
     [senderId],
@@ -213,16 +332,21 @@ router.post('/', requireAuth, async (req, res) => {
     listingTitle: l.title,
     senderId,
     senderName,
-    preview: mod.body,
+    preview: mod.body || 'Photo',
     inquiry: !bookingConfirmed,
   });
   onGuestMessage(listing_id, senderId, recipientId, mod.body);
-  return res.status(201).json({ ok: true, data: row.rows[0] });
+  return res.status(201).json({ ok: true, data: mapMessage(inserted) });
 });
 
 router.post('/:listingId/reply', requireAuth, async (req, res) => {
   const listingId = Number(req.params.listingId);
-  const { body, guest_id } = req.body as { body?: string; guest_id?: number };
+  const { body, guest_id, attachment_url } = req.body as {
+    body?: string;
+    guest_id?: number;
+    attachment_url?: string;
+  };
+  const text = (body ?? '').trim();
   const listing = await pool.query('SELECT host_id, title FROM stays.listings WHERE id = $1', [
     listingId,
   ]);
@@ -230,23 +354,42 @@ router.post('/:listingId/reply', requireAuth, async (req, res) => {
   if (!l || l.host_id !== req.authUser!.id) {
     return res.status(403).json({ ok: false, error: 'Forbidden' });
   }
-  if (!guest_id || !body?.trim()) {
-    return res.status(400).json({ ok: false, error: 'guest_id and body required' });
+  if (!guest_id || (!text && !attachment_url)) {
+    return res.status(400).json({ ok: false, error: 'guest_id and body or attachment required' });
   }
+  if (!isValidAttachmentUrl(attachment_url)) {
+    return res.status(400).json({ ok: false, error: 'Invalid attachment' });
+  }
+
+  const rate = assertMessageRateLimit(req.authUser!.id);
+  if (!rate.ok) {
+    return res.status(429).json({
+      ok: false,
+      error: 'Too many messages. Please wait a moment.',
+      code: 'RATE_LIMIT',
+      retry_after_sec: rate.retryAfterSec,
+    });
+  }
+
   const confirmed = await pool.query(
     `SELECT 1 FROM stays.bookings WHERE listing_id = $1 AND guest_id = $2
-     AND status IN ('confirmed','paid','in_stay','completed') LIMIT 1`,
+     AND status IN ('confirmed','paid','in_stay','completed','checked_in','checked_out') LIMIT 1`,
     [listingId, guest_id],
   );
   const bookingConfirmed = confirmed.rowCount! > 0;
-  const mod = moderateMessage(body.trim(), bookingConfirmed);
+  const mod = text
+    ? moderateMessage(text, bookingConfirmed)
+    : { ok: true as const, body: attachment_url ? '📷 Photo' : '' };
   if (!mod.ok) return res.status(400).json({ ok: false, error: mod.blockedReason });
   const hostId = req.authUser!.id;
-  const row = await pool.query(
-    `INSERT INTO stays.messages (listing_id, sender_id, recipient_id, body, moderated, booking_confirmed)
-     VALUES ($1,$2,$3,$4,true,$5) RETURNING *`,
-    [listingId, hostId, guest_id, mod.body, bookingConfirmed],
-  );
+  const inserted = await insertUserMessage({
+    listingId,
+    senderId: hostId,
+    recipientId: guest_id,
+    body: mod.body || (attachment_url ? '📷 Photo' : ''),
+    bookingConfirmed,
+    attachmentUrl: attachment_url ?? null,
+  });
   const sender = await pool.query<{ full_name: string | null; username: string }>(
     'SELECT full_name, username FROM stays.users WHERE id = $1',
     [hostId],
@@ -258,10 +401,10 @@ router.post('/:listingId/reply', requireAuth, async (req, res) => {
     listingTitle: l.title,
     senderId: hostId,
     senderName,
-    preview: mod.body,
+    preview: mod.body || 'Photo',
   });
   onHostMessageReply(listingId, guest_id, hostId);
-  return res.status(201).json({ ok: true, data: row.rows[0] });
+  return res.status(201).json({ ok: true, data: mapMessage(inserted) });
 });
 
 export default router;

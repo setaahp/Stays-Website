@@ -5,7 +5,7 @@ import { staysApi, type StaysNotification } from '../api/client';
 import { STAYS_NOTIFICATIONS_CHANGED } from '../constants/events';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/LocaleContext';
-import { localizeNotification } from '../utils/localizeNotification';
+import { isHostLeaveReviewPrompt, localizeNotification } from '../utils/localizeNotification';
 import { formatJalaliDateTime } from '../utils/jalaali';
 
 type NotifTab = 'all' | 'bookings' | 'messages' | 'payments' | 'calendar';
@@ -22,7 +22,7 @@ function matchesTab(type: string, tab: NotifTab): boolean {
 
 /** Airbnb-like Notifications inbox */
 export function NotificationsPage() {
-  const { user } = useAuth();
+  const { user, isHostMode, setViewMode } = useAuth();
   const { m } = useI18n();
   const navigate = useNavigate();
   const [items, setItems] = useState<StaysNotification[]>([]);
@@ -69,6 +69,16 @@ export function NotificationsPage() {
       return;
     }
     const bookingId = Number(n.payload?.booking_id || 0);
+    if (n.type === 'leave_review' && bookingId) {
+      if (isHostLeaveReviewPrompt(n)) {
+        // Host booking pages require host view mode; otherwise RequireHost sends users away.
+        if (user?.is_host) await setViewMode('host');
+        navigate(`/host/bookings/${bookingId}?review=1`);
+      } else {
+        navigate(`/trips/${bookingId}?review=1`);
+      }
+      return;
+    }
     if ((n.type.startsWith('booking') || n.type.startsWith('payment')) && bookingId) {
       // Guest-facing types must open trip detail (payment CTA lives there), even if user is also a host.
       const guestFacing = new Set([
@@ -94,7 +104,7 @@ export function NotificationsPage() {
         navigate(`/trips/${bookingId}`);
         return;
       }
-      if (isHostNotif || user?.is_host) {
+      if (isHostNotif || isHostMode) {
         if (n.type === 'booking_request' || n.type === 'booking_instant') {
           navigate('/host/reservations');
           return;

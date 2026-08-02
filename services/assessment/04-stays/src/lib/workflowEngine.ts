@@ -120,6 +120,63 @@ export async function getWorkflow(
   return row.rows[0] ?? null;
 }
 
+/**
+ * Resume an open workflow for a draft listing, or create a new session attached to that draft.
+ * Prevents orphaning drafts when Save & Exit cleared localStorage and the dashboard links with ?draftId=.
+ */
+export async function resumeWorkflowForListing(
+  userId: number,
+  listingId: number,
+): Promise<WorkflowSessionRow> {
+  const listing = await pool.query<{
+    id: number;
+    host_id: number;
+    listing_status: string;
+    offering_type: string | null;
+  }>(
+    `SELECT id, host_id, listing_status, offering_type FROM stays.listings WHERE id = $1`,
+    [listingId],
+  );
+  const row = listing.rows[0];
+  if (!row) throw new WorkflowValidationError('Draft listing not found', 'INVALID_STEP');
+  if (Number(row.host_id) !== userId) {
+    throw new WorkflowValidationError('Forbidden', 'INVALID_STEP');
+  }
+  const status = String(row.listing_status ?? '');
+  if (status === 'deleted' || status === 'published') {
+    throw new WorkflowValidationError('Listing is not an editable draft', 'INVALID_STEP');
+  }
+
+  const existing = await pool.query<WorkflowSessionRow>(
+    `SELECT workflow_id, user_id, type, current_step, status, data, listing_id, created_at, updated_at
+     FROM stays.workflow_sessions
+     WHERE user_id = $1 AND listing_id = $2 AND status <> 'Completed'
+     ORDER BY updated_at DESC
+     LIMIT 1`,
+    [userId, listingId],
+  );
+  if (existing.rows[0]) return existing.rows[0];
+
+  const type: WorkflowType =
+    row.offering_type === 'experience' || row.offering_type === 'service'
+      ? row.offering_type
+      : 'home';
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const session = await insertSession(client, userId, type, 'offering', {}, listingId);
+    await client.query('COMMIT');
+    await registerFlowInstance(session, userId);
+    return session;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 export async function processNextStep(
   workflowId: string,
   userId: number,
@@ -433,6 +490,7 @@ export async function completeWorkflow(
   validateStepData('pricing', session.type, form);
   if (session.type === 'home') {
     validateStepData('availability', session.type, form);
+    validateStepData('photos', session.type, form);
   }
 
   if (!session.listing_id) {
@@ -444,6 +502,10 @@ export async function completeWorkflow(
      WHERE id = $1 AND host_id = $2`,
     [session.listing_id, userId],
   );
+
+  // Same as POST /listings/:id/publish — first-time publishers must become hosts
+  // so RequireHost does not lock them out of /host/* after publish.
+  await pool.query('UPDATE stays.users SET is_host = true WHERE id = $1', [userId]);
 
   await pool.query(
     `UPDATE stays.workflow_sessions SET status = 'Completed', updated_at = NOW() WHERE workflow_id = $1`,

@@ -136,6 +136,10 @@ export async function syncListingDraft(
     longitude: form.longitude,
     price_per_night: form.price_per_night,
     cleaning_fee: form.cleaning_fee,
+    weekend_price: form.weekend_price,
+    smart_pricing: Boolean(form.smart_pricing),
+    smart_pricing_min: form.smart_pricing_min || null,
+    smart_pricing_max: form.smart_pricing_max || null,
     max_guests: form.max_guests,
     bedrooms: form.bedrooms,
     beds: form.beds,
@@ -146,6 +150,8 @@ export async function syncListingDraft(
     cancellation_policy: form.cancellation_policy,
     blocked_dates: JSON.stringify(form.blocked_dates ?? []),
     available_from: form.available_from || null,
+    minimum_stay: form.min_nights ?? 1,
+    maximum_stay: form.max_nights ?? null,
     offering_type: offering,
     offering_profile: JSON.stringify(form.offering_profile ?? {}),
     pricing_model: offering === 'experience' ? 'per_person' : offering === 'service' ? 'flat_session' : 'per_night',
@@ -174,7 +180,11 @@ export async function syncListingDraft(
         instant_book = $19, cancellation_policy = $20, blocked_dates = $21::jsonb,
         available_from = $22::date, offering_type = $23, offering_profile = $24::jsonb,
         pricing_model = $25, service_area = $26::jsonb, service_types = $27::jsonb,
-        duration_minutes = $28, updated_at = NOW()
+        duration_minutes = $28,
+        weekend_price = $29, smart_pricing = $30,
+        smart_pricing_min = $31, smart_pricing_max = $32,
+        minimum_stay = $33, maximum_stay = $34,
+        updated_at = NOW()
       WHERE id = $1`,
       [
         listingId,
@@ -205,6 +215,12 @@ export async function syncListingDraft(
         payload.service_area,
         payload.service_types,
         payload.duration_minutes,
+        payload.weekend_price,
+        payload.smart_pricing,
+        payload.smart_pricing_min,
+        payload.smart_pricing_max,
+        payload.minimum_stay,
+        payload.maximum_stay,
       ],
     );
     return listingId;
@@ -216,8 +232,13 @@ export async function syncListingDraft(
       latitude, longitude, price_per_night, cleaning_fee, max_guests, bedrooms, beds, baths,
       amenities, photos, listing_status, is_active, instant_book, cancellation_policy,
       blocked_dates, available_from, offering_type, offering_profile, pricing_model,
-      service_area, service_types, duration_minutes
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::jsonb,'draft',false,$19,$20,$21::jsonb,$22::date,$23,$24::jsonb,$25,$26::jsonb,$27::jsonb,$28)
+      service_area, service_types, duration_minutes,
+      weekend_price, smart_pricing, smart_pricing_min, smart_pricing_max,
+      minimum_stay, maximum_stay
+    ) VALUES (
+      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::jsonb,'draft',false,$19,$20,$21::jsonb,$22::date,$23,$24::jsonb,$25,$26::jsonb,$27::jsonb,$28,
+      $29,$30,$31,$32,$33,$34
+    )
     RETURNING id`,
     [
       hostId,
@@ -248,6 +269,12 @@ export async function syncListingDraft(
       payload.service_area,
       payload.service_types,
       payload.duration_minutes,
+      payload.weekend_price,
+      payload.smart_pricing,
+      payload.smart_pricing_min,
+      payload.smart_pricing_max,
+      payload.minimum_stay,
+      payload.maximum_stay,
     ],
   );
   return row.rows[0]!.id;

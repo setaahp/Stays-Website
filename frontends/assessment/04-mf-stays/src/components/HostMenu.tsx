@@ -9,10 +9,10 @@ import { NavFlyout } from './NavFlyout';
  */
 export function HostMenu() {
   const { m } = useI18n();
-  const { user } = useAuth();
+  const { isHostMode } = useAuth();
   const unread = useBookingNotifBadge();
 
-  if (!user?.is_host) return null;
+  if (!isHostMode) return null;
 
   return (
     <NavFlyout label={m.nav.roleHost} badge={unread > 0}>

@@ -100,7 +100,7 @@ function Section({
 }
 
 export function ProfileDropdown() {
-  const { user, logout } = useAuth();
+  const { user, logout, isHostMode } = useAuth();
   const { m } = useI18n();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
@@ -161,7 +161,7 @@ export function ProfileDropdown() {
   if (!user) return null;
 
   const initial = (user.full_name || user.username || 'U').charAt(0).toUpperCase();
-  const isHost = Boolean(user.is_host);
+  const isHost = isHostMode;
   const close = () => setOpen(false);
   const isActive = (to: string) => pathMatches(pathname, to);
 
@@ -188,16 +188,16 @@ export function ProfileDropdown() {
   const accountItems: MenuItemDef[] = [
     { to: '/profile', label: 'پروفایل', icon: IconUser, active: isActive('/profile') },
     {
-      to: '/account/settings',
+      to: '/account-settings/personal-info',
       label: 'تنظیمات حساب',
       icon: IconSettings,
-      active: isActive('/account/settings'),
+      active: isActive('/account-settings'),
     },
     {
-      to: '/account/languages',
+      to: '/account-settings/languages',
       label: m.lang.title,
       icon: IconLanguages,
-      active: isActive('/account/languages'),
+      active: isActive('/account-settings/languages'),
     },
     { to: '/help', label: 'مرکز راهنما', icon: IconCircleHelp, active: isActive('/help') },
   ];
@@ -364,7 +364,7 @@ export function ProfileDropdown() {
               }}
             >
               <IconLogOut size={18} aria-hidden />
-              خروج
+              <span className="profile-dropdown__logout-label">خروج</span>
             </button>
           </div>
         </div>

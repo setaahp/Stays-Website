@@ -7,6 +7,16 @@ import { onProfileActivity } from '../lib/processHooks.js';
 
 const router = Router();
 
+const PROFILE_SELECT = `
+  id, email, username, full_name, avatar_url, is_host, email_verified, phone_verified,
+  identity_verified, phone, notification_prefs, created_at,
+  preferred_first_name, residential_address, mailing_address,
+  emergency_contact_name, emergency_contact_phone, show_read_receipts, deactivated_at,
+  COALESCE(profile_prompts, '{}'::jsonb) AS profile_prompts,
+  profile_intro,
+  COALESCE(travel_stamps, '{"show_public":true,"places":[null,null,null,null,null]}'::jsonb) AS travel_stamps
+`;
+
 function mapUser(row: Record<string, unknown>) {
   return {
     id: row.id,
@@ -18,7 +28,7 @@ function mapUser(row: Record<string, unknown>) {
 }
 
 router.post('/register', async (req, res) => {
-  const { email, password, full_name, username, is_host } = req.body as {
+  const { email, password, full_name, username } = req.body as {
     email?: string;
     password?: string;
     full_name?: string;
@@ -34,9 +44,9 @@ router.post('/register', async (req, res) => {
   try {
     const row = await pool.query(
       `INSERT INTO stays.users (email, password_hash, full_name, username, is_host)
-       VALUES ($1, $2, $3, $4, $5)
+       VALUES ($1, $2, $3, $4, false)
        RETURNING id, email, username, full_name, is_host`,
-      [email.trim().toLowerCase(), hash, full_name.trim(), finalUsername, !!is_host],
+      [email.trim().toLowerCase(), hash, full_name.trim(), finalUsername],
     );
     const user = row.rows[0];
     const token = signToken(user);
@@ -61,13 +71,16 @@ router.post('/login', async (req, res) => {
   }
   const lowered = identifier.toLowerCase();
   const row = await pool.query(
-    `SELECT id, email, username, password_hash, full_name, is_host FROM stays.users
+    `SELECT id, email, username, password_hash, full_name, is_host, deactivated_at FROM stays.users
      WHERE email = $1 OR LOWER(username) = $1 OR LOWER(full_name) = $1`,
     [lowered],
   );
   const user = row.rows[0];
   if (!user || !(await bcrypt.compare(password, user.password_hash))) {
     return res.status(401).json({ ok: false, error: 'Invalid credentials' });
+  }
+  if (user.deactivated_at) {
+    return res.status(403).json({ ok: false, error: 'Account deactivated' });
   }
   const token = signToken({
     id: user.id,
@@ -84,20 +97,44 @@ router.post('/login', async (req, res) => {
 });
 
 router.get('/me', requireAuth, async (req, res) => {
-  const row = await pool.query(
-    `SELECT id, email, username, full_name, avatar_url, is_host, email_verified, phone_verified,
-       identity_verified, phone, notification_prefs, created_at
-     FROM stays.users WHERE id = $1`,
-    [req.authUser!.id],
-  );
+  const row = await pool.query(`SELECT ${PROFILE_SELECT} FROM stays.users WHERE id = $1`, [
+    req.authUser!.id,
+  ]);
   return res.json({ ok: true, user: row.rows[0] });
 });
 
 router.put('/profile', requireAuth, async (req, res) => {
-  const { full_name, phone, notification_prefs } = req.body as {
+  const {
+    full_name,
+    phone,
+    notification_prefs,
+    preferred_first_name,
+    residential_address,
+    mailing_address,
+    emergency_contact_name,
+    emergency_contact_phone,
+    show_read_receipts,
+    avatar_url,
+    profile_prompts,
+    profile_intro,
+    travel_stamps,
+  } = req.body as {
     full_name?: string;
     phone?: string;
     notification_prefs?: { email?: boolean; sms?: boolean; in_app?: boolean };
+    preferred_first_name?: string | null;
+    residential_address?: string | null;
+    mailing_address?: string | null;
+    emergency_contact_name?: string | null;
+    emergency_contact_phone?: string | null;
+    show_read_receipts?: boolean;
+    avatar_url?: string | null;
+    profile_prompts?: Record<string, string | null | undefined> | null;
+    profile_intro?: string | null;
+    travel_stamps?: {
+      show_public?: boolean;
+      places?: Array<{ name?: string; country?: string; flag?: string } | null>;
+    } | null;
   };
 
   let prefsJson: string | null = null;
@@ -109,7 +146,52 @@ router.put('/profile', requireAuth, async (req, res) => {
     });
   }
 
-  const phoneVal = phone !== undefined ? phone.trim() : null;
+  let promptsJson: string | null = null;
+  let promptsDelete: string[] = [];
+  let promptsProvided = false;
+  if (profile_prompts && typeof profile_prompts === 'object') {
+    promptsProvided = true;
+    const cleaned: Record<string, string> = {};
+    for (const [k, v] of Object.entries(profile_prompts)) {
+      if (typeof k !== 'string' || !k.trim()) continue;
+      const key = k.trim();
+      const text = typeof v === 'string' ? v.trim() : '';
+      if (text) cleaned[key] = text.slice(0, 500);
+      else promptsDelete.push(key);
+    }
+    promptsJson = JSON.stringify(cleaned);
+  }
+
+  let stampsJson: string | null = null;
+  let stampsProvided = false;
+  if (travel_stamps && typeof travel_stamps === 'object') {
+    stampsProvided = true;
+    const placesIn = Array.isArray(travel_stamps.places) ? travel_stamps.places : [];
+    const places = Array.from({ length: 5 }, (_, i) => {
+      const p = placesIn[i];
+      if (!p || typeof p !== 'object') return null;
+      const name = typeof p.name === 'string' ? p.name.trim().slice(0, 120) : '';
+      if (!name) return null;
+      return {
+        name,
+        country: typeof p.country === 'string' ? p.country.trim().slice(0, 80) : '',
+        flag: typeof p.flag === 'string' ? p.flag.trim().slice(0, 8) : '',
+      };
+    });
+    stampsJson = JSON.stringify({
+      show_public: travel_stamps.show_public !== false,
+      places,
+    });
+  }
+
+  const phoneProvided = phone !== undefined;
+  const phoneVal = phoneProvided ? (phone?.trim() ?? '') : null;
+  const avatarProvided = avatar_url !== undefined;
+  const avatarVal = avatarProvided ? (typeof avatar_url === 'string' ? avatar_url.trim() || null : null) : null;
+  const introProvided = profile_intro !== undefined;
+  const introVal = introProvided
+    ? (typeof profile_intro === 'string' ? profile_intro.trim().slice(0, 500) || null : null)
+    : null;
 
   const row = await pool.query(
     `UPDATE stays.users SET
@@ -120,20 +202,92 @@ router.put('/profile', requireAuth, async (req, res) => {
         ELSE phone_verified
       END,
       notification_prefs = COALESCE($5::jsonb, notification_prefs),
+      preferred_first_name = CASE WHEN $6::boolean THEN $7 ELSE preferred_first_name END,
+      residential_address = CASE WHEN $8::boolean THEN $9 ELSE residential_address END,
+      mailing_address = CASE WHEN $10::boolean THEN $11 ELSE mailing_address END,
+      emergency_contact_name = CASE WHEN $12::boolean THEN $13 ELSE emergency_contact_name END,
+      emergency_contact_phone = CASE WHEN $14::boolean THEN $15 ELSE emergency_contact_phone END,
+      show_read_receipts = COALESCE($16, show_read_receipts),
+      avatar_url = CASE WHEN $17::boolean THEN $18 ELSE avatar_url END,
+      profile_prompts = CASE
+        WHEN $19::boolean THEN
+          (COALESCE(profile_prompts, '{}'::jsonb) || COALESCE($20::jsonb, '{}'::jsonb))
+            - COALESCE($21::text[], ARRAY[]::text[])
+        ELSE profile_prompts
+      END,
+      profile_intro = CASE WHEN $22::boolean THEN $23 ELSE profile_intro END,
+      travel_stamps = CASE WHEN $24::boolean THEN COALESCE($25::jsonb, travel_stamps) ELSE travel_stamps END,
       email_verified = COALESCE(email_verified, false)
      WHERE id = $1
-     RETURNING id, email, username, full_name, avatar_url, is_host, email_verified, phone_verified,
-       identity_verified, phone, notification_prefs`,
+     RETURNING ${PROFILE_SELECT}`,
     [
       req.authUser!.id,
       full_name?.trim() ?? null,
-      phone !== undefined,
+      phoneProvided,
       phoneVal,
       prefsJson,
+      preferred_first_name !== undefined,
+      preferred_first_name?.trim() || null,
+      residential_address !== undefined,
+      residential_address?.trim() || null,
+      mailing_address !== undefined,
+      mailing_address?.trim() || null,
+      emergency_contact_name !== undefined,
+      emergency_contact_name?.trim() || null,
+      emergency_contact_phone !== undefined,
+      emergency_contact_phone?.trim() || null,
+      show_read_receipts !== undefined ? show_read_receipts : null,
+      avatarProvided,
+      avatarVal,
+      promptsProvided,
+      promptsJson ?? '{}',
+      promptsDelete,
+      introProvided,
+      introVal,
+      stampsProvided,
+      stampsJson,
     ],
   );
   onProfileActivity(req.authUser!.id, 'PROFILE_UPDATE', 'profile_edit');
   return res.json({ ok: true, user: row.rows[0] });
+});
+
+router.put('/password', requireAuth, async (req, res) => {
+  const { current_password, new_password, confirm_password } = req.body as {
+    current_password?: string;
+    new_password?: string;
+    confirm_password?: string;
+  };
+  if (!current_password || !new_password || !confirm_password) {
+    return res.status(400).json({ ok: false, error: 'current_password, new_password, confirm_password required' });
+  }
+  if (new_password !== confirm_password) {
+    return res.status(400).json({ ok: false, error: 'New passwords do not match' });
+  }
+  if (new_password.length < 6) {
+    return res.status(400).json({ ok: false, error: 'Password must be at least 6 characters' });
+  }
+  const row = await pool.query(`SELECT password_hash FROM stays.users WHERE id = $1`, [req.authUser!.id]);
+  const user = row.rows[0];
+  if (!user || !(await bcrypt.compare(current_password, user.password_hash))) {
+    return res.status(401).json({ ok: false, error: 'Current password is incorrect' });
+  }
+  const hash = await bcrypt.hash(new_password, 10);
+  await pool.query(`UPDATE stays.users SET password_hash = $2 WHERE id = $1`, [req.authUser!.id, hash]);
+  onProfileActivity(req.authUser!.id, 'PROFILE_UPDATE', 'password_change');
+  return res.json({ ok: true });
+});
+
+router.post('/deactivate', requireAuth, async (req, res) => {
+  const { confirmation } = req.body as { confirmation?: string };
+  const me = await pool.query(`SELECT email FROM stays.users WHERE id = $1`, [req.authUser!.id]);
+  const email = String(me.rows[0]?.email ?? '').toLowerCase();
+  if (!confirmation?.trim() || confirmation.trim().toLowerCase() !== email) {
+    return res.status(400).json({ ok: false, error: 'Type your email address to confirm deactivation' });
+  }
+  await pool.query(`UPDATE stays.users SET deactivated_at = NOW() WHERE id = $1`, [req.authUser!.id]);
+  onProfileActivity(req.authUser!.id, 'PROFILE_UPDATE', 'account_deactivate');
+  return res.json({ ok: true });
 });
 
 /**
@@ -163,10 +317,6 @@ router.post('/verify', requireAuth, async (req, res) => {
     phone = true;
   }
 
-  if (identity) {
-    // Guests may verify government ID at checkout; hosts also use this for trust.
-  }
-
   await pool.query(
     `UPDATE stays.users SET
       email_verified = CASE WHEN $2 THEN true ELSE email_verified END,
@@ -181,12 +331,7 @@ router.post('/verify', requireAuth, async (req, res) => {
     identity ? 'verify_identity' : email && phone ? 'verify_contact' : 'verify_partial',
   );
 
-  const me = await pool.query(
-    `SELECT id, email, username, full_name, avatar_url, is_host, email_verified, phone_verified,
-       identity_verified, phone, notification_prefs
-     FROM stays.users WHERE id = $1`,
-    [req.authUser!.id],
-  );
+  const me = await pool.query(`SELECT ${PROFILE_SELECT} FROM stays.users WHERE id = $1`, [req.authUser!.id]);
   return res.json({
     ok: true,
     message: 'Demo verification applied',
@@ -194,65 +339,19 @@ router.post('/verify', requireAuth, async (req, res) => {
   });
 });
 
-/** Demo/testing — switch between guest and host sandbox accounts */
-router.post('/demo-switch', async (req, res) => {
-  const role = (req.body as { role?: string }).role === 'host' ? 'host' : 'guest';
-  const wantHost = role === 'host';
-
-  const usernameCandidates = wantHost
-    ? ['demo_host', 'user_host_01']
-    : ['demo_guest', 'user_guest_01'];
-  const emailCandidates = wantHost
-    ? ['host@stays.demo', 'host@test.stays.sandbox']
-    : ['guest@stays.demo', 'guest@test.stays.sandbox'];
-
-  let user: Record<string, unknown> | undefined;
-
-  for (const username of usernameCandidates) {
-    const row = await pool.query(
-      `SELECT id, email, username, password_hash, full_name, is_host FROM stays.users
-       WHERE username = $1 LIMIT 1`,
-      [username],
-    );
-    if (row.rows[0]) {
-      user = row.rows[0];
-      break;
-    }
-  }
-
-  if (!user) {
-    for (const email of emailCandidates) {
-      const row = await pool.query(
-        `SELECT id, email, username, password_hash, full_name, is_host FROM stays.users
-         WHERE email = $1 LIMIT 1`,
-        [email],
-      );
-      if (row.rows[0]) {
-        user = row.rows[0];
-        break;
-      }
-    }
-  }
-
-  if (!user) {
-    return res.status(404).json({ ok: false, error: 'Demo user not found — restart stays API to seed' });
-  }
-
-  if (Boolean(user.is_host) !== wantHost) {
-    await pool.query('UPDATE stays.users SET is_host = $1 WHERE id = $2', [wantHost, user.id]);
-    user = { ...user, is_host: wantHost };
-  }
-
-  const token = signToken({
-    id: user.id as number,
-    email: user.email as string,
-    full_name: user.full_name as string,
-    is_host: user.is_host as boolean,
-  });
+/**
+ * @deprecated No-op for role flip. is_host is set only on listing publish
+ * (completeWorkflow / POST /listings/:id/publish / POST /listings create-published).
+ */
+router.post('/enable-host', requireAuth, async (req, res) => {
+  const me = await pool.query(`SELECT ${PROFILE_SELECT} FROM stays.users WHERE id = $1`, [
+    req.authUser!.id,
+  ]);
   return res.json({
     ok: true,
-    token,
-    user: mapUser(user),
+    user: me.rows[0],
+    deprecated: true,
+    message: 'Use listing publish to become a host; is_host was not changed',
   });
 });
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { staysApi, type Listing, type Review } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -33,7 +33,7 @@ import {
   type AvailabilityModel,
 } from '../bookingCalendar';
 import { pushRecentListing } from '../utils/recentListings';
-import { ensureGuestBooker } from '../utils/ensureGuestBooker';
+import { assertNotSelfBook } from '../utils/assertNotSelfBook';
 import { ensureVerifiedGuest, currentVerifiedUser } from '../utils/ensureVerifiedGuest';
 import { ensureGalleryPhotos } from '../utils/ensureGalleryPhotos';
 import { localizeStaySelectionError } from '../utils/localizeStaySelectionError';
@@ -43,15 +43,46 @@ import {
   deriveBedroomCards,
   deriveListingHighlights,
   hostYearsCount,
+  isGuestFavorite,
   isSuperhost,
+  propertyTypeLabel,
 } from '../utils/listingDetail';
+import {
+  bookingSourceFromQuery,
+  rememberBookingSource,
+} from '../utils/bookingSource';
+
+function GuestFavoriteLaurels() {
+  return (
+    <span className="zw-detail-gf-inline__laurels" aria-hidden>
+      <svg viewBox="0 0 40 64" width="22" height="34">
+        <path
+          fill="currentColor"
+          d="M20 60c-1.2-6.5-3.8-12-7.2-17.2-2.8-4.2-5.8-7.8-7.6-12.2C3.2 25.8 3 20.2 5.4 15.4c2-3.8 5.4-6.6 9.4-7.6-1.8 3.2-2.4 6.8-1.6 10.2.8 3.6 2.8 6.8 5.2 9.6 2.8 3.4 5.4 7 7 11.2 1.4 3.6 2 7.6 1.6 11.6-.2 3.2-.8 6.4-2 9.6h-5z"
+        />
+      </svg>
+      <svg viewBox="0 0 40 64" width="22" height="34" className="is-flip">
+        <path
+          fill="currentColor"
+          d="M20 60c-1.2-6.5-3.8-12-7.2-17.2-2.8-4.2-5.8-7.8-7.6-12.2C3.2 25.8 3 20.2 5.4 15.4c2-3.8 5.4-6.6 9.4-7.6-1.8 3.2-2.4 6.8-1.6 10.2.8 3.6 2.8 6.8 5.2 9.6 2.8 3.4 5.4 7 7 11.2 1.4 3.6 2 7.6 1.6 11.6-.2 3.2-.8 6.4-2 9.6h-5z"
+        />
+      </svg>
+    </span>
+  );
+}
 
 export function ListingDetailPage() {
-  const { m, t } = useI18n();
+  const { m, t, locale } = useI18n();
   const { formatPrice } = useCurrency();
   const { id } = useParams();
-  const { user, switchDemoRole } = useAuth();
+  const [searchParams] = useSearchParams();
+  const { user } = useAuth();
   const nav = useNavigate();
+
+  useEffect(() => {
+    const from = bookingSourceFromQuery(searchParams.get('from'));
+    if (from) rememberBookingSource(from);
+  }, [searchParams]);
   const [listing, setListing] = useState<Listing | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [checkIn, setCheckIn] = useState('');
@@ -78,8 +109,9 @@ export function ListingDetailPage() {
 
   useEffect(() => {
     if (!id) return;
+    const from = bookingSourceFromQuery(searchParams.get('from')) ?? undefined;
     staysApi
-      .getListing(Number(id))
+      .getListing(Number(id), from ? { from } : undefined)
       .then((r) => {
         setListing(r.data);
         setReviews(r.reviews);
@@ -191,9 +223,9 @@ export function ListingDetailPage() {
     setBooking(true);
     setError(null);
     try {
-      const guestOk = await ensureGuestBooker(listing.host_id, user, switchDemoRole);
-      if (!guestOk.ok) {
-        setError(guestOk.error);
+      const selfBookOk = assertNotSelfBook(listing.host_id, user.id, m.detail.cannotBookOwnListing);
+      if (!selfBookOk.ok) {
+        setError(selfBookOk.error);
         return;
       }
       const booker = await currentVerifiedUser(user);
@@ -232,9 +264,9 @@ export function ListingDetailPage() {
     setBooking(true);
     setError(null);
     try {
-      const guestOk = await ensureGuestBooker(listing.host_id, user, switchDemoRole);
-      if (!guestOk.ok) {
-        setError(guestOk.error);
+      const selfBookOk = assertNotSelfBook(listing.host_id, user.id, m.detail.cannotBookOwnListing);
+      if (!selfBookOk.ok) {
+        setError(selfBookOk.error);
         return;
       }
       const booker = await currentVerifiedUser(user);
@@ -273,9 +305,9 @@ export function ListingDetailPage() {
     setBooking(true);
     setError(null);
     try {
-      const guestOk = await ensureGuestBooker(listing.host_id, user, switchDemoRole);
-      if (!guestOk.ok) {
-        setError(guestOk.error);
+      const selfBookOk = assertNotSelfBook(listing.host_id, user.id, m.detail.cannotBookOwnListing);
+      if (!selfBookOk.ok) {
+        setError(selfBookOk.error);
         return;
       }
       const q = new URLSearchParams({
@@ -315,6 +347,25 @@ export function ListingDetailPage() {
   const bedroomCards = isHome ? deriveBedroomCards(listing) : [];
   const superhost = isSuperhost(host);
   const hostYears = host ? hostYearsCount(host) : 0;
+  const guestFavorite = isGuestFavorite({
+    avg_rating: listing.avg_rating,
+    review_count: listing.review_count ?? reviews.length,
+  });
+  const entireTitle = isHome
+    ? t(m.detail.entirePlaceIn, {
+        type: propertyTypeLabel(listing.property_type || 'house', locale),
+        city: listing.city,
+        country: listing.country,
+      })
+    : listing.title;
+  const capacityLine = isHome
+    ? [
+        `${listing.max_guests} ${m.detail.guests}`,
+        `${listing.bedrooms} ${m.detail.bedrooms}`,
+        `${listing.beds} ${m.detail.beds}`,
+        `${listing.baths} ${m.detail.baths}`,
+      ].join(' · ')
+    : null;
 
   const priceUnit = isExperience
     ? m.detail.perPerson
@@ -378,7 +429,7 @@ export function ListingDetailPage() {
           cleaningFee={listing.cleaning_fee ?? 0}
           maxGuests={listing.max_guests}
           avgRating={listing.avg_rating}
-          reviewCount={reviews.length}
+          reviewCount={listing.review_count ?? reviews.length}
           cancellationPolicy={listing.cancellation_policy}
           checkIn={checkIn}
           checkOut={checkOut}
@@ -410,32 +461,29 @@ export function ListingDetailPage() {
       <div className="zw-detail__shell">
         <header className="zw-detail__header">
           <div className="zw-detail__header-main">
-            <h1 className="zw-detail__title">{listing.title}</h1>
-            <div className="zw-detail__meta">
-              {listing.avg_rating ? (
-                <a href="#reviews" className="zw-detail__meta-link">
-                  ★ {Number(listing.avg_rating).toFixed(1)}
-                  {reviews.length > 0 && (
-                    <>
-                      {' '}
-                      · <span className="zw-detail__reviews-link">{t(m.detail.reviewsCount, { count: reviews.length })}</span>
-                    </>
-                  )}
+            {!isHome && <h1 className="zw-detail__title">{listing.title}</h1>}
+            {isHome && <h1 className="zw-detail__title zw-detail__title--listing-name">{listing.title}</h1>}
+            {!isHome && (
+              <div className="zw-detail__meta">
+                {listing.avg_rating ? (
+                  <a href="#reviews" className="zw-detail__meta-link">
+                    ★ {Number(listing.avg_rating).toFixed(1)}
+                    {reviews.length > 0 && (
+                      <>
+                        {' '}
+                        · <span className="zw-detail__reviews-link">{t(m.detail.reviewsCount, { count: reviews.length })}</span>
+                      </>
+                    )}
+                  </a>
+                ) : (
+                  <span className="muted">{m.card.noRating}</span>
+                )}
+                <span aria-hidden>·</span>
+                <a href="#location" className="zw-detail__meta-link">
+                  {cityLine}
                 </a>
-              ) : (
-                <span className="muted">{m.card.noRating}</span>
-              )}
-              {superhost && (
-                <>
-                  <span aria-hidden>·</span>
-                  <span className="zw-detail__superhost">{m.card.badgeSuperhost}</span>
-                </>
-              )}
-              <span aria-hidden>·</span>
-              <a href="#location" className="zw-detail__meta-link">
-                {cityLine}
-              </a>
-            </div>
+              </div>
+            )}
           </div>
           <DetailShareSave
             listingId={listing.id}
@@ -451,39 +499,83 @@ export function ListingDetailPage() {
 
         <div className="zw-detail__body">
           <main className="detail-main">
-            <section className="detail-section zw-detail__host-intro">
-              {host && (
-                <Link to={`/host/${host.id}`} className="zw-detail__host-avatar" aria-hidden>
-                  {host.avatar_url ? (
-                    <img src={host.avatar_url} alt="" />
-                  ) : (
-                    <span>{host.full_name.charAt(0)}</span>
-                  )}
-                </Link>
-              )}
-              <div>
-                <h2 className="zw-detail__summary-title">{t(m.detail.hostedBy, { name: hostName })}</h2>
-                <p className="zw-detail__host-sub muted">
-                  {superhost && `${m.card.badgeSuperhost} · `}
-                  {hostYears > 0 ? t(m.detail.yearsHosting, { count: hostYears }) : m.detail.newHost}
-                </p>
-                <p className="zw-detail__stats">
-                  {isHome ? (
-                    <>
-                      {listing.max_guests} {m.detail.guests} · {listing.bedrooms} {m.detail.bedrooms} ·{' '}
-                      {listing.beds} {m.detail.beds} · {listing.baths} {m.detail.baths}
-                    </>
-                  ) : isExperience ? (
-                    <>
-                      تا {listing.max_guests} مهمان
-                      {listing.duration_minutes ? ` · ${listing.duration_minutes} دقیقه` : ''}
-                    </>
-                  ) : (
-                    <>خدمت در محل · از {formatPrice(priceAmount)}</>
-                  )}
-                </p>
-              </div>
-            </section>
+            {isHome && (
+              <section className="detail-section zw-detail__summary">
+                <h2 className="zw-detail__summary-title">{entireTitle}</h2>
+                {capacityLine ? <p className="zw-detail__capacity muted">{capacityLine}</p> : null}
+
+                {guestFavorite && listing.avg_rating != null && (
+                  <div className="zw-detail-gf-banner">
+                    <div className="zw-detail-gf-banner__fav">
+                      <GuestFavoriteLaurels />
+                      <div>
+                        <strong>{m.filtersModal.guestFavorite}</strong>
+                        <p className="muted">{m.detail.guestFavoriteBannerHint}</p>
+                      </div>
+                    </div>
+                    <a href="#reviews" className="zw-detail-gf-banner__rating">
+                      <span className="zw-detail-gf-banner__score">{Number(listing.avg_rating).toFixed(2)}</span>
+                      <span className="zw-detail-gf-banner__stars" aria-hidden>
+                        {'★★★★★'}
+                      </span>
+                      <span className="zw-detail-gf-banner__count">
+                        {t(m.detail.reviewsCount, { count: listing.review_count ?? reviews.length })}
+                      </span>
+                    </a>
+                  </div>
+                )}
+
+                {host && (
+                  <div className="zw-detail__host-intro">
+                    <Link to={`/host/${host.id}`} className="zw-detail__host-avatar" aria-hidden>
+                      {host.avatar_url ? (
+                        <img src={host.avatar_url} alt="" />
+                      ) : (
+                        <span>{host.full_name.charAt(0)}</span>
+                      )}
+                    </Link>
+                    <div>
+                      <p className="zw-detail__host-name">{t(m.detail.hostedBy, { name: hostName })}</p>
+                      <p className="zw-detail__host-sub muted">
+                        {superhost && `${m.card.badgeSuperhost} · `}
+                        {hostYears > 0 ? t(m.detail.yearsHosting, { count: hostYears }) : m.detail.newHost}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {!isHome && (
+              <section className="detail-section zw-detail__host-intro">
+                {host && (
+                  <Link to={`/host/${host.id}`} className="zw-detail__host-avatar" aria-hidden>
+                    {host.avatar_url ? (
+                      <img src={host.avatar_url} alt="" />
+                    ) : (
+                      <span>{host.full_name.charAt(0)}</span>
+                    )}
+                  </Link>
+                )}
+                <div>
+                  <h2 className="zw-detail__summary-title">{t(m.detail.hostedBy, { name: hostName })}</h2>
+                  <p className="zw-detail__host-sub muted">
+                    {superhost && `${m.card.badgeSuperhost} · `}
+                    {hostYears > 0 ? t(m.detail.yearsHosting, { count: hostYears }) : m.detail.newHost}
+                  </p>
+                  <p className="zw-detail__stats">
+                    {isExperience ? (
+                      <>
+                        تا {listing.max_guests} مهمان
+                        {listing.duration_minutes ? ` · ${listing.duration_minutes} دقیقه` : ''}
+                      </>
+                    ) : (
+                      <>خدمت در محل · از {formatPrice(priceAmount)}</>
+                    )}
+                  </p>
+                </div>
+              </section>
+            )}
 
             {isHome && highlights.length > 0 && (
               <section className="detail-section zw-detail__highlights-section">
@@ -498,9 +590,14 @@ export function ListingDetailPage() {
             <ListingAmenitiesPanel amenities={listing.amenities} />
 
             {isHome && (
-              <section className="detail-section" id="calendar">
-                <h2>{m.detail.calendar}</h2>
-                <p className="muted detail-calendar-hint">{m.detail.calendarHint}</p>
+              <section className="detail-section zw-detail__inline-calendar" id="calendar">
+                <h2 className="zw-detail__calendar-heading">
+                  {checkIn && checkOut
+                    ? t(m.detail.nightsSelected, { count: nights })
+                    : checkIn
+                      ? m.detail.selectCheckOut
+                      : m.detail.selectCheckIn}
+                </h2>
                 <div className="detail-calendar-wrap">
                   <AvailabilityCalendar
                     year={calYear}
@@ -508,7 +605,6 @@ export function ListingDetailPage() {
                     months={2}
                     model={availModel}
                     variant="guest"
-                    showLegend
                     selectable
                     onMonthChange={(y, mo) => {
                       setCalYear(y);
@@ -519,9 +615,15 @@ export function ListingDetailPage() {
                     onSelectDate={onSelectDate}
                   />
                 </div>
-                {nights > 0 && (
-                  <p className="zw-detail-calendar-summary">{t(m.detail.nightsSelected, { count: nights })}</p>
+                {(checkIn || checkOut) && (
+                  <div className="zw-detail__calendar-clear">
+                    <button type="button" className="zw-detail-link-btn" onClick={clearDateSelection}>
+                      {m.detail.clearDates}
+                    </button>
+                  </div>
                 )}
+                {/* Sticky booking card stops once this marker leaves the sticky zone */}
+                <div className="zw-detail__sticky-end" id="booking-sticky-end" aria-hidden />
               </section>
             )}
 
@@ -543,53 +645,107 @@ export function ListingDetailPage() {
               </section>
             )}
 
-            <ListingReviewsSection
-              reviews={reviews}
-              avgRating={listing.avg_rating}
-              hostCategories={host?.category_averages}
-            />
+            {!isHome && (
+              <>
+                <ListingReviewsSection
+                  reviews={reviews}
+                  avgRating={listing.avg_rating}
+                  hostCategories={host?.category_averages}
+                  guestFavorite={guestFavorite}
+                  amenities={listing.amenities}
+                />
 
-            <section className="detail-section" id="location">
-              <h2>{m.detail.location}</h2>
-              <p className="muted zw-detail__loc-line">{cityLine}</p>
-              <p className="muted zw-detail__loc-hint">{m.detail.locationHidden}</p>
-              {listing.latitude != null && listing.longitude != null ? (
-                <div className="zw-detail-map">
-                  <DetailLocationMap latitude={Number(listing.latitude)} longitude={Number(listing.longitude)} />
-                </div>
-              ) : (
-                <div className="location-blur">
-                  <div className="location-blur__map" />
-                </div>
-              )}
-              <p className="zw-detail-neighborhood">
-                <strong>{m.detail.neighborhood}</strong>
-                {listing.description && (
-                  <span className="detail-body">{listing.description.split('.')[0]}.</span>
+                <section className="detail-section" id="location">
+                  <h2>{m.detail.location}</h2>
+                  <p className="muted zw-detail__loc-line">{cityLine}</p>
+                  <p className="muted zw-detail__loc-hint">{m.detail.locationHidden}</p>
+                  {listing.latitude != null && listing.longitude != null ? (
+                    <div className="zw-detail-map">
+                      <DetailLocationMap latitude={Number(listing.latitude)} longitude={Number(listing.longitude)} />
+                    </div>
+                  ) : (
+                    <div className="location-blur">
+                      <div className="location-blur__map" />
+                    </div>
+                  )}
+                  <p className="zw-detail-neighborhood">
+                    <strong>{m.detail.neighborhood}</strong>
+                    {listing.description && (
+                      <span className="detail-body">{listing.description.split('.')[0]}.</span>
+                    )}
+                  </p>
+                </section>
+
+                {host && (
+                  <ListingHostSection
+                    host={host}
+                    listingId={listing.id}
+                    hostId={listing.host_id}
+                    reviewCount={reviews.length}
+                  />
                 )}
-              </p>
-            </section>
 
-            {host && (
-              <ListingHostSection
-                host={host}
-                listingId={listing.id}
-                hostId={listing.host_id}
-                reviewCount={reviews.length}
-              />
+                <ListingCancellation listing={listing} />
+
+                <ListingSafety amenities={listing.amenities} />
+              </>
             )}
-
-            {isHome && <ListingHouseRules listing={listing} />}
-
-            <ListingCancellation listing={listing} />
-
-            <ListingSafety amenities={listing.amenities} />
           </main>
 
           <aside className="zw-detail__aside">
             <div className="zw-detail__aside-stick">{bookingPanel}</div>
           </aside>
         </div>
+
+        {isHome && (
+          <div className="zw-detail__body zw-detail__body--continue">
+            <main className="detail-main">
+              <ListingReviewsSection
+                reviews={reviews}
+                avgRating={listing.avg_rating}
+                hostCategories={host?.category_averages}
+                guestFavorite={guestFavorite}
+                amenities={listing.amenities}
+              />
+
+              <section className="detail-section" id="location">
+                <h2>{m.detail.location}</h2>
+                <p className="muted zw-detail__loc-line">{cityLine}</p>
+                <p className="muted zw-detail__loc-hint">{m.detail.locationHidden}</p>
+                {listing.latitude != null && listing.longitude != null ? (
+                  <div className="zw-detail-map">
+                    <DetailLocationMap latitude={Number(listing.latitude)} longitude={Number(listing.longitude)} />
+                  </div>
+                ) : (
+                  <div className="location-blur">
+                    <div className="location-blur__map" />
+                  </div>
+                )}
+                <p className="zw-detail-neighborhood">
+                  <strong>{m.detail.neighborhood}</strong>
+                  {listing.description && (
+                    <span className="detail-body">{listing.description.split('.')[0]}.</span>
+                  )}
+                </p>
+              </section>
+
+              {host && (
+                <ListingHostSection
+                  host={host}
+                  listingId={listing.id}
+                  hostId={listing.host_id}
+                  reviewCount={reviews.length}
+                />
+              )}
+
+              <ListingHouseRules listing={listing} />
+
+              <ListingCancellation listing={listing} />
+
+              <ListingSafety amenities={listing.amenities} />
+            </main>
+          </div>
+        )}
 
         {nearby.length > 0 && (
           <section className="zw-detail__nearby">

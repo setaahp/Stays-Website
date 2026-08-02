@@ -19,6 +19,10 @@ export function SignupPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (params.get('intent') === 'host') setIsHost(true);
+  }, [params]);
+
+  useEffect(() => {
     if (!refCode || referHitDone.current) return;
     const key = `${REF_HIT_KEY}:${refCode.toUpperCase()}`;
     if (sessionStorage.getItem(key)) return;
@@ -38,9 +42,9 @@ export function SignupPage() {
         password,
         full_name: fullName,
         username: username.trim() || undefined,
-        is_host: isHost,
+        // is_host is set only after first listing publish — not at signup.
       });
-      nav('/');
+      nav(isHost || params.get('intent') === 'host' ? '/host/new-listing' : '/');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'ثبت‌نام انجام نشد؛ دوباره تلاش کن.');
     }

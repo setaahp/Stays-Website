@@ -1,12 +1,21 @@
+import { useEffect } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/LocaleContext';
 
-/** Host-only pages: guests are sent home; anonymous users see login. */
+/** Host-only pages: requires host mode + is_host capability. */
 export function RequireHost({ children }: { children: ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, viewMode, setViewMode } = useAuth();
   const { m } = useI18n();
+
+  // Deep links (e.g. leave_review → /host/bookings/:id) may arrive while still in guest
+  // chrome. Enter host mode instead of bouncing to home / become-host.
+  useEffect(() => {
+    if (user?.is_host && viewMode !== 'host') {
+      void setViewMode('host');
+    }
+  }, [user?.is_host, viewMode, setViewMode]);
 
   if (loading) {
     return (
@@ -27,7 +36,15 @@ export function RequireHost({ children }: { children: ReactNode }) {
   }
 
   if (!user.is_host) {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/host/new-listing" replace />;
+  }
+
+  if (viewMode !== 'host') {
+    return (
+      <div className="container page">
+        <p className="muted">{m.detail.loading}</p>
+      </div>
+    );
   }
 
   return <>{children}</>;

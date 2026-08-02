@@ -4,7 +4,7 @@ import { isContactVerified } from '../components/VerificationBadges';
 /**
  * Soft gate before booking when host requires verified guests.
  * Backend still enforces GUEST_NOT_VERIFIED.
- * Pass the latest auth user (re-fetch after demo role switch if needed).
+ * Pass the latest auth user (re-fetch after profile updates if needed).
  */
 export function ensureVerifiedGuest(
   requireVerified: boolean | undefined,

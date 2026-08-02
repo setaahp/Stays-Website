@@ -194,11 +194,31 @@ CREATE TABLE IF NOT EXISTS stays.messages (
   moderated BOOLEAN NOT NULL DEFAULT true,
   blocked_reason TEXT,
   booking_confirmed BOOLEAN NOT NULL DEFAULT false,
+  message_kind VARCHAR(20) NOT NULL DEFAULT 'user',
+  system_code VARCHAR(64),
+  attachment_url TEXT,
+  read_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_messages_listing ON stays.messages(listing_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_messages_participants ON stays.messages(listing_id, sender_id, recipient_id);
+
+ALTER TABLE stays.messages ADD COLUMN IF NOT EXISTS message_kind VARCHAR(20) NOT NULL DEFAULT 'user';
+ALTER TABLE stays.messages ADD COLUMN IF NOT EXISTS system_code VARCHAR(64);
+ALTER TABLE stays.messages ADD COLUMN IF NOT EXISTS attachment_url TEXT;
+ALTER TABLE stays.messages ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;
+
+CREATE TABLE IF NOT EXISTS stays.message_typing (
+  listing_id INTEGER NOT NULL REFERENCES stays.listings(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES stays.users(id) ON DELETE CASCADE,
+  peer_id INTEGER NOT NULL REFERENCES stays.users(id) ON DELETE CASCADE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (listing_id, user_id, peer_id)
+);
+
+ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS checkout_reminder_sent_at TIMESTAMPTZ;
+ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS review_reminder_sent_at TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS stays.booking_locks (
   id SERIAL PRIMARY KEY,
@@ -270,6 +290,12 @@ ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS advance_notice_days INTEGER;
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS allow_same_day_booking BOOLEAN;
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS booking_window_days INTEGER;
 
+-- Wizard pricing extras
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS weekend_price INTEGER;
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS smart_pricing BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS smart_pricing_min INTEGER;
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS smart_pricing_max INTEGER;
+
 -- Buffer nights after a stay before the next booking can start (NULL = inherit / 0)
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS preparation_time_days INTEGER;
 
@@ -277,6 +303,8 @@ ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS preparation_time_days INTEGE
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS ical_import_url TEXT;
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS ical_export_token VARCHAR(64);
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS ical_last_synced_at TIMESTAMPTZ;
+-- Nights currently blocked by the last successful external iCal pull (replaced on each sync)
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS ical_blocked_dates JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_listings_ical_export_token
   ON stays.listings (ical_export_token) WHERE ical_export_token IS NOT NULL;
@@ -291,6 +319,16 @@ ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS notification_prefs JSONB NOT NU
 ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS refer_code VARCHAR(40);
 ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS refer_success_count INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS preferred_first_name VARCHAR(255);
+ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS residential_address TEXT;
+ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS mailing_address TEXT;
+ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS emergency_contact_name VARCHAR(255);
+ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS emergency_contact_phone VARCHAR(40);
+ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS show_read_receipts BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS deactivated_at TIMESTAMPTZ;
+ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS profile_prompts JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS profile_intro TEXT;
+ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS travel_stamps JSONB NOT NULL DEFAULT '{"show_public":true,"places":[null,null,null,null,null]}'::jsonb;
 
 ALTER TABLE stays.wishlist_collections ADD COLUMN IF NOT EXISTS share_token VARCHAR(64);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_wishlist_share_token
@@ -390,6 +428,31 @@ CREATE INDEX IF NOT EXISTS idx_bookings_payment_deadline
   ON stays.bookings (payment_deadline) WHERE payment_deadline IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_bookings_status ON stays.bookings (status);
 
+ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS decline_reason VARCHAR(64);
+ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS decline_note TEXT;
+
+-- Host pre-approve for inquiry guests (discounted hold without a guest request)
+CREATE TABLE IF NOT EXISTS stays.preapprovals (
+  id SERIAL PRIMARY KEY,
+  listing_id INTEGER NOT NULL REFERENCES stays.listings(id) ON DELETE CASCADE,
+  host_id INTEGER NOT NULL REFERENCES stays.users(id) ON DELETE CASCADE,
+  guest_id INTEGER NOT NULL REFERENCES stays.users(id) ON DELETE CASCADE,
+  check_in DATE NOT NULL,
+  check_out DATE NOT NULL,
+  guests INTEGER NOT NULL DEFAULT 1,
+  offer_price INTEGER NOT NULL,
+  message TEXT NOT NULL DEFAULT '',
+  status VARCHAR(20) NOT NULL DEFAULT 'active',
+  expires_at TIMESTAMPTZ NOT NULL,
+  lock_id INTEGER REFERENCES stays.booking_locks(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT preapprovals_dates_chk CHECK (check_out > check_in),
+  CONSTRAINT preapprovals_status_chk CHECK (status IN ('active', 'accepted', 'expired', 'cancelled'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_preapprovals_guest ON stays.preapprovals(guest_id, status, expires_at);
+CREATE INDEX IF NOT EXISTS idx_preapprovals_listing ON stays.preapprovals(listing_id, status);
+
 CREATE TABLE IF NOT EXISTS stays.cohost_invites (
   id SERIAL PRIMARY KEY,
   host_id INTEGER NOT NULL REFERENCES stays.users(id) ON DELETE CASCADE,
@@ -409,3 +472,102 @@ CREATE TABLE IF NOT EXISTS stays.gift_cards (
   demo BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- ── Spec parity extensions (idempotent) ───────────────────────
+ALTER TABLE stays.reviews ADD COLUMN IF NOT EXISTS revealed_at TIMESTAMPTZ;
+ALTER TABLE stays.reviews ADD COLUMN IF NOT EXISTS private_feedback TEXT NOT NULL DEFAULT '';
+ALTER TABLE stays.guest_reviews ADD COLUMN IF NOT EXISTS revealed_at TIMESTAMPTZ;
+
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS avg_rating NUMERIC(3,2) NOT NULL DEFAULT 0;
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS review_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS category_averages JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+CREATE INDEX IF NOT EXISTS idx_reviews_revealed ON stays.reviews(listing_id, revealed_at)
+  WHERE revealed_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_reviews_unrevealed ON stays.reviews(booking_id)
+  WHERE revealed_at IS NULL;
+
+-- Existing published reviews are already public — backfill reveal timestamps
+UPDATE stays.reviews
+SET revealed_at = COALESCE(revealed_at, created_at)
+WHERE revealed_at IS NULL AND moderation_status = 'published';
+
+UPDATE stays.guest_reviews
+SET revealed_at = COALESCE(revealed_at, created_at)
+WHERE revealed_at IS NULL AND moderation_status = 'published';
+
+-- Seed denormalized listing ratings from revealed published reviews
+UPDATE stays.listings l SET
+  avg_rating = COALESCE(sub.avg_rating, 0),
+  review_count = COALESCE(sub.review_count, 0)
+FROM (
+  SELECT listing_id,
+         ROUND(AVG(rating)::numeric, 2) AS avg_rating,
+         COUNT(*)::int AS review_count
+  FROM stays.reviews
+  WHERE moderation_status = 'published' AND revealed_at IS NOT NULL
+  GROUP BY listing_id
+) sub
+WHERE l.id = sub.listing_id;
+
+CREATE INDEX IF NOT EXISTS idx_bookings_listing_status ON stays.bookings(listing_id, status);
+CREATE INDEX IF NOT EXISTS idx_listings_city_country ON stays.listings(city, country);
+CREATE INDEX IF NOT EXISTS idx_listings_geo ON stays.listings(latitude, longitude);
+
+-- ── Host analytics (views, attribution, response timing) ──
+ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS booking_source VARCHAR(32) NOT NULL DEFAULT 'direct';
+ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS host_responded_at TIMESTAMPTZ;
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS view_count INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS stays.listing_views (
+  id BIGSERIAL PRIMARY KEY,
+  listing_id INTEGER NOT NULL REFERENCES stays.listings(id) ON DELETE CASCADE,
+  viewer_id INTEGER REFERENCES stays.users(id) ON DELETE SET NULL,
+  source VARCHAR(32) NOT NULL DEFAULT 'direct',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_listing_views_listing_created
+  ON stays.listing_views(listing_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_listing_views_created ON stays.listing_views(created_at);
+CREATE INDEX IF NOT EXISTS idx_bookings_source ON stays.bookings(booking_source);
+CREATE INDEX IF NOT EXISTS idx_bookings_paid_at ON stays.bookings(paid_at)
+  WHERE paid_at IS NOT NULL;
+
+-- ── Stripe Connect (host payouts) ──
+ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS stripe_account_id VARCHAR(255);
+ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS stripe_onboarding_status VARCHAR(40);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_stripe_account_id
+  ON stays.users (stripe_account_id)
+  WHERE stripe_account_id IS NOT NULL;
+
+-- ── Stripe PaymentIntents on bookings ──
+ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS payment_intent_id VARCHAR(255);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_payment_intent_id
+  ON stays.bookings (payment_intent_id)
+  WHERE payment_intent_id IS NOT NULL;
+
+ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS stripe_refund_id VARCHAR(255);
+ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS stripe_refund_status VARCHAR(40);
+CREATE INDEX IF NOT EXISTS idx_bookings_stripe_refund_id
+  ON stays.bookings (stripe_refund_id)
+  WHERE stripe_refund_id IS NOT NULL;
+
+-- ── Stripe Connect payout ledger (destination-charge transfers) ──
+CREATE TABLE IF NOT EXISTS stays.payouts (
+  id SERIAL PRIMARY KEY,
+  host_id INTEGER NOT NULL REFERENCES stays.users(id) ON DELETE CASCADE,
+  amount INTEGER NOT NULL,
+  stripe_transfer_id VARCHAR(255),
+  status VARCHAR(40) NOT NULL DEFAULT 'pending',
+  scheduled_for TIMESTAMPTZ,
+  paid_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_payouts_stripe_transfer_id
+  ON stays.payouts (stripe_transfer_id)
+  WHERE stripe_transfer_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_payouts_host_paid
+  ON stays.payouts (host_id, paid_at DESC NULLS LAST);

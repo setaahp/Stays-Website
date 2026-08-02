@@ -90,7 +90,7 @@ export function LanguageMenu() {
             </button>
           ))}
           <Link
-            to="/account/languages"
+            to="/account-settings/languages"
             className="lang-menu__more"
             role="menuitem"
             onClick={() => setOpen(false)}

@@ -14,7 +14,7 @@ import {
   IconFarm,
 } from '../design-system/icons';
 
-export type PlaceType = 'any' | 'room' | 'entire_home';
+export type PlaceType = 'any' | 'home' | 'room' | 'hotel';
 
 export type FilterDraft = {
   placeType: PlaceType;
@@ -96,10 +96,76 @@ export const FILTER_PARAM_KEYS = [
   'amenities',
   'accessibility',
   'host_language',
+  'cancellation_policy',
 ] as const;
 
 /** Alias used by search results page when building API queries. */
 export const LISTING_FILTER_PARAM_KEYS = FILTER_PARAM_KEYS;
+
+export type TimeOfDay = 'morning' | 'afternoon' | 'evening' | 'flexible';
+
+export const TIME_OF_DAY_OPTIONS: Array<{ id: TimeOfDay; fa: string; en: string }> = [
+  { id: 'morning', fa: 'صبح', en: 'Morning' },
+  { id: 'afternoon', fa: 'بعدازظهر', en: 'Afternoon' },
+  { id: 'evening', fa: 'عصر', en: 'Evening' },
+  { id: 'flexible', fa: 'انعطاف‌پذیر', en: 'Flexible' },
+];
+
+function amenityList(params: URLSearchParams): string[] {
+  return (params.get('amenities') ?? '').split(',').filter(Boolean);
+}
+
+function setAmenityList(params: URLSearchParams, list: string[]): URLSearchParams {
+  const next = new URLSearchParams(params);
+  if (list.length) next.set('amenities', list.join(','));
+  else next.delete('amenities');
+  return next;
+}
+
+export function toggleAmenityParam(params: URLSearchParams, id: string, active: boolean): URLSearchParams {
+  const list = amenityList(params);
+  const nextList = active ? [...new Set([...list, id])] : list.filter((x) => x !== id);
+  return setAmenityList(params, nextList);
+}
+
+export function hasAmenityParam(params: URLSearchParams, id: string): boolean {
+  return amenityList(params).includes(id);
+}
+
+export function toggleFlagParam(params: URLSearchParams, key: string, active: boolean): URLSearchParams {
+  const next = new URLSearchParams(params);
+  if (active) next.set(key, '1');
+  else next.delete(key);
+  return next;
+}
+
+export function isFreeCancellationActive(params: URLSearchParams): boolean {
+  return params.get('cancellation_policy') === 'flexible';
+}
+
+export function toggleFreeCancellation(params: URLSearchParams, active: boolean): URLSearchParams {
+  const next = new URLSearchParams(params);
+  if (active) next.set('cancellation_policy', 'flexible');
+  else next.delete('cancellation_policy');
+  return next;
+}
+
+/** Home search quick pills (order matches Airbnb-style bar). */
+export type HomeQuickPill =
+  | { id: 'instant_book'; kind: 'flag'; param: 'instant_book' }
+  | { id: 'free_cancellation'; kind: 'cancellation' }
+  | { id: 'self_check_in'; kind: 'flag'; param: 'self_check_in' }
+  | { id: 'parking' | 'ac' | 'wifi' | 'tv'; kind: 'amenity'; amenityId: string };
+
+export const HOME_QUICK_PILLS: HomeQuickPill[] = [
+  { id: 'instant_book', kind: 'flag', param: 'instant_book' },
+  { id: 'free_cancellation', kind: 'cancellation' },
+  { id: 'self_check_in', kind: 'flag', param: 'self_check_in' },
+  { id: 'parking', kind: 'amenity', amenityId: 'parking' },
+  { id: 'ac', kind: 'amenity', amenityId: 'ac' },
+  { id: 'wifi', kind: 'amenity', amenityId: 'wifi' },
+  { id: 'tv', kind: 'amenity', amenityId: 'tv' },
+];
 
 export type QuickFilterPillDef = {
   id: string;
@@ -109,93 +175,96 @@ export type QuickFilterPillDef = {
   toggle: (params: URLSearchParams, active: boolean) => URLSearchParams;
 };
 
-function amenityList(params: URLSearchParams): string[] {
-  return (params.get('amenities') ?? '').split(',').filter(Boolean);
+/** @deprecated Prefer HOME_QUICK_PILLS / context filters. */
+export const QUICK_FILTER_PILLS: QuickFilterPillDef[] = [];
+
+export function isSelfCheckInActive(params: URLSearchParams): boolean {
+  return params.get('self_check_in') === '1';
 }
 
-function setAmenityList(params: URLSearchParams, list: string[]) {
+export function toggleSelfCheckIn(params: URLSearchParams, active: boolean): URLSearchParams {
+  return toggleFlagParam(params, 'self_check_in', active);
+}
+
+export function getCategoryParam(params: URLSearchParams): string {
+  const raw = params.get('property_type') ?? '';
+  if (!raw || raw === 'hotel') return '';
+  return raw;
+}
+
+export function setCategoryParam(params: URLSearchParams, categoryId: string): URLSearchParams {
   const next = new URLSearchParams(params);
-  if (list.length) next.set('amenities', list.join(','));
-  else next.delete('amenities');
+  if (categoryId) next.set('property_type', categoryId);
+  else next.delete('property_type');
   return next;
 }
 
-function toggleAmenity(params: URLSearchParams, id: string, on: boolean): URLSearchParams {
-  const list = amenityList(params);
-  const next = on ? [...new Set([...list, id])] : list.filter((x) => x !== id);
-  return setAmenityList(params, next);
+export function getTimeOfDay(params: URLSearchParams): TimeOfDay | '' {
+  const raw = params.get('time_of_day');
+  if (raw === 'morning' || raw === 'afternoon' || raw === 'evening' || raw === 'flexible') return raw;
+  return '';
 }
 
-/** Horizontally scrollable quick-filter pills on search results (from amenity/type config). */
-export const QUICK_FILTER_PILLS: QuickFilterPillDef[] = [
-  ...PROPERTY_TYPE_OPTIONS.filter((p) => ['hotel', 'guesthouse', 'apartment', 'house'].includes(p.id)).map(
-    (p): QuickFilterPillDef => ({
-      id: `property_${p.id}`,
-      labelFa: p.fa,
-      labelEn: p.en,
-      isActive: (params: URLSearchParams) => params.get('property_type') === p.id,
-      toggle: (params: URLSearchParams, active: boolean) => {
-        const next = new URLSearchParams(params);
-        if (active) next.set('property_type', p.id);
-        else next.delete('property_type');
-        return next;
-      },
-    }),
-  ),
-  {
-    id: 'self_check_in',
-    labelFa: 'ورود خودکار',
-    labelEn: 'Self check-in',
-    isActive: (params) => params.get('self_check_in') === '1',
-    toggle: (params, active) => {
-      const next = new URLSearchParams(params);
-      if (active) next.set('self_check_in', '1');
-      else next.delete('self_check_in');
-      return next;
-    },
-  },
-  {
-    id: 'baths_1',
-    labelFa: '۱+ حمام',
-    labelEn: '1+ bathrooms',
-    isActive: (params) => Number(params.get('baths') || 0) >= 1,
-    toggle: (params, active) => {
-      const next = new URLSearchParams(params);
-      if (active) next.set('baths', '1');
-      else next.delete('baths');
-      return next;
-    },
-  },
-  {
-    id: 'instant_book',
-    labelFa: 'رزرو آنی',
-    labelEn: 'Instant Book',
-    isActive: (params) => params.get('instant_book') === '1',
-    toggle: (params, active) => {
-      const next = new URLSearchParams(params);
-      if (active) next.set('instant_book', '1');
-      else next.delete('instant_book');
-      return next;
-    },
-  },
-  ...AMENITY_OPTIONS.map((a) => ({
-    id: `amenity_${a.id}`,
-    labelFa: a.fa,
-    labelEn: a.en,
-    isActive: (params: URLSearchParams) => amenityList(params).includes(a.id),
-    toggle: (params: URLSearchParams, active: boolean) => toggleAmenity(params, a.id, active),
-  })),
-];
+export function setTimeOfDay(params: URLSearchParams, value: TimeOfDay | ''): URLSearchParams {
+  const next = new URLSearchParams(params);
+  if (value && value !== 'flexible') next.set('time_of_day', value);
+  else next.delete('time_of_day');
+  return next;
+}
+
+export type OfferingFilterContext = 'home' | 'experience' | 'service';
+
+export function offeringFilterContext(params: URLSearchParams): OfferingFilterContext {
+  const raw = params.get('offering_type') ?? params.get('offering');
+  if (raw === 'experience') return 'experience';
+  if (raw === 'service') return 'service';
+  return 'home';
+}
+
+/** Build search-meta query from current URL (+ optional property_type override for Types draft). */
+export function searchMetaQueryFromParams(
+  params: URLSearchParams,
+  opts?: { propertyType?: string | null },
+): Record<string, string> {
+  const q: Record<string, string> = {};
+  for (const k of [
+    'city',
+    'location',
+    'check_in',
+    'check_out',
+    'checkin',
+    'checkout',
+    'guests',
+    'adults',
+    'children',
+    'offering_type',
+    ...LISTING_FILTER_PARAM_KEYS,
+  ]) {
+    const v = params.get(k);
+    if (v) q[k] = v;
+  }
+  if (!q.guests) q.guests = params.get('guests') ?? params.get('adults') ?? '1';
+  if (opts && 'propertyType' in opts) {
+    if (opts.propertyType) q.property_type = opts.propertyType;
+    else delete q.property_type;
+  }
+  return q;
+}
 
 export function draftFromParams(params: URLSearchParams): FilterDraft {
   const placeRaw = params.get('place_type');
-  const placeType: PlaceType =
-    placeRaw === 'room' || placeRaw === 'entire_home' ? placeRaw : 'any';
+  const propRaw = params.get('property_type') ?? '';
+  let placeType: PlaceType = 'any';
+  if (placeRaw === 'room') placeType = 'room';
+  else if (placeRaw === 'entire_home') placeType = 'home';
+  else if (propRaw === 'hotel') placeType = 'hotel';
+
+  const propertyType = placeType === 'hotel' ? '' : propRaw;
   return {
     placeType,
     minPrice: params.get('min_price') ?? '',
     maxPrice: params.get('max_price') ?? '',
-    propertyType: params.get('property_type') ?? '',
+    propertyType,
     bedrooms: Number(params.get('bedrooms') || 0),
     beds: Number(params.get('beds') || 0),
     baths: Number(params.get('baths') || 0),
@@ -214,10 +283,12 @@ export function applyDraftToParams(params: URLSearchParams, draft: FilterDraft) 
   FILTER_PARAM_KEYS.forEach((k) => params.delete(k));
   params.delete('room_type');
 
-  if (draft.placeType !== 'any') params.set('place_type', draft.placeType);
+  if (draft.placeType === 'room') params.set('place_type', 'room');
+  else if (draft.placeType === 'home') params.set('place_type', 'entire_home');
+  else if (draft.placeType === 'hotel') params.set('property_type', 'hotel');
   if (draft.minPrice) params.set('min_price', draft.minPrice);
   if (draft.maxPrice) params.set('max_price', draft.maxPrice);
-  if (draft.propertyType) params.set('property_type', draft.propertyType);
+  if (draft.propertyType && draft.placeType !== 'hotel') params.set('property_type', draft.propertyType);
   if (draft.bedrooms > 0) params.set('bedrooms', String(draft.bedrooms));
   if (draft.beds > 0) params.set('beds', String(draft.beds));
   if (draft.baths > 0) params.set('baths', String(draft.baths));
@@ -232,10 +303,11 @@ export function applyDraftToParams(params: URLSearchParams, draft: FilterDraft) 
 }
 
 export function countActiveFilters(params: URLSearchParams): number {
-  return FILTER_PARAM_KEYS.filter((k) => {
+  const base = FILTER_PARAM_KEYS.filter((k) => {
     const v = params.get(k);
     return v != null && v !== '' && v !== '0';
   }).length;
+  return base + (getTimeOfDay(params) ? 1 : 0);
 }
 
 export function draftToQueryRecord(params: URLSearchParams, draft: FilterDraft): Record<string, string> {
@@ -256,10 +328,12 @@ export function draftToQueryRecord(params: URLSearchParams, draft: FilterDraft):
     if (v) q[k] = v;
   }
   if (!q.guests) q.guests = params.get('guests') ?? params.get('adults') ?? '1';
-  if (draft.placeType !== 'any') q.place_type = draft.placeType;
+  if (draft.placeType === 'room') q.place_type = 'room';
+  else if (draft.placeType === 'home') q.place_type = 'entire_home';
+  else if (draft.placeType === 'hotel') q.property_type = 'hotel';
   if (draft.minPrice) q.min_price = draft.minPrice;
   if (draft.maxPrice) q.max_price = draft.maxPrice;
-  if (draft.propertyType) q.property_type = draft.propertyType;
+  if (draft.propertyType && draft.placeType !== 'hotel') q.property_type = draft.propertyType;
   if (draft.bedrooms > 0) q.bedrooms = String(draft.bedrooms);
   if (draft.beds > 0) q.beds = String(draft.beds);
   if (draft.baths > 0) q.baths = String(draft.baths);

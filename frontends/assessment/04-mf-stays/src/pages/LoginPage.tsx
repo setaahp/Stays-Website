@@ -54,16 +54,16 @@ export function LoginPage() {
           </button>
         </form>
         <div className="demo-guide demo-guide--auth">
-          <h2>مسیر آزمایشی (تأیید ← پرداخت)</h2>
+          <h2>مسیر آزمایشی (تأیید · پرداخت)</h2>
           <p className="muted">
             <strong>مهمان:</strong> <code>demo_guest</code> · <strong>میزبان:</strong> <code>demo_host</code> ·{' '}
             <strong>رمز:</strong> <code>stays-demo</code>
           </p>
           <ol>
-            <li>مهمان: اقامتگاه را باز کن ← درخواست رزرو</li>
+            <li>مهمان: اقامتگاه را باز کن · درخواست رزرو</li>
             <li>سفرهای من: وضعیت در انتظار تأیید (هنوز پرداخت نیست)</li>
-            <li>از هدر نقش را به میزبان بزن ← رزروها ← تأیید</li>
-            <li>برگرد به مهمان ← سفرهای من ← پرداخت آزمایشی</li>
+            <li>از هدر نمای میزبان را فعال کن · رزروها · تأیید (همان حساب)</li>
+            <li>برگرد به نمای مهمان · سفرهای من · پرداخت آزمایشی</li>
           </ol>
         </div>
         <p style={{ marginTop: 16 }}>

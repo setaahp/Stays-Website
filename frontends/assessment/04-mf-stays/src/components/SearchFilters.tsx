@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { staysApi, type SearchMeta } from '../api/client';
 import { useI18n } from '../i18n/LocaleContext';
 import { t } from '../i18n/fa';
+import { useCurrency } from '../context/CurrencyContext';
 import { useSearchFilters } from '../context/SearchFiltersContext';
 import { IconFilter } from '../design-system/icons';
 import {
@@ -19,7 +20,7 @@ import {
   type PlaceType,
 } from '../utils/searchFilterConfig';
 
-function StepperRow({
+function PillRow({
   label,
   value,
   onChange,
@@ -30,17 +31,26 @@ function StepperRow({
   onChange: (n: number) => void;
   anyLabel: string;
 }) {
+  const pills = [
+    { n: 0, label: anyLabel },
+    { n: 1, label: '1' },
+    { n: 2, label: '2' },
+    { n: 3, label: '3+' },
+  ];
   return (
-    <div className="zw-filters-stepper">
-      <span className="zw-filters-stepper__label">{label}</span>
-      <div className="zw-filters-stepper__controls">
-        <button type="button" className="zw-filters-stepper__btn" disabled={value <= 0} onClick={() => onChange(value - 1)} aria-label="-">
-          −
-        </button>
-        <span className="zw-filters-stepper__value">{value > 0 ? value : anyLabel}</span>
-        <button type="button" className="zw-filters-stepper__btn" onClick={() => onChange(value + 1)} aria-label="+">
-          +
-        </button>
+    <div className="zw-filters-pills">
+      <span className="zw-filters-pills__label">{label}</span>
+      <div className="zw-filters-pills__row">
+        {pills.map((p) => (
+          <button
+            key={p.n}
+            type="button"
+            className={`zw-filters-pills__item${value === p.n ? ' is-active' : ''}`}
+            onClick={() => onChange(p.n)}
+          >
+            {p.label}
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -58,83 +68,145 @@ function ToggleRow({ label, hint, checked, onChange }: { label: string; hint?: s
   );
 }
 
+function CollapsibleSection({
+  title,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section className="zw-filters-section zw-filters-section--collapsible">
+      <button type="button" className="zw-filters-collapse-head" onClick={onToggle}>
+        <h3>{title}</h3>
+        <span aria-hidden>{open ? '−' : '+'}</span>
+      </button>
+      {open && children}
+    </section>
+  );
+}
+
 function PriceRangeFilter({
   minPrice,
   maxPrice,
   boundsMin,
   boundsMax,
-  histogram,
   onChange,
+  subtext,
   minLabel,
   maxLabel,
+  formatPrice,
 }: {
   minPrice: string;
   maxPrice: string;
   boundsMin: number;
   boundsMax: number;
   histogram: SearchMeta['histogram'];
+  loading?: boolean;
   onChange: (min: string, max: string) => void;
+  subtext: string;
   minLabel: string;
   maxLabel: string;
+  formatPrice: (n: number) => string;
 }) {
   const lo = boundsMin;
   const hi = Math.max(boundsMax, lo + 1);
-  const minVal = minPrice ? Number(minPrice) : lo;
-  const maxVal = maxPrice ? Number(maxPrice) : hi;
-  const span = hi - lo || 1;
+  const span = hi - lo;
+  const minVal = Math.min(minPrice ? Number(minPrice) : lo, hi - 1);
+  const maxVal = Math.max(maxPrice ? Number(maxPrice) : hi, lo + 1);
+  const clampedMin = Math.min(minVal, maxVal - 1);
+  const clampedMax = Math.max(maxVal, minVal + 1);
+
+  const [activeThumb, setActiveThumb] = useState<'min' | 'max'>('max');
+
+  const minPct = span > 0 ? ((clampedMin - lo) / span) * 100 : 0;
+  const maxPct = span > 0 ? ((clampedMax - lo) / span) * 100 : 100;
+  const fillPct = Math.max(maxPct - minPct, 0);
+
+  const formatDisplay = (val: number, isMax: boolean) => {
+    const formatted = formatPrice(val);
+    if (isMax && val >= hi) return `${formatted}+`;
+    return formatted;
+  };
 
   return (
     <div className="zw-price-filter">
-      <div className="zw-price-filter__hist" aria-hidden>
-        {histogram.map((b) => {
-          const maxCount = Math.max(...histogram.map((x) => x.count), 1);
-          const h = Math.round((b.count / maxCount) * 100);
-          return <span key={b.bucket} className="zw-price-filter__bar" style={{ height: `${Math.max(h, 4)}%` }} />;
-        })}
-      </div>
-      <div className="zw-price-filter__slider-wrap">
-        <input
-          type="range"
-          className="zw-price-filter__range zw-price-filter__range--min"
-          min={lo}
-          max={hi}
-          value={Math.min(minVal, maxVal - 1)}
-          onChange={(e) => onChange(e.target.value, maxPrice || String(hi))}
-        />
-        <input
-          type="range"
-          className="zw-price-filter__range zw-price-filter__range--max"
-          min={lo}
-          max={hi}
-          value={Math.max(maxVal, minVal + 1)}
-          onChange={(e) => onChange(minPrice || String(lo), e.target.value)}
-        />
-      </div>
-      <div className="zw-filters-modal__row zw-price-filter__inputs">
-        <label>
-          {minLabel}
+      <p className="muted zw-price-filter__sub">{subtext}</p>
+
+      <div className="zw-price-filter__stage">
+        <div className="zw-price-filter__track" aria-hidden>
+          <span className="zw-price-filter__track-rail" />
+          <span
+            className="zw-price-filter__track-fill"
+            style={{ insetInlineStart: `${minPct}%`, width: `${fillPct}%` }}
+          />
+        </div>
+
+        <div className="zw-price-filter__slider-wrap">
           <input
-            className="input"
+            type="range"
+            className={`zw-price-filter__range zw-price-filter__range--min${activeThumb === 'min' ? ' is-top' : ''}`}
+            min={lo}
+            max={hi}
+            step={1}
+            value={clampedMin}
+            aria-label={minLabel}
+            onPointerDown={() => setActiveThumb('min')}
+            onChange={(e) => {
+              const next = Math.min(Number(e.target.value), clampedMax - 1);
+              onChange(String(next), maxPrice || String(hi));
+            }}
+          />
+          <input
+            type="range"
+            className={`zw-price-filter__range zw-price-filter__range--max${activeThumb === 'max' ? ' is-top' : ''}`}
+            min={lo}
+            max={hi}
+            step={1}
+            value={clampedMax}
+            aria-label={maxLabel}
+            onPointerDown={() => setActiveThumb('max')}
+            onChange={(e) => {
+              const next = Math.max(Number(e.target.value), clampedMin + 1);
+              onChange(minPrice || String(lo), String(next));
+            }}
+          />
+        </div>
+      </div>
+
+      <div className="zw-price-filter__fields">
+        <label className="zw-price-filter__field">
+          <span className="zw-price-filter__field-label">{minLabel}</span>
+          <input
+            className="zw-price-filter__field-input"
             inputMode="numeric"
-            value={minPrice}
-            placeholder={String(lo)}
-            onChange={(e) => onChange(e.target.value.replace(/\D/g, ''), maxPrice)}
+            value={formatDisplay(clampedMin, false)}
+            onChange={(e) => {
+              const raw = e.target.value.replace(/[^\d]/g, '');
+              onChange(raw, maxPrice);
+            }}
           />
         </label>
-        <label>
-          {maxLabel}
+        <span className="zw-price-filter__field-sep" aria-hidden>
+          –
+        </span>
+        <label className="zw-price-filter__field">
+          <span className="zw-price-filter__field-label">{maxLabel}</span>
           <input
-            className="input"
+            className="zw-price-filter__field-input"
             inputMode="numeric"
-            value={maxPrice}
-            placeholder={String(hi)}
-            onChange={(e) => onChange(minPrice, e.target.value.replace(/\D/g, ''))}
+            value={formatDisplay(clampedMax, true)}
+            onChange={(e) => {
+              const raw = e.target.value.replace(/[^\d]/g, '');
+              onChange(minPrice, raw);
+            }}
           />
         </label>
       </div>
-      <p className="muted zw-price-filter__hint">
-        {minVal.toLocaleString()} – {maxVal.toLocaleString()}
-      </p>
     </div>
   );
 }
@@ -146,12 +218,17 @@ type ModalProps = {
 
 export function SearchFiltersModal({ open, onClose }: ModalProps) {
   const { m, locale } = useI18n();
+  const { formatPrice } = useCurrency();
   const [params, setParams] = useSearchParams();
   const seed = useMemo(() => draftFromParams(params), [params, open]);
 
   const [draft, setDraft] = useState<FilterDraft>(seed);
   const [showAllAmenities, setShowAllAmenities] = useState(false);
+  const [bookingOpen, setBookingOpen] = useState(false);
+  const [standoutOpen, setStandoutOpen] = useState(false);
+  const [propTypeOpen, setPropTypeOpen] = useState(false);
   const [accessOpen, setAccessOpen] = useState(false);
+  const [langOpen, setLangOpen] = useState(false);
   const [meta, setMeta] = useState<SearchMeta | null>(null);
   const [countLoading, setCountLoading] = useState(false);
 
@@ -210,14 +287,16 @@ export function SearchFiltersModal({ open, onClose }: ModalProps) {
       accessibility: [],
       hostLanguage: '',
     });
+    next.delete('time_of_day');
     setParams(next);
     onClose();
   };
 
   const placeTypes: Array<{ id: PlaceType; label: string }> = [
     { id: 'any', label: m.filtersModal.placeAny },
+    { id: 'home', label: m.filtersModal.placeHome },
     { id: 'room', label: m.filtersModal.placeRoom },
-    { id: 'entire_home', label: m.filtersModal.placeEntire },
+    { id: 'hotel', label: m.filtersModal.placeHotel },
   ];
 
   const visibleAmenities = showAllAmenities ? AMENITY_OPTIONS : AMENITY_OPTIONS.slice(0, AMENITY_PREVIEW_COUNT);
@@ -245,7 +324,7 @@ export function SearchFiltersModal({ open, onClose }: ModalProps) {
         <div className="zw-filters-modal__body">
           <section className="zw-filters-section">
             <h3>{m.filtersModal.typeOfPlace}</h3>
-            <div className="zw-segmented" role="tablist">
+            <div className="zw-segmented zw-segmented--4" role="tablist">
               {placeTypes.map((p) => (
                 <button
                   key={p.id}
@@ -253,7 +332,7 @@ export function SearchFiltersModal({ open, onClose }: ModalProps) {
                   role="tab"
                   aria-selected={draft.placeType === p.id}
                   className={`zw-segmented__item${draft.placeType === p.id ? ' is-active' : ''}`}
-                  onClick={() => set({ placeType: p.id })}
+                  onClick={() => set({ placeType: p.id, propertyType: p.id === 'hotel' ? '' : draft.propertyType })}
                 >
                   {p.label}
                 </button>
@@ -268,18 +347,21 @@ export function SearchFiltersModal({ open, onClose }: ModalProps) {
               maxPrice={draft.maxPrice}
               boundsMin={meta?.min_price ?? 0}
               boundsMax={meta?.max_price ?? 5000000}
-              histogram={meta?.histogram ?? Array.from({ length: 24 }, (_, i) => ({ bucket: i + 1, count: 0 }))}
+              histogram={meta?.histogram ?? []}
+              loading={countLoading && !meta}
               onChange={(min, max) => set({ minPrice: min, maxPrice: max })}
-              minLabel={m.search.minPrice}
-              maxLabel={m.search.maxPrice}
+              subtext={m.filtersModal.priceSubtext}
+              minLabel={m.filtersModal.minimum}
+              maxLabel={m.filtersModal.maximum}
+              formatPrice={formatPrice}
             />
           </section>
 
           <section className="zw-filters-section">
             <h3>{m.search.roomsAndBeds}</h3>
-            <StepperRow label={m.detail.bedrooms} value={draft.bedrooms} onChange={(n) => set({ bedrooms: n })} anyLabel={m.filtersModal.any} />
-            <StepperRow label={m.detail.beds} value={draft.beds} onChange={(n) => set({ beds: n })} anyLabel={m.filtersModal.any} />
-            <StepperRow label={m.detail.baths} value={draft.baths} onChange={(n) => set({ baths: n })} anyLabel={m.filtersModal.any} />
+            <PillRow label={m.detail.bedrooms} value={draft.bedrooms} onChange={(n) => set({ bedrooms: n })} anyLabel={m.filtersModal.any} />
+            <PillRow label={m.detail.beds} value={draft.beds} onChange={(n) => set({ beds: n })} anyLabel={m.filtersModal.any} />
+            <PillRow label={m.detail.baths} value={draft.baths} onChange={(n) => set({ baths: n })} anyLabel={m.filtersModal.any} />
           </section>
 
           <section className="zw-filters-section">
@@ -308,21 +390,18 @@ export function SearchFiltersModal({ open, onClose }: ModalProps) {
             )}
           </section>
 
-          <section className="zw-filters-section">
-            <h3>{m.filtersModal.bookingOptions}</h3>
+          <CollapsibleSection title={m.filtersModal.bookingOptions} open={bookingOpen} onToggle={() => setBookingOpen((v) => !v)}>
             <ToggleRow label={m.search.instantBook} checked={draft.instantBook} onChange={(v) => set({ instantBook: v })} />
             <ToggleRow label={m.filtersModal.selfCheckIn} checked={draft.selfCheckIn} onChange={(v) => set({ selfCheckIn: v })} />
             <ToggleRow label={m.filtersModal.allowsPets} checked={draft.allowsPets} onChange={(v) => set({ allowsPets: v })} />
-          </section>
+          </CollapsibleSection>
 
-          <section className="zw-filters-section">
-            <h3>{m.filtersModal.standoutStays}</h3>
+          <CollapsibleSection title={m.filtersModal.standoutStays} open={standoutOpen} onToggle={() => setStandoutOpen((v) => !v)}>
             <ToggleRow label={m.card.badgeSuperhost} hint={m.filtersModal.superhostHint} checked={draft.superhost} onChange={(v) => set({ superhost: v })} />
             <ToggleRow label={m.filtersModal.guestFavorite} hint={m.filtersModal.guestFavoriteHint} checked={draft.guestFavorite} onChange={(v) => set({ guestFavorite: v })} />
-          </section>
+          </CollapsibleSection>
 
-          <section className="zw-filters-section">
-            <h3>{m.search.propertyType}</h3>
+          <CollapsibleSection title={m.search.propertyType} open={propTypeOpen} onToggle={() => setPropTypeOpen((v) => !v)}>
             <div className="zw-filters-prop-grid">
               {PROPERTY_TYPE_OPTIONS.map((p) => {
                 const Icon = p.Icon;
@@ -332,7 +411,7 @@ export function SearchFiltersModal({ open, onClose }: ModalProps) {
                     key={p.id}
                     type="button"
                     className={`zw-filters-prop${on ? ' is-active' : ''}`}
-                    onClick={() => set({ propertyType: on ? '' : p.id })}
+                    onClick={() => set({ propertyType: on ? '' : p.id, placeType: on ? draft.placeType : draft.placeType === 'hotel' ? 'any' : draft.placeType })}
                   >
                     <Icon size={28} />
                     <span>{label(p.fa, p.en)}</span>
@@ -340,34 +419,27 @@ export function SearchFiltersModal({ open, onClose }: ModalProps) {
                 );
               })}
             </div>
-          </section>
+          </CollapsibleSection>
 
-          <section className="zw-filters-section zw-filters-section--collapsible">
-            <button type="button" className="zw-filters-collapse-head" onClick={() => setAccessOpen((v) => !v)}>
-              <h3>{m.filtersModal.accessibility}</h3>
-              <span aria-hidden>{accessOpen ? '−' : '+'}</span>
-            </button>
-            {accessOpen && (
-              <div className="zw-filters-modal__chips">
-                {ACCESSIBILITY_OPTIONS.map((a) => {
-                  const on = draft.accessibility.includes(a.id);
-                  return (
-                    <button
-                      key={a.id}
-                      type="button"
-                      className={`zw-chip${on ? ' is-active' : ''}`}
-                      onClick={() => toggleList('accessibility', a.id)}
-                    >
-                      {label(a.fa, a.en)}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+          <CollapsibleSection title={m.filtersModal.accessibility} open={accessOpen} onToggle={() => setAccessOpen((v) => !v)}>
+            <div className="zw-filters-modal__chips">
+              {ACCESSIBILITY_OPTIONS.map((a) => {
+                const on = draft.accessibility.includes(a.id);
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    className={`zw-chip${on ? ' is-active' : ''}`}
+                    onClick={() => toggleList('accessibility', a.id)}
+                  >
+                    {label(a.fa, a.en)}
+                  </button>
+                );
+              })}
+            </div>
+          </CollapsibleSection>
 
-          <section className="zw-filters-section">
-            <h3>{m.filtersModal.hostLanguage}</h3>
+          <CollapsibleSection title={m.filtersModal.hostLanguage} open={langOpen} onToggle={() => setLangOpen((v) => !v)}>
             <div className="zw-filters-modal__chips">
               {HOST_LANGUAGES.map((lang) => {
                 const on = draft.hostLanguage === lang.id;
@@ -383,14 +455,14 @@ export function SearchFiltersModal({ open, onClose }: ModalProps) {
                 );
               })}
             </div>
-          </section>
+          </CollapsibleSection>
         </div>
 
         <footer className="zw-filters-modal__foot">
-          <button type="button" className="btn btn-ghost zw-filters-modal__clear" onClick={clear}>
+          <button type="button" className="zw-filters-modal__clear" onClick={clear}>
             {m.filtersModal.clearAll}
           </button>
-          <button type="button" className="btn btn-primary zw-filters-modal__apply" onClick={apply} disabled={countLoading && !meta}>
+          <button type="button" className="zw-filters-modal__apply" onClick={apply} disabled={countLoading && !meta}>
             {countLabel}
           </button>
         </footer>

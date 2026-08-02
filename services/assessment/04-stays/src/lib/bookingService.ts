@@ -172,6 +172,7 @@ export async function createStayBooking(input: {
   guests: number;
   messageToHost?: string;
   checkout?: boolean;
+  bookingSource?: string;
 }): Promise<StayBookingRow> {
   try {
     assertNotSelfBook(input.listing.host_id, input.guestId);
@@ -187,6 +188,7 @@ export async function createStayBooking(input: {
       guests: input.guests,
       messageToHost: input.messageToHost,
       checkout: input.checkout,
+      bookingSource: input.bookingSource,
     });
   } catch (err) {
     mapEngineError(err);
@@ -197,10 +199,11 @@ export async function handleHostResponse(
   bookingId: number,
   hostId: number,
   decision: HostResponseDecision,
+  opts?: { reason?: string; note?: string },
 ): Promise<StayBookingRow> {
   try {
     if (decision === 'accept') return await hostApprove(bookingId, hostId);
-    return await hostDecline(bookingId, hostId);
+    return await hostDecline(bookingId, hostId, opts);
   } catch (err) {
     mapEngineError(err);
   }
@@ -210,8 +213,12 @@ export async function approveBooking(bookingId: number, hostId: number): Promise
   return handleHostResponse(bookingId, hostId, 'accept');
 }
 
-export async function rejectBooking(bookingId: number, hostId: number): Promise<StayBookingRow> {
-  return handleHostResponse(bookingId, hostId, 'reject');
+export async function rejectBooking(
+  bookingId: number,
+  hostId: number,
+  opts?: { reason?: string; note?: string },
+): Promise<StayBookingRow> {
+  return handleHostResponse(bookingId, hostId, 'reject', opts);
 }
 
 export async function getBookingStatus(bookingId: number): Promise<string | null> {

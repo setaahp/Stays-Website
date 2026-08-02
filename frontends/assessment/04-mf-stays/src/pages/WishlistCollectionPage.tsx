@@ -4,6 +4,7 @@ import { staysApi, type Listing, type WishlistCollection } from '../api/client';
 import { ListingCard } from '../components/ListingCard';
 import { useAuth } from '../context/AuthContext';
 import { useWishlistHeart } from '../hooks/useWishlistHeart';
+import { IconChevronLeft } from '../design-system/icons';
 import { useI18n } from '../i18n/LocaleContext';
 import { useToast } from '../components/Toast';
 
@@ -110,7 +111,10 @@ export function WishlistCollectionPage() {
   return (
     <div className="container page zw-wishlist-collection">
       <button type="button" className="detail-back" onClick={() => nav('/wishlist')}>
-        ← {m.detail.back}
+        <span className="detail-back__icon" aria-hidden>
+          <IconChevronLeft size={16} />
+        </span>
+        {m.detail.back}
       </button>
 
       <div className="zw-wishlist-collection__head">
@@ -153,7 +157,7 @@ export function WishlistCollectionPage() {
         <div className="card-grid zw-wishlist-collection__grid">
           {items.map((l) => (
             <div key={l.id} className="zw-wishlist-item">
-              <ListingCard listing={l} onToggleWishlist={toggleWishlist} />
+              <ListingCard listing={l} onToggleWishlist={toggleWishlist} attribution="wishlist" />
               {otherLists.length > 0 && (
                 <div className="zw-wishlist-item__move">
                   <select

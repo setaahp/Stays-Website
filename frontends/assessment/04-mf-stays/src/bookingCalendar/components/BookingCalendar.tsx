@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { IconChevronLeft, IconChevronRight } from '../../design-system/icons';
 import { useI18n } from '../../i18n/LocaleContext';
 import { compareIso, todayLocalIso } from '../../utils/dates';
 import {
@@ -208,16 +209,20 @@ export function BookingCalendar({
       onKeyDown={onKeyNav}
     >
       <div className="bc-calendar__head">
+        {/*
+          Calendar root is direction:rtl — first flex item sits on the RIGHT.
+          RTL mirror of LTR: right control = earlier month, left control = later month.
+        */}
         <button
           type="button"
-          className="bc-calendar__nav"
+          className="bc-calendar__nav bc-calendar__nav--prev"
           onClick={() => {
             const p = prevJalaliMonth(year, month);
             onMonthChange?.(p.year, p.month);
           }}
           aria-label="ماه قبل"
         >
-          ‹
+          <IconChevronRight size={18} />
         </button>
         <div className="bc-calendar__titles">
           {monthList.map((mm) => (
@@ -226,14 +231,14 @@ export function BookingCalendar({
         </div>
         <button
           type="button"
-          className="bc-calendar__nav"
+          className="bc-calendar__nav bc-calendar__nav--next"
           onClick={() => {
             const n = nextJalaliMonth(year, month);
             onMonthChange?.(n.year, n.month);
           }}
           aria-label="ماه بعد"
         >
-          ›
+          <IconChevronLeft size={18} />
         </button>
       </div>
 

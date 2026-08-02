@@ -7,7 +7,9 @@ import {
   asDateStr,
   buildAvailabilityDays,
   CONFIRMED_CALENDAR_STATUSES,
+  mergeListingBlockedDates,
   PENDING_CALENDAR_STATUSES,
+  preparationBufferRanges,
   WAITING_PAYMENT_CALENDAR_STATUSES,
   type DateRange,
 } from '../lib/availabilityCalendar.js';
@@ -20,6 +22,8 @@ import {
   mergeSatisfactionFromCategories,
 } from '../lib/hostSatisfaction.js';
 import { onGuestDiscovery, onHostSessionsManage } from '../lib/processHooks.js';
+import { recordListingView, normalizeBookingSource } from '../lib/hostAnalytics.js';
+import { fetchPriceHistogram } from '../lib/priceHistogram.js';
 import { buildListingSearchWhere, listingSearchOrderBy, parseListingSearchQuery } from '../lib/listingSearchFilters.js';
 import { quoteStayListing, BookingEngineError } from '../bookingEngine/index.js';
 
@@ -41,6 +45,10 @@ function mapListing(row: Record<string, unknown>, extras: Record<string, unknown
     longitude: row.longitude,
     price_per_night: row.price_per_night,
     cleaning_fee: row.cleaning_fee,
+    weekend_price: row.weekend_price != null ? Number(row.weekend_price) : null,
+    smart_pricing: Boolean(row.smart_pricing),
+    smart_pricing_min: row.smart_pricing_min != null ? Number(row.smart_pricing_min) : null,
+    smart_pricing_max: row.smart_pricing_max != null ? Number(row.smart_pricing_max) : null,
     max_guests: row.max_guests,
     bedrooms: row.bedrooms,
     beds: row.beds,
@@ -60,6 +68,7 @@ function mapListing(row: Record<string, unknown>, extras: Record<string, unknown
     instant_book_dates: Array.isArray(row.instant_book_dates) ? row.instant_book_dates : [],
     cancellation_policy: row.cancellation_policy ?? 'moderate',
     blocked_dates: row.blocked_dates ?? [],
+    ical_blocked_dates: Array.isArray(row.ical_blocked_dates) ? row.ical_blocked_dates : [],
     price_overrides: row.price_overrides ?? {},
     available_from: row.available_from,
     minimum_stay: row.minimum_stay != null ? Number(row.minimum_stay) : null,
@@ -81,6 +90,12 @@ function mapListing(row: Record<string, unknown>, extras: Record<string, unknown
   };
 }
 
+router.get('/price-histogram', optionalAuth, async (req, res) => {
+  const query = parseListingSearchQuery(req, req.authUser?.id ?? null);
+  const data = await fetchPriceHistogram(query);
+  return res.json({ ok: true, data });
+});
+
 router.get('/search-meta', optionalAuth, async (req, res) => {
   const query = parseListingSearchQuery(req, req.authUser?.id ?? null);
   const full = buildListingSearchWhere(query);
@@ -89,34 +104,15 @@ router.get('/search-meta', optionalAuth, async (req, res) => {
     full.params,
   );
 
-  const base = buildListingSearchWhere(query, { skipPrice: true });
-  const bounds = await pool.query<{ min_price: number; max_price: number }>(
-    `SELECT COALESCE(MIN(l.price_per_night), 0)::int AS min_price,
-            COALESCE(MAX(l.price_per_night), 0)::int AS max_price
-     FROM stays.listings l WHERE ${base.where}`,
-    base.params,
-  );
-  const minPrice = Number(bounds.rows[0]?.min_price ?? 0);
-  const maxPrice = Math.max(Number(bounds.rows[0]?.max_price ?? 0), minPrice + 1);
-  const bucketCount = 24;
-  const histParams = [...base.params, minPrice, maxPrice, bucketCount];
-  const hist = await pool.query<{ bucket: number; count: number }>(
-    `SELECT width_bucket(l.price_per_night, $${base.nextIndex}, $${base.nextIndex + 1}, $${base.nextIndex + 2}) AS bucket,
-            COUNT(*)::int AS count
-     FROM stays.listings l
-     WHERE ${base.where}
-     GROUP BY bucket
-     ORDER BY bucket`,
-    histParams,
-  );
+  const priceMeta = await fetchPriceHistogram(query);
 
   return res.json({
     ok: true,
     data: {
       count: countRes.rows[0]?.count ?? 0,
-      min_price: minPrice,
-      max_price: maxPrice,
-      histogram: hist.rows.map((r) => ({ bucket: r.bucket, count: r.count })),
+      min_price: priceMeta.min_price,
+      max_price: priceMeta.max_price,
+      histogram: priceMeta.histogram,
     },
   });
 });
@@ -125,7 +121,7 @@ router.get('/', optionalAuth, async (req, res) => {
   const query = parseListingSearchQuery(req, req.authUser?.id ?? null);
   const userId = query.userId;
   const { where, params } = buildListingSearchWhere(query);
-  const orderBy = listingSearchOrderBy(query.sort);
+  const orderBy = listingSearchOrderBy(query.sort, query.pinnedListingId);
 
   const countRes = await pool.query<{ count: number }>(
     `SELECT COUNT(DISTINCT l.id)::int AS count FROM stays.listings l WHERE ${where}`,
@@ -138,11 +134,12 @@ router.get('/', optionalAuth, async (req, res) => {
       u.email_verified AS host_email_verified,
       u.phone_verified AS host_phone_verified,
       u.identity_verified AS host_identity_verified,
-      COALESCE(AVG(r.rating), 0) AS avg_rating,
-      COUNT(r.id)::int AS review_count
+      COALESCE(NULLIF(l.avg_rating, 0), COALESCE(AVG(r.rating), 0)) AS avg_rating,
+      COALESCE(NULLIF(l.review_count, 0), COUNT(r.id)::int) AS review_count
     FROM stays.listings l
     JOIN stays.users u ON u.id = l.host_id
-    LEFT JOIN stays.reviews r ON r.listing_id = l.id AND r.moderation_status = 'published'
+    LEFT JOIN stays.reviews r ON r.listing_id = l.id
+      AND r.moderation_status = 'published' AND r.revealed_at IS NOT NULL
     WHERE ${where}
     GROUP BY l.id, u.full_name, u.email_verified, u.phone_verified, u.identity_verified
     ORDER BY ${orderBy}
@@ -234,7 +231,8 @@ router.get('/mine', requireAuth, async (req, res) => {
       COUNT(r.id)::int AS review_count
      FROM stays.listings l
      JOIN stays.users u ON u.id = l.host_id
-     LEFT JOIN stays.reviews r ON r.listing_id = l.id AND r.moderation_status = 'published'
+     LEFT JOIN stays.reviews r ON r.listing_id = l.id
+       AND r.moderation_status = 'published' AND r.revealed_at IS NOT NULL
      WHERE l.host_id = $1 AND COALESCE(l.listing_status, 'published') <> 'deleted'
      GROUP BY l.id, u.full_name
      ORDER BY l.updated_at DESC`,
@@ -485,9 +483,10 @@ router.get('/:id/availability', optionalAuth, async (req, res) => {
   }
 
   const listing = await pool.query(
-    `SELECT id, host_id, blocked_dates, available_from, listing_status, is_active,
+    `SELECT id, host_id, blocked_dates, ical_blocked_dates, available_from, listing_status, is_active,
             instant_book, instant_book_selective, instant_book_dates,
-            minimum_stay, maximum_stay, advance_notice_days, allow_same_day_booking, booking_window_days
+            minimum_stay, maximum_stay, advance_notice_days, allow_same_day_booking, booking_window_days,
+            preparation_time_days
      FROM stays.listings WHERE id = $1`,
     [id],
   );
@@ -558,9 +557,7 @@ router.get('/:id/availability', optionalAuth, async (req, res) => {
     }
   }
 
-  const blocked = Array.isArray(listing.rows[0].blocked_dates)
-    ? (listing.rows[0].blocked_dates as string[]).map(asDateStr)
-    : [];
+  const blocked = mergeListingBlockedDates(listing.rows[0]);
   const availableFrom = listing.rows[0].available_from
     ? asDateStr(listing.rows[0].available_from)
     : null;
@@ -578,6 +575,11 @@ router.get('/:id/availability', optionalAuth, async (req, res) => {
       check_in: asDateStr(lock.check_in),
       check_out: asDateStr(lock.check_out),
     });
+  }
+
+  // Preparation buffer nights after confirmed stays
+  for (const prep of preparationBufferRanges(allConfirmedBookings, stayRules.preparation_time_days)) {
+    reservedRanges.push(prep);
   }
 
   const days = buildAvailabilityDays({
@@ -657,7 +659,8 @@ router.get('/:id', optionalAuth, async (req, res) => {
       COUNT(r.id)::int AS review_count
      FROM stays.listings l
      JOIN stays.users u ON u.id = l.host_id
-     LEFT JOIN stays.reviews r ON r.listing_id = l.id AND r.moderation_status = 'published'
+     LEFT JOIN stays.reviews r ON r.listing_id = l.id
+       AND r.moderation_status = 'published' AND r.revealed_at IS NOT NULL
      WHERE l.id = $1
      GROUP BY l.id, u.full_name`,
     [id],
@@ -675,10 +678,17 @@ router.get('/:id', optionalAuth, async (req, res) => {
 
   const reviews = await pool.query(
     `SELECT r.id, r.rating, r.rating_host, r.categories, r.comment, r.host_reply, r.created_at, r.updated_at,
-      u.full_name AS reviewer_name, u.avatar_url AS reviewer_avatar_url
+      r.booking_id, r.listing_id,
+      u.full_name AS reviewer_name, u.avatar_url AS reviewer_avatar_url,
+      NULLIF(TRIM(COALESCE(u.residential_address, '')), '') AS reviewer_location,
+      b.nights AS stay_nights,
+      b.guests AS stay_guests
      FROM stays.reviews r
      JOIN stays.users u ON u.id = r.reviewer_id
-     WHERE r.listing_id = $1 AND r.moderation_status = 'published'
+     LEFT JOIN stays.bookings b ON b.id = r.booking_id
+     WHERE r.listing_id = $1
+       AND r.moderation_status = 'published'
+       AND r.revealed_at IS NOT NULL
      ORDER BY r.created_at DESC`,
     [id],
   );
@@ -690,6 +700,13 @@ router.get('/:id', optionalAuth, async (req, res) => {
     onGuestDiscovery(req.authUser.id, {}, id);
   }
 
+  const viewSource = normalizeBookingSource(req.query.from ?? req.query.source);
+  void recordListingView({
+    listingId: id,
+    viewerId: req.authUser?.id ?? null,
+    source: viewSource,
+  }).catch(() => {});
+
   const hostId = row.rows[0].host_id as number;
   const hostStats = await pool.query(
     `SELECT u.id, u.full_name, u.avatar_url, u.created_at, u.email_verified, u.phone_verified,
@@ -699,16 +716,26 @@ router.get('/:id', optionalAuth, async (req, res) => {
       COUNT(DISTINCT l2.id)::int AS host_listing_count
      FROM stays.users u
      LEFT JOIN stays.listings l2 ON l2.host_id = u.id AND l2.listing_status = 'published' AND l2.is_active = true
-     LEFT JOIN stays.reviews r2 ON r2.listing_id = l2.id AND r2.moderation_status = 'published'
+     LEFT JOIN stays.reviews r2 ON r2.listing_id = l2.id
+       AND r2.moderation_status = 'published' AND r2.revealed_at IS NOT NULL
      WHERE u.id = $1
      GROUP BY u.id`,
     [hostId],
   );
   const hs = hostStats.rows[0];
   const memberYear = hs ? new Date(hs.created_at as string).getFullYear() : new Date().getFullYear();
-  const hostAvg = hs ? Number(hs.host_avg_rating) : 0;
-  const reviewCount = hs ? Number(hs.host_review_count) : 0;
-  const categoryAvgs = averageCategoriesFromReviews(reviews.rows);
+  const denormAvg = Number(row.rows[0].avg_rating ?? 0);
+  const denormCount = Number(row.rows[0].review_count ?? 0);
+  const hostAvg = denormCount > 0 ? denormAvg : hs ? Number(hs.host_avg_rating) : 0;
+  const reviewCount = denormCount > 0 ? denormCount : hs ? Number(hs.host_review_count) : 0;
+  const denormCats =
+    row.rows[0].category_averages && typeof row.rows[0].category_averages === 'object'
+      ? (row.rows[0].category_averages as Record<string, number>)
+      : null;
+  const categoryAvgs =
+    denormCats && Object.keys(denormCats).length
+      ? denormCats
+      : averageCategoriesFromReviews(reviews.rows);
   const hostProfile = hs
     ? {
         id: hs.id,
@@ -755,6 +782,9 @@ router.post('/:id/publish', requireAuth, async (req, res) => {
   const photos = Array.isArray(l.photos) ? l.photos : [];
   if (photos.length === 0) {
     return res.status(400).json({ ok: false, error: 'At least one photo required to publish' });
+  }
+  if (offering === 'home' && photos.length < 5) {
+    return res.status(400).json({ ok: false, error: 'Home listings need at least 5 photos to publish' });
   }
   if (offering === 'home' && !l.address?.trim()) {
     return res.status(400).json({ ok: false, error: 'address required for home listings' });
@@ -915,6 +945,7 @@ router.put('/:id', requireAuth, async (req, res) => {
       instant_book_dates = COALESCE($37::jsonb, instant_book_dates),
       preparation_time_days = CASE WHEN $38::boolean THEN $39 ELSE preparation_time_days END,
       ical_import_url = CASE WHEN $40::boolean THEN $41 ELSE ical_import_url END,
+      ical_blocked_dates = COALESCE($42::jsonb, ical_blocked_dates),
       updated_at = NOW()
     WHERE id = $1 RETURNING *`,
     [
@@ -963,6 +994,7 @@ router.put('/:id', requireAuth, async (req, res) => {
           ? null
           : String(b.ical_import_url)
         : null,
+      b.ical_blocked_dates != null ? JSON.stringify(b.ical_blocked_dates) : null,
     ],
   );
   return res.json({ ok: true, data: mapListing(row.rows[0]) });
@@ -991,7 +1023,7 @@ router.get('/:id/ical/export.ics', async (req, res) => {
   const token = String(req.query.token ?? '');
   if (!token) return res.status(401).send('token required');
   const listing = await pool.query(
-    `SELECT id, title, host_id, blocked_dates, ical_export_token FROM stays.listings WHERE id = $1`,
+    `SELECT id, title, host_id, blocked_dates, ical_blocked_dates, ical_export_token FROM stays.listings WHERE id = $1`,
     [id],
   );
   const row = listing.rows[0];
@@ -1010,7 +1042,7 @@ router.get('/:id/ical/export.ics', async (req, res) => {
   const ics = buildListingIcal({
     listingId: id,
     title: String(row.title ?? 'Listing'),
-    blockedDates: Array.isArray(row.blocked_dates) ? row.blocked_dates : [],
+    blockedDates: mergeListingBlockedDates(row),
     bookings: bookings.rows.map((b) => ({
       id: Number(b.id),
       check_in: String(b.check_in).slice(0, 10),
@@ -1039,7 +1071,7 @@ router.post('/:id/ical/export-link', requireAuth, async (req, res) => {
 
 router.post('/:id/ical/import', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
-  const owner = await pool.query('SELECT host_id, blocked_dates, ical_import_url FROM stays.listings WHERE id = $1', [
+  const owner = await pool.query('SELECT host_id, ical_import_url FROM stays.listings WHERE id = $1', [
     id,
   ]);
   if (!owner.rows[0]) return res.status(404).json({ ok: false, error: 'Not found' });
@@ -1057,25 +1089,20 @@ router.post('/:id/ical/import', requireAuth, async (req, res) => {
   ]);
 
   if (body.sync_now === false) {
-    return res.json({ ok: true, data: mapListing((await pool.query('SELECT * FROM stays.listings WHERE id = $1', [id])).rows[0]) });
+    return res.json({
+      ok: true,
+      data: mapListing((await pool.query('SELECT * FROM stays.listings WHERE id = $1', [id])).rows[0]),
+    });
   }
 
   try {
-    const { fetchExternalIcal, parseIcalEvents, eventsToBlockedNights } = await import('../lib/ical.js');
-    const ics = await fetchExternalIcal(url);
-    const nights = eventsToBlockedNights(parseIcalEvents(ics));
-    const existing: string[] = Array.isArray(owner.rows[0].blocked_dates) ? owner.rows[0].blocked_dates : [];
-    const merged = [...new Set([...existing, ...nights])].sort();
-    const updated = await pool.query(
-      `UPDATE stays.listings
-       SET blocked_dates = $2::jsonb, ical_last_synced_at = NOW(), updated_at = NOW()
-       WHERE id = $1 RETURNING *`,
-      [id, JSON.stringify(merged)],
-    );
+    const { syncListingIcalImport } = await import('../lib/icalSync.js');
+    const result = await syncListingIcalImport(id);
+    const updated = await pool.query('SELECT * FROM stays.listings WHERE id = $1', [id]);
     return res.json({
       ok: true,
       data: mapListing(updated.rows[0]),
-      imported_nights: nights.length,
+      imported_nights: result.imported_nights,
     });
   } catch (e) {
     return res.status(400).json({
@@ -1087,29 +1114,26 @@ router.post('/:id/ical/import', requireAuth, async (req, res) => {
 
 router.post('/:id/ical/sync', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
-  const owner = await pool.query('SELECT host_id, blocked_dates, ical_import_url FROM stays.listings WHERE id = $1', [
+  const owner = await pool.query('SELECT host_id, ical_import_url FROM stays.listings WHERE id = $1', [
     id,
   ]);
   if (!owner.rows[0]) return res.status(404).json({ ok: false, error: 'Not found' });
   if (owner.rows[0].host_id !== req.authUser!.id) {
     return res.status(403).json({ ok: false, error: 'Forbidden' });
   }
-  const url = owner.rows[0].ical_import_url;
-  if (!url) return res.status(400).json({ ok: false, error: 'No import URL configured' });
+  if (!owner.rows[0].ical_import_url) {
+    return res.status(400).json({ ok: false, error: 'No import URL configured' });
+  }
 
   try {
-    const { fetchExternalIcal, parseIcalEvents, eventsToBlockedNights } = await import('../lib/ical.js');
-    const ics = await fetchExternalIcal(String(url));
-    const nights = eventsToBlockedNights(parseIcalEvents(ics));
-    const existing: string[] = Array.isArray(owner.rows[0].blocked_dates) ? owner.rows[0].blocked_dates : [];
-    const merged = [...new Set([...existing, ...nights])].sort();
-    const updated = await pool.query(
-      `UPDATE stays.listings
-       SET blocked_dates = $2::jsonb, ical_last_synced_at = NOW(), updated_at = NOW()
-       WHERE id = $1 RETURNING *`,
-      [id, JSON.stringify(merged)],
-    );
-    return res.json({ ok: true, data: mapListing(updated.rows[0]), imported_nights: nights.length });
+    const { syncListingIcalImport } = await import('../lib/icalSync.js');
+    const result = await syncListingIcalImport(id);
+    const updated = await pool.query('SELECT * FROM stays.listings WHERE id = $1', [id]);
+    return res.json({
+      ok: true,
+      data: mapListing(updated.rows[0]),
+      imported_nights: result.imported_nights,
+    });
   } catch (e) {
     return res.status(400).json({
       ok: false,

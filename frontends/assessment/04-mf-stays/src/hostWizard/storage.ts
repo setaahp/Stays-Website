@@ -73,6 +73,36 @@ export function clearWizardState(): void {
   localStorage.removeItem(STORAGE_KEY);
 }
 
+/** Durable resume hint after Save & Exit (workflow stays in DB; this helps URL-less recovery). */
+export function saveDraftResumePointer(draftId: number, workflowId: string, step: WizardStep): void {
+  try {
+    localStorage.setItem(
+      `${STORAGE_KEY}:resume:${draftId}`,
+      JSON.stringify({ workflowId, draftId, step, updatedAt: new Date().toISOString() }),
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
+export function loadDraftResumePointer(
+  draftId: number,
+): { workflowId: string; draftId: number; step: WizardStep } | null {
+  try {
+    const raw = localStorage.getItem(`${STORAGE_KEY}:resume:${draftId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { workflowId?: string; draftId?: number; step?: WizardStep };
+    if (!parsed.workflowId) return null;
+    return {
+      workflowId: parsed.workflowId,
+      draftId: parsed.draftId ?? draftId,
+      step: (parsed.step as WizardStep) || 'offering',
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function stepIndex(step: WizardStep, steps: WizardStep[]): number {
   return steps.indexOf(step);
 }

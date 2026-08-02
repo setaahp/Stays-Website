@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { staysApi, type Booking, type Listing } from '../api/client';
 import { HostNav } from '../components/HostNav';
+import { HostAnalyticsPanel } from '../components/HostAnalyticsPanel';
 import { EmptyState, ErrorState, LoadingSkeleton } from '../components/PageState';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
@@ -311,32 +312,45 @@ function ListingsSection({
             <li key={r.id} className="zw-dash__review-card">
               <div className="zw-dash__review-head">
                 <strong>{r.listing_title}</strong>
-                <span className="zw-dash__review-rating">★ {r.rating}</span>
+                {!r.pending_reveal ? (
+                  <span className="zw-dash__review-rating">★ {r.rating}</span>
+                ) : null}
               </div>
-              <p className="zw-dash__review-meta">{r.reviewer_name}</p>
-              <p className="zw-dash__review-comment">{r.comment}</p>
-              {r.host_reply ? (
-                <p className="zw-dash__review-reply">
-                  {m.hostDash.yourReply}: {r.host_reply}
-                </p>
-              ) : replyId === r.id ? (
-                <div className="zw-dash__edit">
-                  <textarea className="input" rows={3} value={replyText} onChange={(e) => setReplyText(e.target.value)} />
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => void sendReply(r.id)}>
-                    {m.hostDash.sendReply}
-                  </button>
-                </div>
+              {r.pending_reveal ? (
+                <p className="muted">{m.reviews.pendingRevealHost}</p>
               ) : (
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={() => {
-                    setReplyId(r.id);
-                    setReplyText('');
-                  }}
-                >
-                  {m.hostDash.publicReply}
-                </button>
+                <>
+                  <p className="zw-dash__review-meta">{r.reviewer_name}</p>
+                  <p className="zw-dash__review-comment">{r.comment}</p>
+                  {r.private_feedback?.trim() ? (
+                    <p className="muted">
+                      {m.reviews.privateFeedbackLabel}: {r.private_feedback}
+                    </p>
+                  ) : null}
+                  {r.host_reply ? (
+                    <p className="zw-dash__review-reply">
+                      {m.hostDash.yourReply}: {r.host_reply}
+                    </p>
+                  ) : replyId === r.id ? (
+                    <div className="zw-dash__edit">
+                      <textarea className="input" rows={3} value={replyText} onChange={(e) => setReplyText(e.target.value)} />
+                      <button type="button" className="btn btn-primary btn-sm" onClick={() => void sendReply(r.id)}>
+                        {m.hostDash.sendReply}
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => {
+                        setReplyId(r.id);
+                        setReplyText('');
+                      }}
+                    >
+                      {m.hostDash.publicReply}
+                    </button>
+                  )}
+                </>
               )}
               {r.moderation_status && r.moderation_status !== 'published' && (
                 <p className="muted" style={{ marginTop: 8 }}>
@@ -526,6 +540,8 @@ export function HostDashboardPage() {
               {m.nav.reservations}
             </Link>
           </div>
+
+          <HostAnalyticsPanel />
 
           <section className="zw-dash__section">
             <div className="zw-dash__section-head">

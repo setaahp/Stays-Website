@@ -166,6 +166,7 @@ export function HostListingWizard() {
       error={wizard.error}
       info={wizard.info}
       saving={wizard.saving}
+      draftSavedAt={wizard.draftSavedAt}
       canGoBack={wizard.canGoBack}
       isLastStep={wizard.isLastStep}
       canContinue={canContinue}

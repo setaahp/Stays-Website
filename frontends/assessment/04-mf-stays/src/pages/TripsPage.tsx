@@ -11,13 +11,13 @@ import {
   bookingStatusLabel,
   bookingStatusTone,
   canLeaveReview,
+  checkoutDatePassed,
   isCancellableStatus,
   isPendingHostDecision,
 } from '../utils/bookingStatusLabel';
 import { canGuestPayBooking } from '../utils/canGuestPay';
 import { formatJalaliDateTime, formatJalaliRange } from '../utils/jalaali';
 import { localizeBookingProcessSteps } from '../utils/localizeBookingProcess';
-import { GuestReviewForm } from '../components/GuestReviewForm';
 import { CancelReservationModal } from '../components/CancelReservationModal';
 import { ensureGalleryPhotos } from '../utils/ensureGalleryPhotos';
 
@@ -40,10 +40,9 @@ function tripTab(b: Booking): TripTab {
     return 'cancelled';
   }
   if (s === 'completed' || s === 'checked_out') return 'past';
-  const out = new Date(b.check_out);
+  // Same calendar-day rule as review eligibility (checkout day counts as past).
   if (
-    !Number.isNaN(out.getTime()) &&
-    out < new Date() &&
+    checkoutDatePassed(b.check_out) &&
     ['paid', 'confirmed', 'in_stay', 'checked_in'].includes(s)
   ) {
     return 'past';
@@ -114,21 +113,49 @@ function TripsEmptyIllustration({ tab }: { tab: TripTab }) {
 }
 
 export function TripsPage() {
+  const { user } = useAuth();
+  const { m } = useI18n();
+
+  if (!user) {
+    return (
+      <div className="container page">
+        <p>
+          <Link to="/login">{m.nav.login}</Link>
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="container page zw-trips">
+      <TripsPanel />
+    </div>
+  );
+}
+
+type TripsPanelProps = {
+  /** Render inside profile sidebar (no page chrome / no full-page title). */
+  embedded?: boolean;
+  initialTab?: TripTab;
+};
+
+export function TripsPanel({ embedded = false, initialTab = 'upcoming' }: TripsPanelProps) {
   const { m } = useI18n();
   const { user } = useAuth();
   const location = useLocation();
   const [trips, setTrips] = useState<Booking[]>([]);
-  const [tab, setTab] = useState<TripTab>('upcoming');
+  const [tab, setTab] = useState<TripTab>(initialTab);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [paymentSuccess, setPaymentSuccess] = useState(
-    Boolean((location.state as { paymentSuccess?: boolean } | null)?.paymentSuccess),
+    !embedded && Boolean((location.state as { paymentSuccess?: boolean } | null)?.paymentSuccess),
   );
   const [pendingNotice, setPendingNotice] = useState(
-    Boolean((location.state as { awaitingHost?: boolean } | null)?.awaitingHost),
+    !embedded && Boolean((location.state as { awaitingHost?: boolean } | null)?.awaitingHost),
   );
 
   useEffect(() => {
+    if (embedded) return;
     const state = location.state as { paymentSuccess?: boolean; awaitingHost?: boolean } | null;
     if (state?.paymentSuccess) {
       setPaymentSuccess(true);
@@ -138,7 +165,11 @@ export function TripsPage() {
       setPendingNotice(true);
       window.history.replaceState({}, document.title);
     }
-  }, [location.state]);
+  }, [location.state, embedded]);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
 
   const reload = () => {
     setLoading(true);
@@ -172,15 +203,7 @@ export function TripsPage() {
 
   const filtered = useMemo(() => trips.filter((t) => tripTab(t) === tab), [trips, tab]);
 
-  if (!user) {
-    return (
-      <div className="container page">
-        <p>
-          <Link to="/login">{m.nav.login}</Link>
-        </p>
-      </div>
-    );
-  }
+  if (!user) return null;
 
   const tabs: Array<{ id: TripTab; label: string }> = [
     { id: 'upcoming', label: m.trips.upcoming },
@@ -196,8 +219,9 @@ export function TripsPage() {
         : { text: m.trips.emptyCancelled, cta: m.trips.emptyCta, to: '/search' };
 
   return (
-    <div className="container page zw-trips">
-      <h1 className="zw-trips__title">{m.trips.title}</h1>
+    <div className={`zw-trips${embedded ? ' zw-trips--embedded' : ''}`}>
+      {!embedded ? <h1 className="zw-trips__title">{m.trips.title}</h1> : null}
+      {embedded ? <h2 className="zw-prof__heading">{m.profile.tabPastTrips}</h2> : null}
 
       <div className="zw-trips-tabs" role="tablist" aria-label={m.trips.title}>
         {tabs.map((t) => (
@@ -262,7 +286,6 @@ function TripCard({
   const [process, setProcess] = useState<BookingProcess | null>(null);
   const [payOpen, setPayOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [reviewOpen, setReviewOpen] = useState(false);
   const [canReviewBtn, setCanReviewBtn] = useState(false);
 
   useEffect(() => {
@@ -277,7 +300,11 @@ function TripCard({
   const awaitingHost = isPendingHostDecision(trip.status);
   const isUpcoming = tab === 'upcoming';
   const isPast = tab === 'past';
-  const statusEligibleForReview = canLeaveReview(trip.status, trip.booking_kind ?? trip.offering_type);
+  const statusEligibleForReview = canLeaveReview(
+    trip.status,
+    trip.booking_kind ?? trip.offering_type,
+    trip.check_out,
+  );
 
   useEffect(() => {
     if (!isHomeStay) return;
@@ -394,10 +421,16 @@ function TripCard({
             {m.trips.messageHost}
           </Link>
 
-          {canGuestPayBooking(trip) && (
+          {canGuestPayBooking(trip) && trip.host_payouts_ready !== false && (
             <button type="button" className="btn btn-primary btn-sm" onClick={() => setPayOpen(true)}>
               {m.trips.payDemo}
             </button>
+          )}
+
+          {canGuestPayBooking(trip) && trip.host_payouts_ready === false && (
+            <p className="zw-trip-card__pay-blocked muted" role="status">
+              {m.trips.hostPayoutsNotReady}
+            </p>
           )}
 
           {showCancel && (
@@ -406,10 +439,10 @@ function TripCard({
             </button>
           )}
 
-          {isPast && canReviewBtn && !reviewOpen && (
-            <button type="button" className="btn btn-outline btn-sm" onClick={() => setReviewOpen(true)}>
+          {isPast && canReviewBtn && (
+            <Link className="btn btn-primary btn-sm" to={`/trips/${trip.id}?review=1`}>
               {m.trips.leaveReview}
-            </button>
+            </Link>
           )}
 
           {isPast && (
@@ -419,22 +452,11 @@ function TripCard({
           )}
         </div>
 
-        {reviewOpen && canReviewBtn && (
-          <div className="zw-trip-card__review">
-            <GuestReviewForm
-              bookingId={trip.id}
-              onDone={() => {
-                setReviewOpen(false);
-                setCanReviewBtn(false);
-                onChange();
-              }}
-            />
-          </div>
-        )}
-
         <DemoPaymentModal
-          open={payOpen && canGuestPayBooking(trip)}
-          bookingId={payOpen && canGuestPayBooking(trip) ? trip.id : null}
+          open={payOpen && canGuestPayBooking(trip) && trip.host_payouts_ready !== false}
+          bookingId={
+            payOpen && canGuestPayBooking(trip) && trip.host_payouts_ready !== false ? trip.id : null
+          }
           listingTitle={trip.listing_title ?? ''}
           totalPrice={trip.total_price}
           onClose={() => setPayOpen(false)}

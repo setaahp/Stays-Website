@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useI18n } from '../../i18n/LocaleContext';
 
 type Props = {
@@ -9,6 +10,11 @@ type Props = {
   className?: string;
 };
 
+/**
+ * App-standard modal (Option B): fixed full-viewport dimmed overlay + centered panel.
+ * Portaled to document.body so sticky/backdrop-filter ancestors (e.g. header) cannot
+ * trap `position: fixed` and shrink the overlay to a top strip.
+ */
 export function DetailModal({ open, title, onClose, children, className }: Props) {
   const { m } = useI18n();
 
@@ -17,20 +23,21 @@ export function DetailModal({ open, title, onClose, children, className }: Props
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
+    const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKey);
     return () => {
-      document.body.style.overflow = '';
+      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKey);
     };
   }, [open, onClose]);
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div className="ds-overlay zw-detail-modal-overlay" role="presentation" onClick={onClose}>
       <div
-        className={`zw-detail-modal${className ? ` ${className}` : ''}`}
+        className={`ds-modal zw-detail-modal${className ? ` ${className}` : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -44,6 +51,7 @@ export function DetailModal({ open, title, onClose, children, className }: Props
         </header>
         <div className="zw-detail-modal__body">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

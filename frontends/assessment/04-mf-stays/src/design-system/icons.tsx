@@ -8,14 +8,18 @@ import {
   Bath,
   Bell,
   BookOpen,
+  Briefcase,
   Brush,
   Building2,
+  Cake,
   Camera,
   ChefHat,
   ChevronLeft,
   ChevronRight,
   CircleDot,
   CircleHelp,
+  Check,
+  Clock,
   Compass,
   Droplets,
   Eye,
@@ -25,14 +29,17 @@ import {
   Flower2,
   Gem,
   Globe,
+  GraduationCap,
   Grid3x3,
   Hammer,
   Heart,
   Home,
   HousePlus,
+  KeyRound,
   Languages,
   LayoutGrid,
   LandPlot,
+  Lightbulb,
   LogOut,
   Luggage,
   MapPin,
@@ -40,15 +47,22 @@ import {
   Menu,
   MessageCircle,
   Mountain,
+  Music,
   Palette,
   PartyPopper,
+  PawPrint,
+  Plane,
   Settings,
   Sparkles,
+  SprayCan,
   Star,
+  Sun,
+  Tag,
   TreePalm,
   Trees,
   Umbrella,
   User,
+  Users,
   UtensilsCrossed,
   Waves,
   Wrench,
@@ -126,6 +140,7 @@ SearchRoundIcon.displayName = 'IconSearch';
 export const IconSearch = SearchRoundIcon;
 export const IconMenu = createIcon(Menu, 'IconMenu');
 export const IconUser = createIcon(User, 'IconUser');
+export const IconUsers = createIcon(Users, 'IconUsers');
 export const IconGlobe = createIcon(Globe, 'IconGlobe');
 export const IconFilter = createIcon(Filter, 'IconFilter');
 export const IconBell = createIcon(Bell, 'IconBell');
@@ -136,6 +151,10 @@ export const IconHeart = createIcon(Heart, 'IconHeart');
 export const IconStar = createIcon(Star, 'IconStar');
 export const IconMap = createIcon(MapIcon, 'IconMap');
 export const IconMapPin = createIcon(MapPin, 'IconMapPin');
+export const IconCheck = createIcon(Check, 'IconCheck');
+export const IconKey = createIcon(KeyRound, 'IconKey');
+export const IconTag = createIcon(Tag, 'IconTag');
+export const IconSpray = createIcon(SprayCan, 'IconSpray');
 export const IconGrid = createIcon(LayoutGrid, 'IconGrid');
 export const IconHome = createIcon(Home, 'IconHome');
 export const IconLuggage = createIcon(Luggage, 'IconLuggage');
@@ -179,9 +198,22 @@ export const IconTutor = createIcon(BookOpen, 'IconTutor');
 export const IconBeauty = createIcon(Droplets, 'IconBeauty');
 export const IconCatering = createIcon(UtensilsCrossed, 'IconCatering');
 
+/* —— Profile prompts —— */
+export const IconBriefcase = createIcon(Briefcase, 'IconBriefcase');
+export const IconSparkles = createIcon(Sparkles, 'IconSparkles');
+export const IconPaw = createIcon(PawPrint, 'IconPaw');
+export const IconCake = createIcon(Cake, 'IconCake');
+export const IconGraduation = createIcon(GraduationCap, 'IconGraduation');
+export const IconClock = createIcon(Clock, 'IconClock');
+export const IconLightbulb = createIcon(Lightbulb, 'IconLightbulb');
+export const IconMusic = createIcon(Music, 'IconMusic');
+export const IconBook = createIcon(BookOpen, 'IconBook');
+export const IconPlane = createIcon(Plane, 'IconPlane');
+export const IconSun = createIcon(Sun, 'IconSun');
+
 /* —— Brand aliases (legacy names) —— */
 export const IconLeaf = IconForest;
-export const IconSun = IconDesert;
+export const IconDesertSun = IconDesert;
 export const IconWater = IconBeach;
 export const IconArch = IconTraditional;
 export const IconNature = IconFarm;
@@ -196,6 +228,7 @@ export const Icons = {
   search: IconSearch,
   menu: IconMenu,
   user: IconUser,
+  users: IconUsers,
   globe: IconGlobe,
   filter: IconFilter,
   chevronLeft: IconChevronLeft,
@@ -231,6 +264,20 @@ export const Icons = {
   tutor: IconTutor,
   beauty: IconBeauty,
   catering: IconCatering,
+  briefcase: IconBriefcase,
+  mapPin: IconMapPin,
+  sparkles: IconSparkles,
+  paw: IconPaw,
+  cake: IconCake,
+  graduation: IconGraduation,
+  clock: IconClock,
+  lightbulb: IconLightbulb,
+  music: IconMusic,
+  book: IconBook,
+  languages: IconLanguages,
+  plane: IconPlane,
+  sun: IconSun,
+  luggage: IconLuggage,
 } as const;
 
 export type IconName = keyof typeof Icons;

@@ -1,36 +1,22 @@
 import { useState } from 'react';
 import type { Listing } from '../../api/client';
 import { useI18n } from '../../i18n/LocaleContext';
+import {
+  cancellationPolicyLines,
+  cancellationPolicyName,
+} from '../../utils/cancellationCopy';
 import { DetailModal } from './DetailModal';
 
 type Props = {
   listing: Listing;
 };
 
-function policyName(policy: string | undefined, labels: Record<string, string>) {
-  if (policy === 'flexible') return labels.flexible ?? 'Flexible';
-  if (policy === 'strict') return labels.strict ?? 'Strict';
-  return labels.moderate ?? 'Moderate';
-}
-
-function policySummary(policy: string | undefined, m: ReturnType<typeof useI18n>['m']) {
-  if (policy === 'flexible') return m.detail.policyFlexibleShort;
-  if (policy === 'strict') return m.detail.policyStrictShort;
-  return m.detail.policyModerateShort;
-}
-
-function policyFull(policy: string | undefined, m: ReturnType<typeof useI18n>['m']) {
-  if (policy === 'flexible') return m.detail.policyFlexibleFull;
-  if (policy === 'strict') return m.detail.policyStrictFull;
-  return m.detail.policyModerateFull;
-}
-
 export function ListingCancellation({ listing }: Props) {
   const { m } = useI18n();
   const [open, setOpen] = useState(false);
   const labels = m.detail.policyNames as Record<string, string>;
-  const name = policyName(listing.cancellation_policy, labels);
-  const summary = policySummary(listing.cancellation_policy, m);
+  const name = cancellationPolicyName(listing.cancellation_policy, labels);
+  const lines = cancellationPolicyLines(listing.cancellation_policy, m);
 
   return (
     <section className="detail-section">
@@ -42,17 +28,26 @@ export function ListingCancellation({ listing }: Props) {
             <path d="M3 10h18M8 3v4M16 3v4" />
           </svg>
         </span>
-        <div>
-          <strong>{name}</strong>
-          <p>{summary}</p>
+        <div className="zw-cancel-policy">
+          <strong className="zw-cancel-policy__name">{name}</strong>
+          <p className="zw-cancel-policy__rules-label">{m.detail.policyRulesTitle}</p>
+          <ul className="zw-cancel-policy__lines">
+            {lines.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
           <button type="button" className="zw-detail-link-btn" onClick={() => setOpen(true)}>
             {m.detail.showMore}
           </button>
         </div>
       </div>
 
-      <DetailModal open={open} title={m.detail.cancellationPolicy} onClose={() => setOpen(false)}>
-        <p className="detail-body">{policyFull(listing.cancellation_policy, m)}</p>
+      <DetailModal open={open} title={`${m.detail.cancellationPolicy} · ${name}`} onClose={() => setOpen(false)}>
+        <ul className="zw-cancel-policy__lines zw-cancel-policy__lines--modal">
+          {lines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
       </DetailModal>
     </section>
   );

@@ -5,14 +5,17 @@ import { STAYS_NOTIFICATIONS_CHANGED } from '../constants/events';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/LocaleContext';
 import { formatJalaliDateTime, formatJalaliRange } from '../utils/jalaali';
+import { BookingLifecycleActions } from '../components/BookingLifecycleActions';
+import { HostNav } from '../components/HostNav';
 import {
   bookingStatusLabel,
   bookingStatusTone,
+  canCheckOutBooking,
+  canLeaveReview,
   isDecidedHostStatus,
   isPendingHostDecision,
+  isTerminalBookingStatus,
 } from '../utils/bookingStatusLabel';
-import { BookingLifecycleActions } from '../components/BookingLifecycleActions';
-import { HostNav } from '../components/HostNav';
 
 function isDemoAdmin(email?: string | null): boolean {
   const e = (email || '').toLowerCase();
@@ -25,6 +28,56 @@ function isAwaitingApproval(status: string): boolean {
   return isPendingHostDecision(status);
 }
 
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function isCurrentStay(b: Booking): boolean {
+  const s = b.status.toLowerCase();
+  if (s === 'checked_in' || s === 'in_stay' || canCheckOutBooking(b.status)) return true;
+  const today = todayIso();
+  const checkIn = String(b.check_in).slice(0, 10);
+  const checkOut = String(b.check_out).slice(0, 10);
+  return (s === 'confirmed' || s === 'paid') && checkIn <= today && today < checkOut;
+}
+
+function isUpcomingStay(b: Booking): boolean {
+  if (isAwaitingApproval(b.status) || isTerminalBookingStatus(b.status) || isCurrentStay(b)) {
+    return false;
+  }
+  const s = b.status.toLowerCase();
+  if (!['confirmed', 'paid', 'waiting_for_payment'].includes(s)) return false;
+  return String(b.check_in).slice(0, 10) >= todayIso();
+}
+
+function isHistoryStay(b: Booking): boolean {
+  const s = b.status.toLowerCase();
+  if (isTerminalBookingStatus(b.status) || s === 'checked_out' || s === 'completed') return true;
+  if (isAwaitingApproval(b.status) || isCurrentStay(b) || isUpcomingStay(b)) return false;
+  return String(b.check_out).slice(0, 10) < todayIso();
+}
+
+type DeclineReason = 'dates_unavailable' | 'not_a_good_fit' | 'other';
+
+function respondCountdown(
+  deadline: string | null | undefined,
+  labels: { hoursLeft: string; underHour: string },
+): { text: string; urgent: boolean } | null {
+  if (!deadline) return null;
+  const ms = new Date(deadline).getTime() - Date.now();
+  if (!Number.isFinite(ms) || ms <= 0) {
+    return { text: labels.underHour.replace('{{mins}}', '0'), urgent: true };
+  }
+  const hours = ms / (1000 * 60 * 60);
+  const urgent = hours < 6;
+  if (hours < 1) {
+    const mins = Math.max(1, Math.ceil(ms / 60000));
+    return { text: labels.underHour.replace('{{mins}}', String(mins)), urgent: true };
+  }
+  const rounded = Math.ceil(hours);
+  return { text: labels.hoursLeft.replace('{{hours}}', String(rounded)), urgent };
+}
+
 function formatSessionLine(startsAt: string | null | undefined): string | null {
   if (!startsAt) return null;
   return formatJalaliDateTime(startsAt);
@@ -34,7 +87,7 @@ function bookingSummaryLine(b: Booking): string {
   const when =
     formatSessionLine(b.session_starts_at) ??
     formatJalaliRange(b.check_in, b.check_out);
-  return `${b.guest_name} · ${when} · ${b.guests.toLocaleString('fa-IR')} مهمان · ${Number(b.total_price).toLocaleString('fa-IR')} تومان`;
+  return `${when} · ${b.guests.toLocaleString('fa-IR')} مهمان · ${Number(b.total_price).toLocaleString('fa-IR')} تومان`;
 }
 
 export function HostListingsPage() {
@@ -224,28 +277,41 @@ export function HostListingsPage() {
       <ul>
         {reviews.map((r) => (
           <li key={r.id} style={{ marginBottom: 16 }}>
-            <strong>{r.listing_title}</strong> · ★{r.rating} · {r.reviewer_name}
-            <p>{r.comment}</p>
-            {r.host_reply ? (
-              <p className="muted">پاسخ تو: {r.host_reply}</p>
-            ) : replyId === r.id ? (
-              <div style={{ display: 'grid', gap: 8, maxWidth: 420 }}>
-                <textarea className="input" rows={3} value={replyText} onChange={(e) => setReplyText(e.target.value)} />
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => void sendReply(r.id)}>
-                  ارسال پاسخ
-                </button>
-              </div>
+            <strong>{r.listing_title}</strong>
+            {r.pending_reveal ? (
+              <p className="muted">{m.reviews.pendingRevealHost}</p>
             ) : (
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                onClick={() => {
-                  setReplyId(r.id);
-                  setReplyText('');
-                }}
-              >
-                پاسخ عمومی
-              </button>
+              <>
+                {' '}
+                · ★{r.rating} · {r.reviewer_name}
+                <p>{r.comment}</p>
+                {r.private_feedback?.trim() ? (
+                  <p className="muted">
+                    {m.reviews.privateFeedbackLabel}: {r.private_feedback}
+                  </p>
+                ) : null}
+                {r.host_reply ? (
+                  <p className="muted">پاسخ تو: {r.host_reply}</p>
+                ) : replyId === r.id ? (
+                  <div style={{ display: 'grid', gap: 8, maxWidth: 420 }}>
+                    <textarea className="input" rows={3} value={replyText} onChange={(e) => setReplyText(e.target.value)} />
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => void sendReply(r.id)}>
+                      ارسال پاسخ
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                      setReplyId(r.id);
+                      setReplyText('');
+                    }}
+                  >
+                    پاسخ عمومی
+                  </button>
+                )}
+              </>
             )}
           </li>
         ))}
@@ -255,12 +321,15 @@ export function HostListingsPage() {
 }
 
 export function HostReservationsPage() {
-  const { m } = useI18n();
+  const { m, locale } = useI18n();
   const { user } = useAuth();
   const [rows, setRows] = useState<Booking[]>([]);
   const [acting, setActing] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<'requests' | 'stays' | 'service'>('requests');
+  const [tab, setTab] = useState<'upcoming' | 'requests' | 'current' | 'history'>('requests');
+  const [declineId, setDeclineId] = useState<number | null>(null);
+  const [declineReason, setDeclineReason] = useState<DeclineReason | ''>('');
+  const [tick, setTick] = useState(0);
 
   const reload = () => {
     if (!user) return;
@@ -272,8 +341,12 @@ export function HostReservationsPage() {
   }, [user]);
 
   useEffect(() => {
+    const id = window.setInterval(() => setTick((n) => n + 1), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
     if (!user?.id) return;
-    // Clear red badge when host opens reservations (requests + instant bookings).
     const timer = window.setTimeout(() => {
       staysApi
         .markNotificationsReadByType('booking')
@@ -283,13 +356,20 @@ export function HostReservationsPage() {
     return () => window.clearTimeout(timer);
   }, [user?.id]);
 
-  const decide = async (id: number, action: 'approve' | 'reject') => {
+  const decide = async (
+    id: number,
+    action: 'approve' | 'reject',
+    opts?: { reason?: DeclineReason; note?: string },
+  ) => {
     setActing(id);
     setError(null);
     try {
-      const res = await staysApi.respondToBooking(id, action === 'approve' ? 'accept' : 'reject');
+      const res = await staysApi.respondToBooking(
+        id,
+        action === 'approve' ? 'accept' : 'reject',
+        action === 'reject' ? { reason: opts?.reason, note: opts?.note } : undefined,
+      );
       const updated = res.data;
-      // Trip-change approve returns the original booking (different id)
       if (Number(updated.id) !== id) {
         setRows((prev) =>
           prev
@@ -299,6 +379,8 @@ export function HostReservationsPage() {
       } else {
         setRows((prev) => prev.map((b) => (b.id === id ? { ...b, ...updated, status: updated.status } : b)));
       }
+      setDeclineId(null);
+      setDeclineReason('');
       window.dispatchEvent(new Event(STAYS_NOTIFICATIONS_CHANGED));
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'عملیات ناموفق بود');
@@ -316,64 +398,60 @@ export function HostReservationsPage() {
     );
   }
 
-  const serviceRows = rows.filter((b) => b.booking_kind === 'service' || b.offering_type === 'service');
-  const stayRows = rows.filter((b) => b.booking_kind !== 'service' && b.offering_type !== 'service');
-  const pendingStays = stayRows.filter((b) => isAwaitingApproval(b.status));
-  const pendingServices = serviceRows.filter((b) => isAwaitingApproval(b.status));
-  const visible = tab === 'service' ? serviceRows : tab === 'stays' ? stayRows : pendingStays;
+  void tick;
+  const requests = rows.filter((b) => isAwaitingApproval(b.status));
+  const current = rows.filter((b) => isCurrentStay(b));
+  const upcoming = rows.filter((b) => isUpcomingStay(b));
+  const history = rows.filter((b) => isHistoryStay(b));
+  const visible =
+    tab === 'requests' ? requests : tab === 'current' ? current : tab === 'upcoming' ? upcoming : history;
   const statusDict = m.profile.status as Record<string, string>;
-
-  const title =
-    tab === 'service' ? m.reservations.serviceTab : tab === 'stays' ? m.reservations.staysTab : m.reservations.title;
+  const countdownLabels = {
+    hoursLeft: m.reservations.countdownHours,
+    underHour: m.reservations.countdownMins,
+  };
 
   return (
     <div className="container page zw-host-res">
       <HostNav />
 
       <header className="zw-host-res__hero">
-        <p className="zw-host-res__eyebrow">میزبانی</p>
-        <h1>{title}</h1>
-        <p className="zw-host-res__subtitle">درخواست‌ها را بررسی کن، تأیید یا رد کن، و وضعیت اقامت‌ها را ببین.</p>
+        <p className="zw-host-res__eyebrow">{m.reservations.eyebrow}</p>
+        <h1>{m.reservations.title}</h1>
+        <p className="zw-host-res__subtitle">{m.reservations.subtitle}</p>
       </header>
 
       {error && <p className="error zw-host-res__error">{error}</p>}
 
       <div className="zw-host-res__tabs" role="tablist" aria-label={m.reservations.title}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'requests'}
-          className={`zw-host-res__tab${tab === 'requests' ? ' is-active' : ''}`}
-          onClick={() => setTab('requests')}
-        >
-          {m.reservations.requestsTab}
-          <span className="zw-host-res__tab-count">{pendingStays.length.toLocaleString('fa-IR')}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'service'}
-          className={`zw-host-res__tab${tab === 'service' ? ' is-active' : ''}`}
-          onClick={() => setTab('service')}
-        >
-          {m.reservations.serviceTab}
-          <span className="zw-host-res__tab-count">{pendingServices.length.toLocaleString('fa-IR')}</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'stays'}
-          className={`zw-host-res__tab${tab === 'stays' ? ' is-active' : ''}`}
-          onClick={() => setTab('stays')}
-        >
-          {m.reservations.staysTab}
-        </button>
+        {(
+          [
+            ['upcoming', m.reservations.upcomingTab, upcoming.length],
+            ['requests', m.reservations.requestsTab, requests.length],
+            ['current', m.reservations.currentTab, current.length],
+            ['history', m.reservations.historyTab, history.length],
+          ] as const
+        ).map(([key, label, count]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            className={`zw-host-res__tab${tab === key ? ' is-active' : ''}`}
+            onClick={() => setTab(key)}
+          >
+            {label}
+            <span className="zw-host-res__tab-count">
+              {count.toLocaleString(locale === 'fa' ? 'fa-IR' : 'en-US')}
+            </span>
+          </button>
+        ))}
       </div>
 
       {visible.length === 0 ? (
         <div className="zw-host-res__empty">
           <strong>{tab === 'requests' ? m.reservations.noPending : m.reservations.noInQueue}</strong>
-          <p className="muted">وقتی مهمان درخواست بدهد، اینجا نمایش داده می‌شود.</p>
+          <p className="muted">{m.reservations.emptyHint}</p>
           <Link to="/host/listings" className="btn btn-outline btn-sm">
             {m.hostDash.backDashboard}
           </Link>
@@ -385,21 +463,41 @@ export function HostReservationsPage() {
             const decided = isDecidedHostStatus(b.status);
             const busy = acting === b.id;
             const tone = bookingStatusTone(b.status);
-            const photo = b.photos?.[0];
             const initial = (b.guest_name || 'م').trim().charAt(0);
+            const msgPreview = (b.message_to_host || '').trim();
+            const countdown = isPending
+              ? respondCountdown(b.approval_deadline, countdownLabels)
+              : null;
+            const declining = declineId === b.id;
+            const canReviewGuest = canLeaveReview(
+              b.status,
+              b.booking_kind ?? b.offering_type,
+              b.check_out,
+            );
 
             return (
               <li key={b.id} className={`zw-host-res__card${isPending ? ' is-pending' : ''}`}>
                 <Link to={`/host/bookings/${b.id}`} className="zw-host-res__card-main">
                   <div className="zw-host-res__media" aria-hidden>
-                    {photo ? <img src={photo} alt="" /> : <span className="zw-host-res__avatar">{initial}</span>}
+                    {b.guest_avatar_url ? (
+                      <img src={b.guest_avatar_url} alt="" />
+                    ) : (
+                      <span className="zw-host-res__avatar">{initial}</span>
+                    )}
                   </div>
                   <div className="zw-host-res__body">
                     <div className="zw-host-res__top">
-                      <strong>{b.listing_title}</strong>
+                      <strong>{b.guest_name || m.reservations.guestFallback}</strong>
                       <span className={`zw-status-chip zw-status-chip--${tone}`}>
                         {bookingStatusLabel(b.status, statusDict)}
                       </span>
+                      {countdown && (
+                        <span
+                          className={`zw-host-res__countdown${countdown.urgent ? ' is-urgent' : ''}`}
+                        >
+                          {countdown.text}
+                        </span>
+                      )}
                       {b.amends_booking_id && (
                         <span className="zw-status-chip zw-status-chip--pending">
                           {m.tripChange.hostBadge}
@@ -411,10 +509,14 @@ export function HostReservationsPage() {
                         </span>
                       )}
                     </div>
+                    <p className="zw-host-res__listing-line muted">{b.listing_title}</p>
                     <p className="zw-host-res__summary">{bookingSummaryLine(b)}</p>
+                    {msgPreview ? (
+                      <p className="zw-host-res__msg-preview">“{msgPreview.slice(0, 140)}{msgPreview.length > 140 ? '…' : ''}”</p>
+                    ) : null}
                     {b.service_address && (
                       <p className="muted zw-host-res__extra">
-                        آدرس: {b.service_address}
+                        {m.reservations.addressLabel}: {b.service_address}
                         {b.service_type ? ` · ${b.service_type}` : ''}
                       </p>
                     )}
@@ -426,22 +528,72 @@ export function HostReservationsPage() {
                 </Link>
                 {isPending && (
                   <div className="zw-host-res__actions">
-                    <button
-                      type="button"
-                      className="btn btn-primary zw-host-res__approve"
-                      disabled={busy}
-                      onClick={() => void decide(b.id, 'approve')}
-                    >
-                      {busy ? '…' : m.reservations.approve}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline zw-host-res__reject"
-                      disabled={busy}
-                      onClick={() => void decide(b.id, 'reject')}
-                    >
-                      {m.reservations.reject}
-                    </button>
+                    {!declining ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-primary zw-host-res__approve"
+                          disabled={busy}
+                          onClick={() => void decide(b.id, 'approve')}
+                        >
+                          {busy ? '…' : m.reservations.approve}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline zw-host-res__reject"
+                          disabled={busy}
+                          onClick={() => {
+                            setDeclineId(b.id);
+                            setDeclineReason('');
+                          }}
+                        >
+                          {m.reservations.reject}
+                        </button>
+                      </>
+                    ) : (
+                      <div className="zw-host-res__decline-panel">
+                        <label className="zw-host-res__decline-label" htmlFor={`decline-${b.id}`}>
+                          {m.reservations.declineReasonLabel}
+                        </label>
+                        <select
+                          id={`decline-${b.id}`}
+                          className="zw-host-res__decline-select"
+                          value={declineReason}
+                          onChange={(e) => setDeclineReason(e.target.value as DeclineReason | '')}
+                          required
+                        >
+                          <option value="">{m.reservations.declineReasonPlaceholder}</option>
+                          <option value="dates_unavailable">{m.reservations.declineDates}</option>
+                          <option value="not_a_good_fit">{m.reservations.declineFit}</option>
+                          <option value="other">{m.reservations.declineOther}</option>
+                        </select>
+                        <div className="zw-host-res__decline-btns">
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            disabled={busy}
+                            onClick={() => {
+                              setDeclineId(null);
+                              setDeclineReason('');
+                            }}
+                          >
+                            {m.reservations.declineCancel}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            disabled={busy || !declineReason}
+                            onClick={() =>
+                              void decide(b.id, 'reject', {
+                                reason: declineReason as DeclineReason,
+                              })
+                            }
+                          >
+                            {busy ? '…' : m.reservations.declineConfirm}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
                 {!isPending && (
@@ -449,10 +601,32 @@ export function HostReservationsPage() {
                     <BookingLifecycleActions
                       booking={b}
                       compact
+                      role="host"
                       onUpdated={(updated) => {
-                        setRows((prev) => prev.map((row) => (row.id === updated.id ? { ...row, ...updated } : row)));
+                        setRows((prev) =>
+                          prev.map((row) =>
+                            row.id === updated.id
+                              ? {
+                                  ...row,
+                                  ...updated,
+                                  host_id: updated.host_id ?? row.host_id,
+                                  listing_title: updated.listing_title ?? row.listing_title,
+                                  guest_name: updated.guest_name ?? row.guest_name,
+                                  guest_avatar_url: updated.guest_avatar_url ?? row.guest_avatar_url,
+                                }
+                              : row,
+                          ),
+                        );
                       }}
                     />
+                    {tab === 'history' && canReviewGuest && (
+                      <Link
+                        to={`/host/bookings/${b.id}?review=1`}
+                        className="btn btn-primary btn-sm"
+                      >
+                        {m.reviews.hostReviewTitle}
+                      </Link>
+                    )}
                   </div>
                 )}
               </li>

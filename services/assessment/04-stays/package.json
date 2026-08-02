@@ -16,6 +16,7 @@
     "test:integration": "node scripts/integrationTest.js",
     "test:workflow-sync": "node scripts/workflowSyncTest.js",
     "photos:refresh": "tsx src/scripts/refreshPhotos.ts",
+    "db:geocode-listings": "tsx src/scripts/geocodeListings.ts",
     "dev:stack": "node scripts/dev-stack.mjs",
     "dev:stack:stop": "node scripts/stop-stack.mjs",
     "dev:stack:check": "node scripts/checkPorts.mjs"
@@ -26,7 +27,8 @@
     "dotenv": "^16.3.1",
     "express": "^4.18.2",
     "jsonwebtoken": "^9.0.2",
-    "pg": "^8.11.3"
+    "pg": "^8.11.3",
+    "stripe": "^22.3.2"
   },
   "devDependencies": {
     "@types/bcrypt": "^5.0.2",

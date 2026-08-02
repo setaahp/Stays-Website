@@ -15,6 +15,7 @@ type Props = {
   error: string | null;
   info?: string | null;
   saving: boolean;
+  draftSavedAt?: string | null;
   canGoBack: boolean;
   isLastStep: boolean;
   canContinue?: boolean;
@@ -35,6 +36,7 @@ export function HostWizardShell({
   error,
   info,
   saving,
+  draftSavedAt,
   canGoBack,
   isLastStep,
   canContinue = true,
@@ -79,9 +81,16 @@ export function HostWizardShell({
         <Link to="/host/listings" className="host-wizard__logo">
           ساباط
         </Link>
-        <button type="button" className="host-wizard__save-exit" onClick={onSaveAndExit} disabled={saving}>
-          ذخیره و خروج
-        </button>
+        <div className="host-wizard__header-actions">
+          {draftSavedAt ? (
+            <span className="host-wizard__autosave muted" role="status">
+              پیش‌نویس ذخیره شد
+            </span>
+          ) : null}
+          <button type="button" className="host-wizard__save-exit" onClick={onSaveAndExit} disabled={saving}>
+            ذخیره و خروج
+          </button>
+        </div>
       </header>
 
       <div

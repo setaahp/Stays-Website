@@ -5,9 +5,9 @@ import { useI18n } from '../i18n/LocaleContext';
 
 /** Airbnb-like multi-column footer (grey band). */
 export function Footer() {
-  const { user } = useAuth();
+  const { user, isHostMode } = useAuth();
   const { m } = useI18n();
-  const isHost = Boolean(user?.is_host);
+  const isHost = isHostMode;
 
   return (
     <footer className="site-footer">
@@ -23,7 +23,7 @@ export function Footer() {
               <Link to="/help">{m.footer.help}</Link>
             </li>
             <li>
-              <Link to="/account/settings">{m.footer.trust}</Link>
+              <Link to="/account-settings/personal-info">{m.footer.trust}</Link>
             </li>
             <li>
               <Link to="/profile">{m.nav.profile}</Link>
@@ -35,7 +35,7 @@ export function Footer() {
           <ul>
             {!isHost && (
               <li>
-                <Link to="/host/new-listing?demo=1">{m.nav.becomeHost}</Link>
+                <Link to="/host/new-listing">{m.nav.becomeHost}</Link>
               </li>
             )}
             {isHost && (

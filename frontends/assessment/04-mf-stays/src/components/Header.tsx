@@ -1,4 +1,5 @@
-import { useEffect, useState, type ComponentType } from 'react';
+import { useLayoutEffect, useRef, useState, type ComponentType } from 'react';
+import { motion, useMotionValueEvent, useScroll, useTransform } from 'framer-motion';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/LocaleContext';
@@ -15,6 +16,16 @@ import { IconExperiences, IconGrid, IconHome, IconServices } from './icons/Sabat
 type OfferingId = 'all' | 'home' | 'experience' | 'service';
 
 const SCROLL_COLLAPSE_PX = 100;
+const TABS_FADE_END_PX = 60;
+const PORTAL_COMPACT_PX = 80;
+/** Swap to collapsed summary before maxWidth bottoms out at pill width. */
+const LABELS_COMPACT_PX = 90;
+const HOME_SEARCH_HERO_MAX_W = 1080;
+const HOME_SEARCH_PILL_MAX_W = 420;
+const HOME_SEARCH_PILL_SCALE = 0.85;
+/** Fallback lift (px) before bar height is measured — approx expanded bar height. */
+const PORTAL_HERO_Y_FALLBACK = 72;
+const PORTAL_SPACER_FALLBACK = 96;
 
 function activeOffering(pathname: string, offeringType: string | null): OfferingId {
   if (pathname === '/') return 'all';
@@ -28,9 +39,8 @@ function activeOffering(pathname: string, offeringType: string | null): Offering
  * Product chrome: Logo · All/Homes/Experiences/Services · Become a host + language + menu
  */
 export function Header() {
-  const { user, loading } = useAuth();
+  const { user, loading, isHostMode } = useAuth();
   const { m } = useI18n();
-  const isHost = Boolean(user?.is_host);
   const { pathname } = useLocation();
   const [params] = useSearchParams();
   const offeringType = params.get('offering_type');
@@ -39,23 +49,80 @@ export function Header() {
   const isListingDetail = pathname.startsWith('/listing/');
   const current = activeOffering(pathname, offeringType);
 
-  const [pageScrolled, setPageScrolled] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
+  const [portalHeroY, setPortalHeroY] = useState(PORTAL_HERO_Y_FALLBACK);
+  const [portalSpacerMax, setPortalSpacerMax] = useState(PORTAL_SPACER_FALLBACK);
 
-  useEffect(() => {
-    const onScroll = () => setPageScrolled(window.scrollY > SCROLL_COLLAPSE_PX);
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+  const { scrollY } = useScroll();
+  const homeSearchScale = useTransform(scrollY, [0, SCROLL_COLLAPSE_PX], [1, HOME_SEARCH_PILL_SCALE]);
+  const homeSearchMaxWidth = useTransform(
+    scrollY,
+    [0, SCROLL_COLLAPSE_PX],
+    [HOME_SEARCH_HERO_MAX_W, HOME_SEARCH_PILL_MAX_W],
+  );
+  const offeringTabsOpacity = useTransform(scrollY, [0, TABS_FADE_END_PX], [1, 0]);
+  /** Scroll-linked portal lift — same clock as scale/maxWidth (no layoutId FLIP). */
+  const portalY = useTransform(
+    scrollY,
+    [0, PORTAL_COMPACT_PX, SCROLL_COLLAPSE_PX],
+    [portalHeroY, portalHeroY, 0],
+  );
+  const portalSpacerH = useTransform(
+    scrollY,
+    [0, PORTAL_COMPACT_PX, SCROLL_COLLAPSE_PX],
+    [portalSpacerMax, portalSpacerMax, 0],
+  );
 
-  useEffect(() => {
+  const [portalCompact, setPortalCompact] = useState(
+    () => typeof window !== 'undefined' && window.scrollY > PORTAL_COMPACT_PX,
+  );
+  const [labelsCompact, setLabelsCompact] = useState(
+    () => typeof window !== 'undefined' && window.scrollY > LABELS_COMPACT_PX,
+  );
+  const [offeringTabsInteractive, setOfferingTabsInteractive] = useState(
+    () => typeof window === 'undefined' || window.scrollY <= TABS_FADE_END_PX,
+  );
+
+  useMotionValueEvent(scrollY, 'change', (y) => {
+    const nextPortal = y > PORTAL_COMPACT_PX;
+    const nextLabels = y > LABELS_COMPACT_PX;
+    const nextTabsInteractive = y <= TABS_FADE_END_PX;
+    setPortalCompact((prev) => (prev === nextPortal ? prev : nextPortal));
+    setLabelsCompact((prev) => (prev === nextLabels ? prev : nextLabels));
+    setOfferingTabsInteractive((prev) => (prev === nextTabsInteractive ? prev : nextTabsInteractive));
+  });
+
+  useLayoutEffect(() => {
     document.body.classList.toggle('sabat-listing-detail', isListingDetail);
     return () => document.body.classList.remove('sabat-listing-detail');
   }, [isListingDetail]);
 
-  const showCompactSearch = !isHome || pageScrolled;
-  const showOfferingTabs = isHome ? !pageScrolled : false;
-  const showHeroSearch = isHome && !pageScrolled;
+  useLayoutEffect(() => {
+    if (!isHome) return;
+    const header = headerRef.current;
+    if (!header) return;
+
+    const measure = () => {
+      const bar = header.querySelector('.zw-header__bar');
+      if (!(bar instanceof HTMLElement)) return;
+      // Portal anchors at demo-h (top of bar). Hero sits just below the bar.
+      const y = Math.max(bar.offsetHeight - 8, 48);
+      setPortalHeroY(y);
+      setPortalSpacerMax(Math.round(y * 0.35 + 72));
+    };
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(header);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [isHome]);
+
+  const showCompactSearch = !isHome || labelsCompact;
+  const homeSearchLabelsCompact = isHome && labelsCompact;
 
   const offeringTabs: Array<{
     id: OfferingId;
@@ -76,8 +143,9 @@ export function Header() {
 
   const headerClass = [
     'zw-header',
-    pageScrolled ? 'zw-header--scrolled' : 'zw-header--top',
-    isHome && !pageScrolled ? 'zw-header--home-expanded' : '',
+    labelsCompact ? 'zw-header--scrolled' : 'zw-header--top',
+    isHome && !portalCompact ? 'zw-header--home-expanded' : '',
+    isHome ? 'zw-header--home' : '',
     isListingDetail ? 'zw-header--listing' : '',
     isSearchPage ? 'zw-header--search' : '',
   ]
@@ -85,13 +153,13 @@ export function Header() {
     .join(' ');
 
   return (
-    <header className={headerClass}>
+    <header ref={headerRef} className={headerClass}>
       <div className="zw-header__demo" role="region" aria-label={m.demo.label}>
         <div className="zw-header__demo-inner">
           <span className="zw-header__demo-label">{m.demo.label}</span>
           <RoleSwitcher />
           <span className="zw-header__demo-hint">
-            {user ? (isHost ? m.demo.asHost : m.demo.asGuest) : m.demo.hint}
+            {user ? (isHostMode ? m.demo.asHost : m.demo.asGuest) : m.demo.hint}
           </span>
         </div>
       </div>
@@ -101,9 +169,16 @@ export function Header() {
           <SabatMark className="zw-header__mark" size={isListingDetail ? 40 : 56} />
         </Link>
 
-        <div className="zw-header__center">
-          {showOfferingTabs && (
-            <nav className="zw-offer-tabs" aria-label={m.lang.title}>
+        <div className={`zw-header__center${isHome ? ' zw-header__center--home' : ''}`}>
+          {isHome && (
+            <motion.nav
+              className="zw-offer-tabs zw-offer-tabs--home"
+              aria-label={m.lang.title}
+              style={{
+                opacity: offeringTabsOpacity,
+                pointerEvents: offeringTabsInteractive ? 'auto' : 'none',
+              }}
+            >
               {offeringTabs.map((tab) => {
                 const Icon = tab.Icon;
                 const active = current === tab.id;
@@ -113,6 +188,7 @@ export function Header() {
                     to={tab.to}
                     className={`zw-offer-tabs__item${active ? ' is-active' : ''}`}
                     aria-current={active ? 'page' : undefined}
+                    tabIndex={offeringTabsInteractive ? 0 : -1}
                   >
                     <span className="zw-offer-tabs__icon">
                       <Icon size={32} />
@@ -121,18 +197,13 @@ export function Header() {
                   </Link>
                 );
               })}
-            </nav>
+            </motion.nav>
           )}
 
-          {showCompactSearch && (
+          {!isHome && showCompactSearch && (
             <div className="zw-header__search-row is-visible">
               <div className="zw-header__search">
-                <SearchBar
-                  compact
-                  stuck
-                  syncUrl={isSearchPage}
-                  pageScrolled={pageScrolled}
-                />
+                <SearchBar compact stuck syncUrl={isSearchPage} pageScrolled={labelsCompact} />
               </div>
             </div>
           )}
@@ -141,10 +212,10 @@ export function Header() {
         <div className="zw-header__actions">
           {!loading && (
             <Link
-              to={isHost ? '/host/listings' : '/host/new-listing?demo=1'}
+              to={isHostMode ? '/host/listings' : '/host/new-listing'}
               className="zw-header__host-link"
             >
-              {isHost ? m.nav.myListings : m.nav.becomeHost}
+              {isHostMode ? m.nav.myListings : m.nav.becomeHost}
             </Link>
           )}
           <LanguageMenu />
@@ -160,10 +231,30 @@ export function Header() {
         </div>
       )}
 
-      {showHeroSearch && (
-        <div className="zw-header__hero-search">
-          <SearchBar large pageScrolled={pageScrolled} />
-        </div>
+      {isHome && (
+        <>
+          <motion.div
+            className="zw-header__search-portal-spacer"
+            style={{ height: portalSpacerH }}
+            aria-hidden
+          />
+          <motion.div
+            className="zw-header__search-portal zw-header__search-portal--scroll"
+            style={{ y: portalY }}
+          >
+            <div className="zw-header__hero-search-inner">
+              <SearchBar
+                scrollLinkedMorph
+                scrollScale={homeSearchScale}
+                scrollMaxWidth={homeSearchMaxWidth}
+                compact={homeSearchLabelsCompact}
+                large={!homeSearchLabelsCompact}
+                stuck={homeSearchLabelsCompact}
+                pageScrolled={homeSearchLabelsCompact}
+              />
+            </div>
+          </motion.div>
+        </>
       )}
     </header>
   );

@@ -5,14 +5,21 @@ import { bookingFromRow, onHostReviewReply, onReviewSubmitted } from '../lib/pro
 import {
   GUEST_REVIEW_CATEGORIES,
   LISTING_REVIEW_CATEGORIES,
+  averageFromCategories,
   editableUntil,
   getReviewPolicy,
-  isCompletedStayStatus,
+  isReviewableStayStatus,
   isWithinEditWindow,
   mapModerationAction,
   moderateReviewComment,
   parseCategoryRatings,
+  validatePublicComment,
 } from '../lib/reviewPolicy.js';
+import {
+  checkoutDatePassed,
+  recalculateListingRatings,
+  tryRevealForBooking,
+} from '../lib/reviewService.js';
 
 const router = Router();
 
@@ -22,10 +29,25 @@ function clampRating(n: unknown): number | null {
   return Math.round(v);
 }
 
+function mapHostFacingReview(r: Record<string, unknown>, revealed: boolean) {
+  if (revealed) return r;
+  return {
+    id: r.id,
+    listing_id: r.listing_id,
+    booking_id: r.booking_id,
+    listing_title: r.listing_title,
+    created_at: r.created_at,
+    revealed_at: null,
+    pending_reveal: true,
+    moderation_status: r.moderation_status,
+  };
+}
+
 router.get('/mine/host', requireAuth, async (req, res) => {
   const rows = await pool.query(
     `SELECT r.id, r.listing_id, r.rating, r.rating_host, r.categories, r.comment, r.host_reply,
-            r.moderation_status, r.moderation_reason, r.created_at, r.updated_at, r.booking_id,
+            r.private_feedback, r.moderation_status, r.moderation_reason, r.created_at, r.updated_at,
+            r.booking_id, r.revealed_at,
             l.title AS listing_title, u.full_name AS reviewer_name
      FROM stays.reviews r
      JOIN stays.listings l ON l.id = r.listing_id
@@ -35,18 +57,23 @@ router.get('/mine/host', requireAuth, async (req, res) => {
      LIMIT 100`,
     [req.authUser!.id],
   );
-  return res.json({ ok: true, data: rows.rows });
+  return res.json({
+    ok: true,
+    data: rows.rows.map((r) => mapHostFacingReview(r, Boolean(r.revealed_at))),
+  });
 });
 
 router.get('/mine/guest', requireAuth, async (req, res) => {
   const rows = await pool.query(
     `SELECT g.id, g.booking_id, g.listing_id, g.rating, g.categories, g.comment,
-            g.moderation_status, g.created_at, g.updated_at,
+            g.moderation_status, g.created_at, g.updated_at, g.revealed_at,
             l.title AS listing_title, h.full_name AS host_name
      FROM stays.guest_reviews g
      JOIN stays.listings l ON l.id = g.listing_id
      JOIN stays.users h ON h.id = g.host_id
-     WHERE g.guest_id = $1 AND g.moderation_status = 'published'
+     WHERE g.guest_id = $1
+       AND g.moderation_status = 'published'
+       AND g.revealed_at IS NOT NULL
      ORDER BY g.created_at DESC
      LIMIT 50`,
     [req.authUser!.id],
@@ -68,7 +95,7 @@ router.post('/guest', requireAuth, async (req, res) => {
   }
 
   const cats = parseCategoryRatings(categories, GUEST_REVIEW_CATEGORIES);
-  if (categories != null && cats == null) {
+  if (cats == null) {
     return res.status(400).json({
       ok: false,
       error: `categories must include all of: ${GUEST_REVIEW_CATEGORIES.join(', ')} (1-5)`,
@@ -87,12 +114,24 @@ router.post('/guest', requireAuth, async (req, res) => {
   if (String(b.booking_kind ?? '') === 'service') {
     return res.status(400).json({ ok: false, error: 'Service bookings cannot be reviewed' });
   }
-  if (policy.require_completed && !isCompletedStayStatus(b.status)) {
+  if (policy.require_completed && !isReviewableStayStatus(b.status)) {
     return res.status(400).json({
       ok: false,
-      error: 'Can only review after completed stay',
+      error: 'Can only review after the stay period has ended',
       code: 'NOT_COMPLETED',
     });
+  }
+  if (!checkoutDatePassed(b.check_out)) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Can only review after checkout date has passed',
+      code: 'CHECKOUT_NOT_PASSED',
+    });
+  }
+
+  // Mark stay completed once checkout day has passed so both parties share one terminal state.
+  if (String(b.status).toLowerCase() !== 'completed') {
+    await pool.query(`UPDATE stays.bookings SET status = 'completed' WHERE id = $1`, [booking_id]);
   }
 
   const mod = policy.auto_moderate
@@ -112,17 +151,19 @@ router.post('/guest', requireAuth, async (req, res) => {
         req.authUser!.id,
         b.guest_id,
         overall,
-        JSON.stringify(cats ?? {}),
+        JSON.stringify(cats),
         mod.body,
         mod.status,
         mod.reason,
       ],
     );
     const created = row.rows[0];
+    const revealed = await tryRevealForBooking(booking_id);
     return res.status(201).json({
       ok: true,
       data: {
         ...created,
+        revealed: revealed || Boolean(created.revealed_at),
         editable_until: editableUntil(created.created_at, policy.edit_window_hours).toISOString(),
       },
     });
@@ -224,29 +265,39 @@ router.post('/guest/:id/moderate', requireAuth, async (req, res) => {
      WHERE id = $1 RETURNING *`,
     [id, status, reason?.trim() || null],
   );
+  if (r.revealed_at) {
+    await recalculateListingRatings(Number(r.listing_id));
+  }
   return res.json({ ok: true, data: updated.rows[0] });
 });
 
 /** Guest creates listing review — completed stays only. */
 router.post('/', requireAuth, async (req, res) => {
-  const { booking_id, rating, rating_host, comment, categories } = req.body as {
+  const { booking_id, rating, rating_host, comment, categories, private_feedback } = req.body as {
     booking_id?: number;
     rating?: number;
     rating_host?: number;
     comment?: string;
     categories?: Record<string, number>;
+    private_feedback?: string;
   };
-  const overall = clampRating(rating);
-  if (!booking_id || overall == null) {
-    return res.status(400).json({ ok: false, error: 'booking_id and rating (1-5) required' });
-  }
-
   const cats = parseCategoryRatings(categories, LISTING_REVIEW_CATEGORIES);
-  if (categories != null && cats == null) {
+  if (cats == null) {
     return res.status(400).json({
       ok: false,
       error: `categories must include all of: ${LISTING_REVIEW_CATEGORIES.join(', ')} (1-5)`,
     });
+  }
+
+  const suggested = averageFromCategories(cats);
+  const overall = clampRating(rating ?? suggested);
+  if (!booking_id || overall == null) {
+    return res.status(400).json({ ok: false, error: 'booking_id and rating (1-5) required' });
+  }
+
+  const publicText = validatePublicComment(comment ?? '');
+  if (!publicText.ok) {
+    return res.status(400).json({ ok: false, error: publicText.error, code: 'COMMENT_TOO_SHORT' });
   }
 
   const policy = await getReviewPolicy();
@@ -261,24 +312,37 @@ router.post('/', requireAuth, async (req, res) => {
   if (String(b.booking_kind ?? b.offering_type ?? '') === 'service') {
     return res.status(400).json({ ok: false, error: 'Service bookings cannot be reviewed' });
   }
-  if (policy.require_completed && !isCompletedStayStatus(b.status)) {
+  if (policy.require_completed && !isReviewableStayStatus(b.status)) {
     return res.status(400).json({
       ok: false,
-      error: 'Can only review after completed stay',
+      error: 'Can only review after the stay period has ended',
       code: 'NOT_COMPLETED',
     });
   }
+  if (!checkoutDatePassed(b.check_out)) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Can only review after checkout date has passed',
+      code: 'CHECKOUT_NOT_PASSED',
+    });
+  }
+
+  if (String(b.status).toLowerCase() !== 'completed') {
+    await pool.query(`UPDATE stays.bookings SET status = 'completed' WHERE id = $1`, [booking_id]);
+  }
 
   const mod = policy.auto_moderate
-    ? moderateReviewComment(comment ?? '')
-    : { status: 'published' as const, reason: null, body: (comment ?? '').trim() };
+    ? moderateReviewComment(publicText.body)
+    : { status: 'published' as const, reason: null, body: publicText.body };
+
+  const privateBody = (private_feedback ?? '').trim().slice(0, 2000);
 
   try {
     const row = await pool.query(
       `INSERT INTO stays.reviews (
          listing_id, booking_id, reviewer_id, rating, rating_host, comment, categories,
-         moderation_status, moderation_reason, updated_at
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,NOW())
+         private_feedback, moderation_status, moderation_reason, updated_at
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,NOW())
        RETURNING *`,
       [
         b.listing_id,
@@ -287,17 +351,22 @@ router.post('/', requireAuth, async (req, res) => {
         overall,
         clampRating(rating_host) ?? overall,
         mod.body,
-        JSON.stringify(cats ?? {}),
+        JSON.stringify(cats),
+        privateBody,
         mod.status,
         mod.reason,
       ],
     );
     onReviewSubmitted(bookingFromRow(b), row.rows[0]!.id, req.authUser!.id, overall);
     const created = row.rows[0];
+    const revealed = await tryRevealForBooking(booking_id);
     return res.status(201).json({
       ok: true,
       data: {
         ...created,
+        // Never echo private feedback to other party via this payload for guest (they wrote it)
+        revealed: revealed || Boolean(created.revealed_at),
+        pending_reveal: !(revealed || created.revealed_at),
         editable_until: editableUntil(created.created_at, policy.edit_window_hours).toISOString(),
       },
     });
@@ -313,11 +382,12 @@ router.patch('/:id', requireAuth, async (req, res) => {
   const reviewId = Number(req.params.id);
   if (!Number.isFinite(reviewId)) return res.status(404).json({ ok: false, error: 'Not found' });
 
-  const { rating, rating_host, comment, categories } = req.body as {
+  const { rating, rating_host, comment, categories, private_feedback } = req.body as {
     rating?: number;
     rating_host?: number;
     comment?: string;
     categories?: Record<string, number>;
+    private_feedback?: string;
   };
 
   const policy = await getReviewPolicy();
@@ -348,7 +418,15 @@ router.patch('/:id', requireAuth, async (req, res) => {
   const overall = rating != null ? clampRating(rating) : Number(r.rating);
   if (overall == null) return res.status(400).json({ ok: false, error: 'Invalid rating' });
 
-  const nextComment = comment !== undefined ? comment : r.comment;
+  let nextComment = comment !== undefined ? comment : r.comment;
+  if (comment !== undefined) {
+    const publicText = validatePublicComment(comment);
+    if (!publicText.ok) {
+      return res.status(400).json({ ok: false, error: publicText.error, code: 'COMMENT_TOO_SHORT' });
+    }
+    nextComment = publicText.body;
+  }
+
   const mod = policy.auto_moderate
     ? moderateReviewComment(String(nextComment ?? ''))
     : {
@@ -357,14 +435,20 @@ router.patch('/:id', requireAuth, async (req, res) => {
         body: String(nextComment ?? ''),
       };
 
+  const privateBody =
+    private_feedback !== undefined
+      ? String(private_feedback).trim().slice(0, 2000)
+      : r.private_feedback;
+
   const updated = await pool.query(
     `UPDATE stays.reviews SET
        rating = $2,
        rating_host = COALESCE($3, rating_host),
        comment = $4,
        categories = $5::jsonb,
-       moderation_status = $6,
-       moderation_reason = $7,
+       private_feedback = $6,
+       moderation_status = $7,
+       moderation_reason = $8,
        updated_at = NOW()
      WHERE id = $1
      RETURNING *`,
@@ -374,10 +458,14 @@ router.patch('/:id', requireAuth, async (req, res) => {
       rating_host != null ? clampRating(rating_host) : null,
       mod.body,
       JSON.stringify(cats ?? {}),
+      privateBody,
       mod.status,
       mod.reason,
     ],
   );
+  if (r.revealed_at) {
+    await recalculateListingRatings(Number(r.listing_id));
+  }
   return res.json({
     ok: true,
     data: {
@@ -403,6 +491,20 @@ router.post('/:id/host-reply', requireAuth, async (req, res) => {
   if (!r) return res.status(404).json({ ok: false, error: 'Not found' });
   if (r.host_id !== req.authUser!.id) {
     return res.status(403).json({ ok: false, error: 'Forbidden' });
+  }
+  if (!r.revealed_at) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Review is not revealed yet',
+      code: 'NOT_REVEALED',
+    });
+  }
+  if (String(r.host_reply ?? '').trim()) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Host can reply only once',
+      code: 'REPLY_EXISTS',
+    });
   }
   const updated = await pool.query(
     `UPDATE stays.reviews SET host_reply = $2, updated_at = NOW() WHERE id = $1 RETURNING *`,
@@ -444,6 +546,9 @@ router.post('/:id/moderate', requireAuth, async (req, res) => {
      WHERE id = $1 RETURNING *`,
     [reviewId, status, reason?.trim() || null],
   );
+  if (r.revealed_at) {
+    await recalculateListingRatings(Number(r.listing_id));
+  }
   return res.json({ ok: true, data: updated.rows[0] });
 });
 

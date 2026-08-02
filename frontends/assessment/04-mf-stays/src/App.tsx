@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { AuthProvider } from './context/AuthContext';
 import { CurrencyProvider } from './context/CurrencyContext';
 import { LocaleProvider } from './i18n/LocaleContext';
+import { EmailVerificationBanner } from './components/EmailVerificationBanner';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { RequireHost } from './components/RequireHost';
@@ -19,6 +20,7 @@ import { WishlistPage } from './pages/WishlistPage';
 import { WishlistCollectionPage } from './pages/WishlistCollectionPage';
 import { SharedWishlistPage } from './pages/SharedWishlistPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { ProfileEditPage } from './pages/ProfileEditPage';
 import { HostNewListingPage, HostReservationsPage } from './pages/HostPages';
 import { HostDashboardPage } from './pages/HostDashboardPage';
 import { GuestBookingDetailPage, HostBookingDetailPage } from './pages/BookingDetailPage';
@@ -26,12 +28,20 @@ import { ToastProvider } from './components/Toast';
 import { HostCalendarPage } from './pages/HostCalendarPage';
 import { HostProfilePage } from './pages/HostProfilePage';
 import { HostEarningsPage } from './pages/HostEarningsPage';
-import { LanguagesPage } from './pages/LanguagesPage';
 import { MessagesPage } from './pages/MessagesPage';
 import { NotificationsPage } from './pages/NotificationsPage';
-import { AccountSettingsPage } from './pages/AccountPages';
+import {
+  AccountSettingsLayout,
+  AccountLanguagesSection,
+  AccountNotificationsSection,
+  AccountSettingsPlaceholder,
+  LoginSecuritySection,
+  PersonalInformationSection,
+  PrivacySection,
+} from './pages/AccountPages';
 import { HelpPage, GiftCardsPage, CohostPage, ReferHostPage } from './pages/AirbnbExtrasPages';
 import { FeaturePlaceholderPage } from './pages/FeaturePlaceholderPage';
+import { BecomeHostPage } from './pages/BecomeHostPage';
 
 function AppShell() {
   const { pathname } = useLocation();
@@ -40,6 +50,7 @@ function AppShell() {
   return (
     <SearchFiltersProvider>
       <Header />
+      <EmailVerificationBanner />
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/search" element={<SearchPage />} />
@@ -51,18 +62,33 @@ function AppShell() {
         <Route path="/trips" element={<TripsPage />} />
         <Route path="/trips/:id" element={<GuestBookingDetailPage />} />
         <Route path="/profile" element={<ProfilePage />} />
-        <Route path="/profile/edit" element={<Navigate to="/profile" replace />} />
+        <Route path="/profile/edit" element={<ProfileEditPage />} />
         <Route path="/wishlist" element={<WishlistPage />} />
         <Route path="/wishlist/shared/:token" element={<SharedWishlistPage />} />
         <Route path="/wishlist/:collectionId" element={<WishlistCollectionPage />} />
         <Route path="/messages" element={<MessagesPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
-        <Route path="/account/languages" element={<LanguagesPage />} />
-        <Route path="/account/settings" element={<AccountSettingsPage />} />
+        <Route path="/account/languages" element={<Navigate to="/account-settings/languages" replace />} />
+        <Route path="/account/settings" element={<Navigate to="/account-settings/personal-info" replace />} />
+        <Route path="/account/settings/login-security" element={<Navigate to="/account-settings/login-security" replace />} />
+        <Route path="/account/settings/privacy" element={<Navigate to="/account-settings/privacy" replace />} />
+        <Route path="/account/settings/notifications" element={<Navigate to="/account-settings/notifications" replace />} />
+        <Route path="/account/settings/payments" element={<Navigate to="/account-settings/payments" replace />} />
+        <Route path="/account/settings/languages" element={<Navigate to="/account-settings/languages" replace />} />
+        <Route path="/account-settings" element={<AccountSettingsLayout />}>
+          <Route index element={<Navigate to="personal-info" replace />} />
+          <Route path="personal-info" element={<PersonalInformationSection />} />
+          <Route path="login-security" element={<LoginSecuritySection />} />
+          <Route path="privacy" element={<PrivacySection />} />
+          <Route path="notifications" element={<AccountNotificationsSection />} />
+          <Route path="payments" element={<AccountSettingsPlaceholder section="navPayments" />} />
+          <Route path="languages" element={<AccountLanguagesSection />} />
+        </Route>
         <Route path="/help" element={<HelpPage />} />
         <Route path="/gift-cards" element={<GiftCardsPage />} />
         <Route path="/host/refer" element={<ReferHostPage />} />
         <Route path="/host/cohost" element={<CohostPage />} />
+        <Route path="/host/become" element={<BecomeHostPage />} />
         <Route path="/host/new-listing" element={<HostNewListingPage />} />
         <Route
           path="/host/listings"

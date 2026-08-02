@@ -4,8 +4,14 @@
  */
 
 import { pool } from '../db.js';
-import { calcRefundAmount, freeCancellationBeforeDate, nightsBetween, trailingAvgNightly } from '../lib/bookingHelpers.js';
-import { eachNightInRange, validateListingStayDates } from '../lib/availabilityCalendar.js';
+import {
+  calcRefundAmount,
+  cancelTierIfCancelledNow,
+  freeCancellationBeforeDate,
+  nightsBetween,
+  trailingAvgNightly,
+} from '../lib/bookingHelpers.js';
+import { eachNightInRange, mergeListingBlockedDates, validateListingStayDates } from '../lib/availabilityCalendar.js';
 import { isStayInstantBookable } from '../lib/instantBook.js';
 import { getInventoryHoldStatuses, getPlatformBookingSettings } from '../lib/platformBookingSettings.js';
 import { resolveListingStayRules, validateStayRules } from '../lib/stayRules.js';
@@ -15,6 +21,11 @@ import {
   resolveListingPricingDiscounts,
 } from '../lib/pricingDiscounts.js';
 import { releaseGuestListingLocks } from '../lib/bookingLocks.js';
+import {
+  findActivePreapproval,
+  markPreapprovalAccepted,
+} from '../lib/preapprovalService.js';
+import { normalizeBookingSource } from '../lib/hostAnalytics.js';
 import { releaseSessionSpot } from '../lib/sessionSpots.js';
 import { checkGuestMayBook } from '../lib/guestVerification.js';
 import {
@@ -35,6 +46,19 @@ import {
   notifyBookingApprovalExpired,
   notifyBookingPaymentExpired,
 } from '../lib/notificationService.js';
+import {
+  notifyBookingConfirmedInThread,
+  openBookingMessageThread,
+} from '../lib/messageService.js';
+import {
+  cancelBookingPaymentIntent,
+  captureBookingPaymentIntent,
+  createBookingPaymentIntent,
+  createBookingRefund,
+  retrieveBookingPaymentIntent,
+} from '../lib/stripePayments.js';
+import { stripeConfigured } from '../lib/stripe.js';
+import { checkoutDatePassed, notifyLeaveReview } from '../lib/reviewService.js';
 import {
   BookingState,
   applyBookingEvent,
@@ -127,8 +151,18 @@ export async function createStayBooking(input: {
   messageToHost?: string;
   /** Checkout confirm: instant → confirmed+charged; request → authorize hold (pending host). */
   checkout?: boolean;
+  bookingSource?: string;
 }): Promise<Record<string, unknown>> {
-  const { listing, guestId, checkIn, checkOut, guests, messageToHost, checkout = false } = input;
+  const {
+    listing,
+    guestId,
+    checkIn,
+    checkOut,
+    guests,
+    messageToHost,
+    checkout = false,
+    bookingSource,
+  } = input;
   if (listing.host_id === guestId) {
     throw new BookingEngineError('Cannot book your own listing', 'SELF_BOOK');
   }
@@ -147,9 +181,9 @@ export async function createStayBooking(input: {
     const lockedListing = await client.query(
       `SELECT id, host_id, price_per_night, cleaning_fee, max_guests, instant_book,
               instant_book_selective, instant_book_dates,
-              blocked_dates, available_from, price_overrides, cancellation_policy,
+              blocked_dates, ical_blocked_dates, available_from, price_overrides, cancellation_policy,
               minimum_stay, maximum_stay, advance_notice_days, allow_same_day_booking, booking_window_days,
-              pricing_discounts, require_verified_guest
+              preparation_time_days, pricing_discounts, require_verified_guest
        FROM stays.listings WHERE id = $1 AND listing_status = 'published' AND is_active = true
        FOR UPDATE`,
       [listing.id],
@@ -160,9 +194,7 @@ export async function createStayBooking(input: {
     const lockedGate = await checkGuestMayBook(locked, guestId, client);
     if (!lockedGate.ok) throw new BookingEngineError(lockedGate.message, lockedGate.code);
 
-    const blockedDates = Array.isArray(locked.blocked_dates)
-      ? locked.blocked_dates.map(String)
-      : [];
+    const blockedDates = mergeListingBlockedDates(locked);
     const availableFrom =
       locked.available_from != null ? String(locked.available_from).slice(0, 10) : null;
     const calendarErr = validateListingStayDates(checkIn, checkOut, blockedDates, availableFrom);
@@ -202,12 +234,14 @@ export async function createStayBooking(input: {
     }
 
     const holdStatuses = await getInventoryHoldStatuses();
+    const prep = stayRules.preparation_time_days;
     const conflict = await client.query(
       `SELECT 1 FROM stays.bookings
        WHERE listing_id = $1 AND status = ANY($4::text[])
-         AND check_in < $3::date AND check_out > $2::date
+         AND check_in < $3::date
+         AND (check_out + ($5::int * INTERVAL '1 day')) > $2::date
        LIMIT 1`,
-      [listing.id, checkIn, checkOut, holdStatuses],
+      [listing.id, checkIn, checkOut, holdStatuses, prep],
     );
     if ((conflict.rowCount ?? 0) > 0) {
       throw new BookingEngineError('Dates not available', 'DATE_CONFLICT');
@@ -247,7 +281,18 @@ export async function createStayBooking(input: {
       discounts,
     });
     const serviceFee = quote.serviceFee;
-    const total = quote.total;
+    let total = quote.total;
+    let nightlyOut = nightly;
+    let cleaningOut = cleaning;
+    let serviceFeeOut = serviceFee;
+
+    const pre = await findActivePreapproval(Number(listing.id), guestId, checkIn, checkOut);
+    if (pre) {
+      total = Number(pre.offer_price);
+      nightlyOut = Math.max(1, Math.round(total / Math.max(1, nights)));
+      cleaningOut = 0;
+      serviceFeeOut = 0;
+    }
 
     const mode: BookingMode = instantBook ? 'instant_book' : 'request_to_book';
     /** Checkout instant: charge + confirm in the same locked transaction. */
@@ -269,14 +314,16 @@ export async function createStayBooking(input: {
         ? paymentDeadlineFrom(new Date(), platform.payment_timeout_minutes).toISOString()
         : null;
 
+    const source = normalizeBookingSource(bookingSource);
+
     const row = await client.query(
       `INSERT INTO stays.bookings (
         listing_id, guest_id, check_in, check_out, guests, nights,
         nightly_price, cleaning_fee, service_fee, total_price,
         status, host_response_status, message_to_host, booking_kind,
-        booking_mode, approval_deadline, payment_deadline
+        booking_mode, approval_deadline, payment_deadline, booking_source
         ${chargeNow ? ', paid_at' : ''}
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'stay',$14,$15,$16${chargeNow ? ', NOW()' : ''})
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'stay',$14,$15,$16,$17${chargeNow ? ', NOW()' : ''})
       RETURNING *`,
       [
         listing.id,
@@ -285,9 +332,9 @@ export async function createStayBooking(input: {
         checkOut,
         guests,
         nights,
-        nightly,
-        cleaning,
-        serviceFee,
+        nightlyOut,
+        cleaningOut,
+        serviceFeeOut,
         total,
         initialStatus,
         hostResponse,
@@ -295,8 +342,13 @@ export async function createStayBooking(input: {
         mode,
         approvalDeadline,
         paymentDeadline,
+        source,
       ],
     );
+
+    if (pre) {
+      await markPreapprovalAccepted(Number(pre.id));
+    }
 
     await client.query(
       `DELETE FROM stays.booking_locks WHERE guest_id = $1 AND listing_id = $2`,
@@ -362,6 +414,15 @@ export async function createStayBooking(input: {
         instantBook: true,
       }).catch(() => {});
     }
+
+    // Auto-create host↔guest thread on booking request / instant confirm (not a browse "start chat").
+    void openBookingMessageThread({
+      listingId: Number(listing.id),
+      hostId: Number(locked.host_id),
+      guestId,
+      messageToHost,
+      confirmed: chargeNow,
+    }).catch((err) => console.warn('[bookingEngine] message thread:', err));
 
     return {
       ...created,
@@ -509,6 +570,7 @@ export async function quoteStayListing(
   const stayAvgNightly = quote.nights > 0 ? quote.grossSubtotal / quote.nights : basePrice;
   const policy = String(listing.cancellation_policy ?? 'moderate');
   const freeCancelBefore = freeCancellationBeforeDate(policy, checkIn);
+  const cancelTierNow = cancelTierIfCancelledNow(policy, checkIn);
 
   return {
     nights: quote.nights,
@@ -524,6 +586,7 @@ export async function quoteStayListing(
     show_price_promo: stayAvgNightly < trailingAvg * 0.98,
     cancellation_policy: policy,
     free_cancellation_before: freeCancelBefore,
+    cancel_tier_now: cancelTierNow,
     applied_discounts: quote.applied,
   };
 }
@@ -857,7 +920,8 @@ export async function hostApprove(bookingId: number, hostId: number) {
        SET status = $2,
            host_response_status = $3,
            payment_deadline = $4::timestamptz,
-           approval_deadline = NULL
+           approval_deadline = NULL,
+           host_responded_at = COALESCE(host_responded_at, NOW())
        WHERE id = $1 RETURNING *`,
       [
         bookingId,
@@ -916,6 +980,19 @@ export async function hostApprove(bookingId: number, hostId: number) {
       void releaseGuestListingLocks(Number(other.guest_id), Number(b.listing_id)).catch(() => {});
     }
 
+    // Request-to-book: capture authorized PaymentIntent after host accept.
+    const piId = approved.payment_intent_id != null ? String(approved.payment_intent_id) : '';
+    if (piId && stripeConfigured()) {
+      try {
+        const pi = await retrieveBookingPaymentIntent(piId);
+        if (pi.status === 'requires_capture') {
+          await captureBookingPaymentIntent(piId);
+        }
+      } catch (err) {
+        console.warn('[bookingEngine] PaymentIntent capture on host accept failed:', err);
+      }
+    }
+
     return approved;
   } catch (err) {
     await client.query('ROLLBACK');
@@ -925,10 +1002,21 @@ export async function hostApprove(bookingId: number, hostId: number) {
   }
 }
 
-export async function hostDecline(bookingId: number, hostId: number) {
+export async function hostDecline(
+  bookingId: number,
+  hostId: number,
+  opts?: { reason?: string; note?: string },
+) {
   const b = await loadBooking(bookingId);
   if (!b) throw new BookingEngineError('Not found', 'NOT_FOUND');
   if (Number(b.host_id) !== hostId) throw new BookingEngineError('Forbidden', 'FORBIDDEN');
+
+  const allowed = new Set(['dates_unavailable', 'not_a_good_fit', 'other']);
+  const reason = (opts?.reason || '').trim();
+  if (!allowed.has(reason)) {
+    throw new BookingEngineError('decline_reason required', 'DECLINE_REASON_REQUIRED');
+  }
+  const note = (opts?.note || '').trim().slice(0, 500);
 
   const settings = await engineSettingsForListing(Boolean(b.instant_book));
   const applied = applyBookingEvent({
@@ -939,12 +1027,15 @@ export async function hostDecline(bookingId: number, hostId: number) {
   });
   if (!applied.ok) throw new BookingEngineError(applied.error, applied.code);
 
+  const refundAmount = Number(b.total_price ?? 0);
   const updated = await pool.query(
     `UPDATE stays.bookings
-     SET status = $2, host_response_status = 'rejected', refund_amount = 0,
-         approval_deadline = NULL, payment_deadline = NULL
+     SET status = $2, host_response_status = 'rejected', refund_amount = $3,
+         decline_reason = $4, decline_note = $5,
+         approval_deadline = NULL, payment_deadline = NULL,
+         host_responded_at = COALESCE(host_responded_at, NOW())
      WHERE id = $1 RETURNING *`,
-    [bookingId, BookingState.DeclinedByHost],
+    [bookingId, BookingState.DeclinedByHost, refundAmount, reason, note || null],
   );
   const rejected = updated.rows[0]!;
 
@@ -960,94 +1051,282 @@ export async function hostDecline(bookingId: number, hostId: number) {
     guestId: Number(rejected.guest_id),
     bookingId,
     listingTitle: String(b.listing_title),
-    refundAmount: 0,
+    refundAmount,
+    declineReason: reason,
   }).catch(() => {});
   void markBookingNotificationsRead(hostId, bookingId).catch(() => {});
   void releaseGuestListingLocks(Number(rejected.guest_id), Number(b.listing_id)).catch(() => {});
+
+  const piId = rejected.payment_intent_id != null ? String(rejected.payment_intent_id) : '';
+  if (piId) {
+    void cancelBookingPaymentIntent(piId).catch((err) =>
+      console.warn('[bookingEngine] cancel PaymentIntent on decline failed:', err),
+    );
+  }
+
   return rejected;
 }
 
+/**
+ * Create (or reuse) a Stripe PaymentIntent for the booking.
+ * Instant-book → automatic capture; request-to-book while awaiting host → manual authorize.
+ * Does NOT set paid_at / confirmed — that happens on payment_intent.succeeded webhook.
+ */
 export async function guestPay(bookingId: number, guestId: number) {
   const b = await loadBooking(bookingId);
   if (!b) throw new BookingEngineError('Not found', 'NOT_FOUND');
   if (Number(b.guest_id) !== guestId) throw new BookingEngineError('Forbidden', 'FORBIDDEN');
 
-  const settings = await engineSettingsForListing(Boolean(b.instant_book));
+  if (!stripeConfigured()) {
+    throw new BookingEngineError('Stripe is not configured', 'STRIPE_NOT_CONFIGURED');
+  }
+
   const state = currentState(toRecord(b));
-  if (
-    state === BookingState.WaitingForHostApproval ||
-    state === BookingState.RequestSubmitted
-  ) {
+  const instant =
+    Boolean(b.instant_book) || String(b.booking_mode || '') === 'instant_book';
+
+  const awaitingHost =
+    state === BookingState.WaitingForHostApproval || state === BookingState.RequestSubmitted;
+  const canInstantPay =
+    instant && (state === BookingState.Draft || state === BookingState.WaitingForPayment);
+  const canRequestPayAfterAccept = !instant && state === BookingState.WaitingForPayment;
+  const canRequestAuthorizeBeforeAccept = !instant && awaitingHost;
+
+  if (!canInstantPay && !canRequestPayAfterAccept && !canRequestAuthorizeBeforeAccept) {
+    if (awaitingHost && instant) {
+      throw new BookingEngineError(
+        'تا قبل از تأیید میزبان امکان پرداخت نیست',
+        'AWAITING_HOST_APPROVAL',
+      );
+    }
+    throw new BookingEngineError('Booking is not payable in this state', 'INVALID_STATE');
+  }
+
+  if (b.paid_at) {
+    throw new BookingEngineError('Booking is already paid', 'ALREADY_PAID');
+  }
+
+  const hostRow = await pool.query(
+    `SELECT stripe_account_id, stripe_onboarding_status FROM stays.users WHERE id = $1`,
+    [b.host_id],
+  );
+  const host = hostRow.rows[0];
+  const destination = host?.stripe_account_id != null ? String(host.stripe_account_id) : '';
+  if (!destination) {
     throw new BookingEngineError(
-      'تا قبل از تأیید میزبان امکان پرداخت نیست',
-      'AWAITING_HOST_APPROVAL',
+      'Host has not connected a Stripe payout account',
+      'HOST_STRIPE_REQUIRED',
+    );
+  }
+  const onboardStatus = String(host?.stripe_onboarding_status || '').toLowerCase();
+  if (onboardStatus !== 'active') {
+    throw new BookingEngineError(
+      'Host has not completed Stripe payout onboarding',
+      'HOST_STRIPE_NOT_ACTIVE',
     );
   }
 
-  const event =
-    state === BookingState.Draft && settings.bookingMode === 'instant_book'
-      ? 'INSTANT_PAY'
-      : 'GUEST_PAY';
+  const captureMethod: 'automatic' | 'manual' = canRequestAuthorizeBeforeAccept
+    ? 'manual'
+    : 'automatic';
 
-  const applied = applyBookingEvent({
-    booking: toRecord(b),
-    event,
-    actor: 'guest',
-    settings,
+  // Reuse an open PaymentIntent when possible (e.g. guest retries pay UI).
+  const existingId = b.payment_intent_id != null ? String(b.payment_intent_id) : '';
+  if (existingId) {
+    try {
+      const existing = await retrieveBookingPaymentIntent(existingId);
+      const reusable =
+        existing.status === 'requires_payment_method' ||
+        existing.status === 'requires_confirmation' ||
+        existing.status === 'requires_action' ||
+        existing.status === 'requires_capture' ||
+        existing.status === 'processing';
+      if (reusable) {
+        return {
+          ...b,
+          client_secret: existing.client_secret,
+          payment_intent_id: existing.id,
+          capture_method: existing.capture_method,
+          stripe_status: existing.status,
+        };
+      }
+      if (existing.status === 'succeeded') {
+        const confirmed = await confirmBookingFromPaymentIntent(existing.id);
+        return {
+          ...confirmed,
+          client_secret: existing.client_secret,
+          payment_intent_id: existing.id,
+          capture_method: existing.capture_method,
+          stripe_status: existing.status,
+        };
+      }
+    } catch (err) {
+      console.warn('[bookingEngine] retrieve existing PaymentIntent failed, creating new:', err);
+    }
+  }
+
+  const pi = await createBookingPaymentIntent({
+    bookingId,
+    guestId,
+    hostId: Number(b.host_id),
+    amount: Number(b.total_price),
+    serviceFee: Number(b.service_fee ?? 0),
+    destinationAccountId: destination,
+    captureMethod,
   });
-  if (!applied.ok) throw new BookingEngineError(applied.error, applied.code);
+
+  // Instant draft → waiting_for_payment until webhook confirms (keeps FSM inventory lock).
+  // Request authorize-before-accept → keep waiting_for_host_approval.
+  let nextStatus: string | null = null;
+  let paymentDeadline: string | null = null;
+  if (state === BookingState.Draft && instant) {
+    nextStatus = BookingState.WaitingForPayment;
+    const platform = await getPlatformBookingSettings();
+    paymentDeadline = paymentDeadlineFrom(
+      new Date(),
+      platform.payment_timeout_minutes,
+    ).toISOString();
+  }
 
   const updated = await pool.query(
-    `UPDATE stays.bookings
-     SET status = $2, paid_at = NOW(), payment_deadline = NULL,
-         host_response_status = 'accepted'
-     WHERE id = $1 RETURNING *`,
-    [bookingId, BookingState.Confirmed],
+    nextStatus
+      ? `UPDATE stays.bookings
+         SET payment_intent_id = $2,
+             status = $3,
+             payment_deadline = COALESCE(payment_deadline, $4::timestamptz)
+         WHERE id = $1 RETURNING *`
+      : `UPDATE stays.bookings
+         SET payment_intent_id = $2
+         WHERE id = $1 RETURNING *`,
+    nextStatus
+      ? [bookingId, pi.id, nextStatus, paymentDeadline]
+      : [bookingId, pi.id],
   );
-  const paid = updated.rows[0]!;
+  const row = updated.rows[0]!;
 
-  onBookingUpdated(
-    bookingFromRow(paid),
-    String(b.offering_type ?? 'home'),
-    'BOOKING_PAID',
-    guestId,
-    'GUEST',
-    'host_confirm',
-  );
+  return {
+    ...row,
+    client_secret: pi.client_secret,
+    payment_intent_id: pi.id,
+    capture_method: pi.capture_method,
+    stripe_status: pi.status,
+  };
+}
 
-  const guestName = String(
-    (await pool.query(`SELECT full_name FROM stays.users WHERE id = $1`, [guestId])).rows[0]
-      ?.full_name ?? 'مهمان',
-  );
-  void notifyHostPaymentReceived({
-    hostId: Number(b.host_id),
-    bookingId,
-    listingId: Number(b.listing_id),
-    listingTitle: String(b.listing_title),
-    guestName,
-    totalPrice: Number(paid.total_price),
-  }).catch(() => {});
-  void notifyGuestPaymentConfirmed({
-    guestId,
-    bookingId,
-    listingTitle: String(b.listing_title),
-    totalPrice: Number(paid.total_price),
-  }).catch(() => {});
+/**
+ * Webhook: payment_intent.succeeded → confirmed + paid_at (sole place that marks paid).
+ */
+export async function confirmBookingFromPaymentIntent(paymentIntentId: string) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const locked = await client.query(
+      `SELECT b.*, l.host_id, l.offering_type, l.title AS listing_title, l.instant_book
+       FROM stays.bookings b
+       JOIN stays.listings l ON l.id = b.listing_id
+       WHERE b.payment_intent_id = $1
+       FOR UPDATE OF b`,
+      [paymentIntentId],
+    );
+    const b = locked.rows[0];
+    if (!b) {
+      await client.query('ROLLBACK');
+      throw new BookingEngineError('Booking not found for PaymentIntent', 'NOT_FOUND');
+    }
 
-  return paid;
+    if (b.paid_at && String(b.status) === BookingState.Confirmed) {
+      await client.query('COMMIT');
+      return b;
+    }
+
+    // Only advance when still in a payable / authorized state
+    const state = currentState(toRecord(b));
+    const payable =
+      state === BookingState.WaitingForPayment ||
+      state === BookingState.Draft ||
+      state === BookingState.WaitingForHostApproval ||
+      state === BookingState.RequestSubmitted ||
+      String(b.status) === 'paid';
+    if (!payable && String(b.status) !== BookingState.Confirmed) {
+      await client.query('ROLLBACK');
+      throw new BookingEngineError(
+        `Cannot confirm payment from state ${b.status}`,
+        'INVALID_STATE',
+      );
+    }
+
+    const updated = await client.query(
+      `UPDATE stays.bookings
+       SET status = $2,
+           paid_at = COALESCE(paid_at, NOW()),
+           payment_deadline = NULL,
+           approval_deadline = NULL,
+           host_response_status = 'accepted'
+       WHERE id = $1
+       RETURNING *`,
+      [b.id, BookingState.Confirmed],
+    );
+    await client.query('COMMIT');
+    const paid = updated.rows[0]!;
+
+    onBookingUpdated(
+      bookingFromRow(paid),
+      String(b.offering_type ?? 'home'),
+      'BOOKING_PAID',
+      Number(b.guest_id),
+      'GUEST',
+      'host_confirm',
+    );
+
+    const guestName = String(
+      (await pool.query(`SELECT full_name FROM stays.users WHERE id = $1`, [b.guest_id])).rows[0]
+        ?.full_name ?? 'مهمان',
+    );
+    void notifyHostPaymentReceived({
+      hostId: Number(b.host_id),
+      bookingId: Number(paid.id),
+      listingId: Number(b.listing_id),
+      listingTitle: String(b.listing_title),
+      guestName,
+      totalPrice: Number(paid.total_price),
+    }).catch(() => {});
+    void notifyGuestPaymentConfirmed({
+      guestId: Number(b.guest_id),
+      bookingId: Number(paid.id),
+      listingTitle: String(b.listing_title),
+      totalPrice: Number(paid.total_price),
+    }).catch(() => {});
+    void notifyBookingConfirmedInThread({
+      listingId: Number(b.listing_id),
+      hostId: Number(b.host_id),
+      guestId: Number(b.guest_id),
+    }).catch((err) => console.warn('[bookingEngine] confirmed message:', err));
+
+    return paid;
+  } catch (err) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      /* ignore */
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export async function checkIn(bookingId: number, actorId: number) {
   const b = await loadBooking(bookingId);
   if (!b) throw new BookingEngineError('Not found', 'NOT_FOUND');
-  if (Number(b.guest_id) !== actorId && Number(b.host_id) !== actorId) {
+  // Host-only mutating action — guest callers must 403 even if they know the booking id.
+  if (Number(b.host_id) !== actorId) {
     throw new BookingEngineError('Forbidden', 'FORBIDDEN');
   }
   const settings = await engineSettingsForListing(Boolean(b.instant_book));
   const applied = applyBookingEvent({
     booking: toRecord(b),
     event: 'CHECK_IN',
-    actor: Number(b.guest_id) === actorId ? 'guest' : 'host',
+    actor: 'host',
     settings,
   });
   if (!applied.ok) throw new BookingEngineError(applied.error, applied.code);
@@ -1061,23 +1340,24 @@ export async function checkIn(bookingId: number, actorId: number) {
     String(b.offering_type ?? 'home'),
     'BOOKING_CHECK_IN',
     actorId,
-    Number(b.guest_id) === actorId ? 'GUEST' : 'HOST',
+    'HOST',
     'payment',
   );
-  return updated.rows[0]!;
+  // bookings table has no host_id — keep listing host on the response so FE host chrome stays correct.
+  return { ...updated.rows[0]!, host_id: b.host_id, listing_title: b.listing_title };
 }
 
 export async function checkOut(bookingId: number, actorId: number) {
   const b = await loadBooking(bookingId);
   if (!b) throw new BookingEngineError('Not found', 'NOT_FOUND');
-  if (Number(b.guest_id) !== actorId && Number(b.host_id) !== actorId) {
+  if (Number(b.host_id) !== actorId) {
     throw new BookingEngineError('Forbidden', 'FORBIDDEN');
   }
   const settings = await engineSettingsForListing(Boolean(b.instant_book));
   const applied = applyBookingEvent({
     booking: toRecord(b),
     event: 'CHECK_OUT',
-    actor: Number(b.guest_id) === actorId ? 'guest' : 'host',
+    actor: 'host',
     settings,
   });
   if (!applied.ok) throw new BookingEngineError(applied.error, applied.code);
@@ -1091,10 +1371,10 @@ export async function checkOut(bookingId: number, actorId: number) {
     String(b.offering_type ?? 'home'),
     'BOOKING_CHECK_OUT',
     actorId,
-    Number(b.guest_id) === actorId ? 'GUEST' : 'HOST',
+    'HOST',
     'in_stay',
   );
-  return updated.rows[0]!;
+  return { ...updated.rows[0]!, host_id: b.host_id, listing_title: b.listing_title };
 }
 
 export async function complete(bookingId: number, actorId: number) {
@@ -1135,7 +1415,19 @@ export async function complete(bookingId: number, actorId: number) {
     Number(b.guest_id) === actorId ? 'GUEST' : 'HOST',
     'in_stay',
   );
-  return updated.rows[0]!;
+
+  const listingTitle = String(b.listing_title ?? '');
+  if (checkoutDatePassed(String(b.check_out))) {
+    void notifyLeaveReview({
+      guestId: Number(b.guest_id),
+      hostId: Number(b.host_id),
+      bookingId,
+      listingId: Number(b.listing_id),
+      listingTitle,
+    }).catch((err) => console.warn('[bookingEngine] leave-review notify:', err));
+  }
+
+  return { ...updated.rows[0]!, host_id: b.host_id, listing_title: b.listing_title };
 }
 
 export async function cancelBooking(
@@ -1161,32 +1453,63 @@ export async function cancelBooking(
 
   let refund = 0;
   if (applied.applyRefundPolicy) {
-    refund = calcRefundAmount(
-      String(b.cancellation_policy ?? 'moderate'),
-      Number(b.total_price),
-      String(b.check_in),
-    );
+    // Host-initiated cancel: guest always gets a full refund (same as decline / approval expire).
+    // Guest-initiated cancel: apply listing cancellation policy tiers.
+    refund = isHost
+      ? Number(b.total_price) || 0
+      : calcRefundAmount(
+          String(b.cancellation_policy ?? 'moderate'),
+          Number(b.total_price),
+          b.check_in,
+        );
   }
   // Spec: Booking.status = cancelled (FSM cancelled_by_*); refund tracked separately.
   const finalStatus = applied.to;
 
-  /** Demo Stripe refund — no live payment gateway in assessment sandbox. */
-  const stripeRefund =
-    refund > 0
-      ? {
-          ok: true,
-          provider: 'stripe_demo',
-          amount: refund,
-          id: `re_demo_${bookingId}_${Date.now()}`,
-        }
-      : null;
+  const piId = b.payment_intent_id != null ? String(b.payment_intent_id) : '';
+  let stripeRefundId: string | null = null;
+  let stripeRefundStatus: string | null = null;
+
+  if (refund > 0 && piId && stripeConfigured()) {
+    try {
+      const stripeRefund = await createBookingRefund({
+        paymentIntentId: piId,
+        amount: refund,
+        bookingId,
+      });
+      stripeRefundId = stripeRefund.id;
+      // Persist Stripe's reported status; FSM → refunded only on charge.refunded webhook.
+      stripeRefundStatus = stripeRefund.status ?? 'pending';
+    } catch (err) {
+      console.error('[bookingEngine] Stripe refund create failed:', err);
+      stripeRefundStatus = 'failed';
+      throw new BookingEngineError(
+        err instanceof Error ? err.message : 'Stripe refund failed',
+        'STRIPE_REFUND_FAILED',
+      );
+    }
+  } else if (piId && !b.paid_at && stripeConfigured()) {
+    // Authorized but not captured — release the hold instead of refunding.
+    void cancelBookingPaymentIntent(piId).catch((err) =>
+      console.warn('[bookingEngine] cancel PaymentIntent on cancel failed:', err),
+    );
+  }
 
   const updated = await pool.query(
     `UPDATE stays.bookings
      SET status = $2, refund_amount = $3, cancelled_by = $4,
-         approval_deadline = NULL, payment_deadline = NULL
+         approval_deadline = NULL, payment_deadline = NULL,
+         stripe_refund_id = COALESCE($5, stripe_refund_id),
+         stripe_refund_status = COALESCE($6, stripe_refund_status)
      WHERE id = $1 RETURNING *`,
-    [bookingId, finalStatus, refund, isGuest ? 'guest' : 'host'],
+    [
+      bookingId,
+      finalStatus,
+      refund,
+      isGuest ? 'guest' : 'host',
+      stripeRefundId,
+      stripeRefundStatus,
+    ],
   );
   const cancelled = updated.rows[0]!;
 
@@ -1233,10 +1556,106 @@ export async function cancelBooking(
     listingTitle: String(b.listing_title),
     refundAmount: refund,
     cancelledBy: isGuest ? 'guest' : 'host',
-    stripeRefundId: stripeRefund?.id ?? null,
+    stripeRefundId,
   }).catch(() => {});
 
-  return { ...cancelled, stripe_refund: stripeRefund };
+  return {
+    ...cancelled,
+    stripe_refund: stripeRefundId
+      ? {
+          id: stripeRefundId,
+          status: stripeRefundStatus,
+          amount: refund,
+          provider: 'stripe',
+        }
+      : null,
+  };
+}
+
+/**
+ * Webhook charge.refunded — mark refund succeeded and move cancelled bookings to refunded.
+ * Does not assume success at cancel time.
+ */
+export async function confirmBookingRefundFromStripe(input: {
+  refundId?: string | null;
+  paymentIntentId?: string | null;
+  refundStatus?: string | null;
+}) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    let locked;
+    if (input.refundId) {
+      locked = await client.query(
+        `SELECT b.*, l.offering_type
+         FROM stays.bookings b
+         JOIN stays.listings l ON l.id = b.listing_id
+         WHERE b.stripe_refund_id = $1
+         FOR UPDATE OF b`,
+        [input.refundId],
+      );
+    }
+    if ((!locked || !locked.rows[0]) && input.paymentIntentId) {
+      locked = await client.query(
+        `SELECT b.*, l.offering_type
+         FROM stays.bookings b
+         JOIN stays.listings l ON l.id = b.listing_id
+         WHERE b.payment_intent_id = $1
+           AND COALESCE(b.refund_amount, 0) > 0
+         FOR UPDATE OF b`,
+        [input.paymentIntentId],
+      );
+    }
+
+    const b = locked?.rows[0];
+    if (!b) {
+      await client.query('ROLLBACK');
+      throw new BookingEngineError('Booking not found for Stripe refund', 'NOT_FOUND');
+    }
+
+    const status = (input.refundStatus || 'succeeded').toLowerCase();
+    const nextBookingStatus =
+      String(b.status) === BookingState.CancelledByGuest ||
+      String(b.status) === BookingState.CancelledByHost ||
+      String(b.status) === BookingState.Confirmed
+        ? BookingState.Refunded
+        : String(b.status);
+
+    const updated = await client.query(
+      `UPDATE stays.bookings
+       SET stripe_refund_id = COALESCE($2, stripe_refund_id),
+           stripe_refund_status = $3,
+           status = $4
+       WHERE id = $1
+       RETURNING *`,
+      [b.id, input.refundId ?? null, status, nextBookingStatus],
+    );
+    await client.query('COMMIT');
+    const row = updated.rows[0]!;
+
+    if (nextBookingStatus === BookingState.Refunded && String(b.status) !== BookingState.Refunded) {
+      onBookingUpdated(
+        bookingFromRow(row),
+        String(b.offering_type ?? 'home'),
+        'BOOKING_REFUNDED',
+        Number(b.guest_id),
+        'SYSTEM',
+        'host_confirm',
+      );
+    }
+
+    return row;
+  } catch (err) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      /* ignore */
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 /** Expire approval / payment deadlines. Safe to call on an interval. */
@@ -1247,7 +1666,8 @@ export async function processBookingTimeouts(): Promise<{ approval: number; paym
 
   const expiredApproval = await pool.query(
     `SELECT b.id, b.guest_id, b.listing_id, l.host_id, l.title AS listing_title, l.instant_book,
-            b.status, b.host_response_status, b.paid_at, b.booking_mode, b.check_in, b.check_out
+            b.status, b.host_response_status, b.paid_at, b.booking_mode, b.check_in, b.check_out,
+            b.total_price
      FROM stays.bookings b
      JOIN stays.listings l ON l.id = b.listing_id
      WHERE b.approval_deadline IS NOT NULL AND b.approval_deadline < NOW()
@@ -1264,11 +1684,13 @@ export async function processBookingTimeouts(): Promise<{ approval: number; paym
       settings,
     });
     if (!applied.ok) continue;
+    const refundAmount = Number(b.total_price ?? 0);
     await pool.query(
       `UPDATE stays.bookings
-       SET status = $2, approval_deadline = NULL, payment_deadline = NULL
+       SET status = $2, approval_deadline = NULL, payment_deadline = NULL,
+           refund_amount = $3, decline_reason = 'auto_timeout'
        WHERE id = $1`,
-      [b.id, BookingState.ExpiredApproval],
+      [b.id, BookingState.ExpiredApproval, refundAmount],
     );
     await releaseGuestListingLocks(Number(b.guest_id), Number(b.listing_id));
     void notifyBookingApprovalExpired({
@@ -1277,6 +1699,7 @@ export async function processBookingTimeouts(): Promise<{ approval: number; paym
       bookingId: Number(b.id),
       listingId: Number(b.listing_id),
       listingTitle: String(b.listing_title),
+      refundAmount,
     }).catch(() => {});
     approval += 1;
   }

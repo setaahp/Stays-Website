@@ -18,10 +18,11 @@ import {
   type AvailabilityModel,
 } from '../bookingCalendar';
 import { localizeStaySelectionError } from '../utils/localizeStaySelectionError';
-import { ensureGuestBooker } from '../utils/ensureGuestBooker';
+import { assertNotSelfBook } from '../utils/assertNotSelfBook';
 import { isStayInstantBookable } from '../utils/instantBook';
 import { ensureGalleryPhotos } from '../utils/ensureGalleryPhotos';
 import { formatJalaliShort } from '../utils/jalaali';
+import { readBookingSource } from '../utils/bookingSource';
 import { isContactVerified } from '../components/VerificationBadges';
 
 type SavedCard = { id: string; brand: string; last4: string; exp: string };
@@ -77,7 +78,7 @@ function policyNeedsAgreement(policy: string | undefined) {
 export function CheckoutPage() {
   const [params] = useSearchParams();
   const nav = useNavigate();
-  const { user, switchDemoRole, refresh } = useAuth();
+  const { user, refresh } = useAuth();
   const { m, t, locale } = useI18n();
   const { formatPrice } = useCurrency();
 
@@ -201,6 +202,8 @@ export function CheckoutPage() {
 
   useEffect(() => {
     if (!listing || !checkIn || !checkOut || !user) return;
+    // Host of this listing is never the guest booker — skip soft-lock entirely.
+    if (listing.host_id === user.id) return;
     let cancelled = false;
     staysApi
       .createSoftLock({ listing_id: listing.id, check_in: checkIn, check_out: checkOut })
@@ -214,7 +217,7 @@ export function CheckoutPage() {
       lockIdRef.current = null;
       if (id) void staysApi.releaseSoftLock(id).catch(() => {});
     };
-  }, [listing?.id, checkIn, checkOut, user?.id]);
+  }, [listing?.id, listing?.host_id, checkIn, checkOut, user?.id]);
 
   useEffect(() => {
     if (!editDates && !editGuests) return;
@@ -227,12 +230,20 @@ export function CheckoutPage() {
     return () => document.removeEventListener('mousedown', onDoc);
   }, [editDates, editGuests]);
 
+  /** True only when the logged-in user is the guest in this booking (not the listing host). */
+  const isGuestBooker = Boolean(user && listing && user.id !== listing.host_id);
+  const selfBookBlock =
+    user && listing
+      ? assertNotSelfBook(listing.host_id, user.id, m.checkout.cannotBookOwnListing)
+      : null;
+
   const hostName =
     listing?.host_profile?.full_name || listing?.host_name || m.checkout.hostFallback;
   const instant = listing
     ? isStayInstantBookable(checkIn, checkOut, listing, true)
     : true;
-  const messageRequired = !instant;
+  // Message-to-host only makes sense from the guest booker's perspective.
+  const messageRequired = isGuestBooker && !instant;
   const needsPolicyAgree = policyNeedsAgreement(listing?.cancellation_policy);
   const needsId = !idVerified;
   const needsPhone = !phoneConfirmed;
@@ -302,6 +313,12 @@ export function CheckoutPage() {
     if (!user || !listing || !checkIn || !checkOut) return;
     setError(null);
 
+    const selfBookOk = assertNotSelfBook(listing.host_id, user.id, m.checkout.cannotBookOwnListing);
+    if (!selfBookOk.ok) {
+      setError(selfBookOk.error);
+      return;
+    }
+
     if (!validatePayment()) return;
     if (needsPhone) {
       setError(m.checkout.phoneConfirmFirst);
@@ -322,12 +339,6 @@ export function CheckoutPage() {
 
     setSubmitting(true);
     try {
-      const guestOk = await ensureGuestBooker(listing.host_id, user, switchDemoRole);
-      if (!guestOk.ok) {
-        setError(guestOk.error);
-        return;
-      }
-
       if (payMode === 'new' && saveNewCard) {
         const digits = cardNumber.replace(/\D/g, '');
         const next: SavedCard = {
@@ -346,8 +357,9 @@ export function CheckoutPage() {
         check_in: checkIn,
         check_out: checkOut,
         guests,
-        message_to_host: message.trim() || undefined,
+        message_to_host: isGuestBooker ? message.trim() || undefined : undefined,
         expected_total: quote?.total,
+        booking_source: readBookingSource(),
       });
 
       lockIdRef.current = null;
@@ -424,18 +436,39 @@ export function CheckoutPage() {
     );
   }
 
+  // Root cause fix: block own-listing checkout before any guest-only steps (e.g. message to host).
+  if (selfBookBlock && !selfBookBlock.ok) {
+    return (
+      <div className="container page zw-checkout">
+        <p className="error">{selfBookBlock.error}</p>
+        <Link to={`/listings/${listing.id}`}>{m.checkout.backHome}</Link>
+      </div>
+    );
+  }
+
   const policyLabel =
     listing.cancellation_policy === 'flexible'
       ? m.detail.policyNames.flexible
       : listing.cancellation_policy === 'strict'
         ? m.detail.policyNames.strict
         : m.detail.policyNames.moderate;
-  const policySummary =
+  const policyLines =
     listing.cancellation_policy === 'flexible'
-      ? m.detail.policyFlexibleShort
+      ? m.detail.policyFlexibleLines
       : listing.cancellation_policy === 'strict'
-        ? m.detail.policyStrictShort
-        : m.detail.policyModerateShort;
+        ? m.detail.policyStrictLines
+        : m.detail.policyModerateLines;
+  // Trip-specific terms: never advertise a free-cancel date that is already before today.
+  const tripPolicyNote = (() => {
+    if (quote?.free_cancellation_before) {
+      return t(m.detail.tripPolicyFreeUntil, {
+        date: formatDate(quote.free_cancellation_before, locale),
+      });
+    }
+    if (quote?.cancel_tier_now === 'partial') return m.detail.tripPolicyPartial;
+    if (quote?.cancel_tier_now === 'none') return m.detail.tripPolicyNone;
+    return null;
+  })();
 
   return (
     <div className="container page zw-checkout">
@@ -644,32 +677,45 @@ export function CheckoutPage() {
             </section>
           )}
 
-          {/* Step 4 — Message the host */}
-          <section className="zw-checkout-step" aria-labelledby="checkout-message">
-            <h2 id="checkout-message">
-              {m.checkout.stepMessage}
-              {messageRequired ? (
-                <span className="zw-checkout-required-tag">{m.checkout.required}</span>
-              ) : (
-                <span className="zw-checkout-optional-tag">{m.checkout.optional}</span>
-              )}
-            </h2>
-            <textarea
-              className="input zw-checkout-message"
-              rows={4}
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder={t(m.checkout.messagePlaceholder, { hostName })}
-              required={messageRequired}
-            />
-          </section>
+          {/* Step 4 — Message the host (guest booker only; never for the listing host) */}
+          {isGuestBooker && (
+            <section className="zw-checkout-step" aria-labelledby="checkout-message">
+              <h2 id="checkout-message">
+                {m.checkout.stepMessage}
+                {messageRequired ? (
+                  <span className="zw-checkout-required-tag">{m.checkout.required}</span>
+                ) : (
+                  <span className="zw-checkout-optional-tag">{m.checkout.optional}</span>
+                )}
+              </h2>
+              <textarea
+                className="input zw-checkout-message"
+                rows={4}
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                placeholder={t(m.checkout.messagePlaceholder, { hostName })}
+                required={messageRequired}
+              />
+            </section>
+          )}
 
           {/* Step 5 — Cancellation */}
           <section className="zw-checkout-step" aria-labelledby="checkout-cancel">
             <h2 id="checkout-cancel">{m.checkout.stepCancel}</h2>
-            <p>
-              <strong>{policyLabel}</strong> — {policySummary}
-            </p>
+            <div className="zw-cancel-policy">
+              <strong className="zw-cancel-policy__name">{policyLabel}</strong>
+              <ul className="zw-cancel-policy__lines">
+                {policyLines.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+              {tripPolicyNote && (
+                <p className="zw-cancel-policy__trip-note">
+                  <span className="zw-cancel-policy__trip-label">{m.detail.policyForTheseDates}</span>
+                  {tripPolicyNote}
+                </p>
+              )}
+            </div>
             {needsPolicyAgree && (
               <label className="zw-checkout-check">
                 <input

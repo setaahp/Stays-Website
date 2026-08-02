@@ -113,7 +113,17 @@ export async function notifyGuestBookingRejected(input: {
   bookingId: number;
   listingTitle: string;
   refundAmount: number;
+  declineReason?: string | null;
 }): Promise<void> {
+  const reasonLabels: Record<string, string> = {
+    dates_unavailable: 'تاریخ‌ها در دسترس نیست',
+    not_a_good_fit: 'مناسب این اقامتگاه نیست',
+    other: 'سایر',
+  };
+  const reasonKey = (input.declineReason || '').trim();
+  const reasonLine = reasonKey
+    ? ` دلیل: ${reasonLabels[reasonKey] ?? reasonKey}.`
+    : '';
   const refundLine =
     input.refundAmount > 0
       ? ` مبلغ ${input.refundAmount} تومان به حسابت برگشت.`
@@ -122,11 +132,12 @@ export async function notifyGuestBookingRejected(input: {
     userId: input.guestId,
     type: 'booking_rejected',
     title: 'رزرو پذیرفته نشد',
-    body: `میزبان درخواست «${input.listingTitle}» را نپذیرفت.${refundLine}`,
+    body: `میزبان درخواست «${input.listingTitle}» را نپذیرفت.${reasonLine}${refundLine}`,
     payload: {
       booking_id: input.bookingId,
       listing_title: input.listingTitle,
       refund_amount: input.refundAmount,
+      decline_reason: reasonKey || null,
     },
   });
 }
@@ -354,17 +365,24 @@ export async function notifyBookingApprovalExpired(input: {
   bookingId: number;
   listingId: number;
   listingTitle: string;
+  refundAmount?: number;
 }): Promise<void> {
+  const refund = Math.max(0, Number(input.refundAmount ?? 0));
+  const refundLine =
+    refund > 0
+      ? ` مبلغ ${refund.toLocaleString('fa-IR')} تومان به‌طور کامل بازپرداخت می‌شود.`
+      : ' تاریخ‌ها آزاد شدند.';
   await Promise.all([
     insertNotification({
       userId: input.guestId,
       type: 'booking_expired_approval',
       title: 'مهلت تأیید تمام شد',
-      body: `درخواست «${input.listingTitle}» به‌خاطر عدم پاسخ میزبان منقضی شد و تاریخ‌ها آزاد شدند.`,
+      body: `درخواست «${input.listingTitle}» به‌خاطر عدم پاسخ میزبان منقضی شد.${refundLine}`,
       payload: {
         booking_id: input.bookingId,
         listing_id: input.listingId,
         listing_title: input.listingTitle,
+        refund_amount: refund,
         actions: ['open_booking'],
       },
     }),
@@ -381,6 +399,32 @@ export async function notifyBookingApprovalExpired(input: {
       },
     }),
   ]);
+}
+
+export async function notifyGuestPreapprovalOffer(input: {
+  guestId: number;
+  listingId: number;
+  listingTitle: string;
+  preapprovalId: number;
+  offerPrice: number;
+  checkIn: string;
+  checkOut: string;
+}): Promise<void> {
+  await insertNotification({
+    userId: input.guestId,
+    type: 'preapproval_offer',
+    title: 'پیشنهاد ویژه از میزبان',
+    body: `میزبان «${input.listingTitle}» را با قیمت ویژه برای تاریخ‌هایت نگه داشت (۲۴ ساعت).`,
+    payload: {
+      listing_id: input.listingId,
+      listing_title: input.listingTitle,
+      preapproval_id: input.preapprovalId,
+      offer_price: input.offerPrice,
+      check_in: input.checkIn,
+      check_out: input.checkOut,
+      actions: ['open_messages', 'open_listing'],
+    },
+  });
 }
 
 /** Guest + host: payment window expired — dates unlocked. */

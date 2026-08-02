@@ -70,46 +70,139 @@ export function nightsBetween(checkIn: string, checkOut: string): number {
   return Math.round((b.getTime() - a.getTime()) / (1000 * 60 * 60 * 24));
 }
 
+/** Lead days before check-in for the policy cutoff (deadline = check_in − N). */
+export const CANCELLATION_LEAD_DAYS: Record<string, number> = {
+  flexible: 1,
+  moderate: 5,
+  strict: 7,
+};
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+/**
+ * Normalize pg DATE / ISO / YYYY-MM-DD to a calendar YYYY-MM-DD.
+ * Never use String(date).slice(0, 10) — that yields "Mon Aug 10" for Date objects.
+ */
+export function asIsoDate(value: string | Date): string {
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return '';
+    // node-pg DATE → JS Date at UTC midnight for that calendar day
+    return `${value.getUTCFullYear()}-${pad2(value.getUTCMonth() + 1)}-${pad2(value.getUTCDate())}`;
+  }
+  const s = String(value).trim();
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (m) return m[1];
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+}
+
+/** Calendar-day arithmetic in UTC — avoids local/toISOString day shifts. */
+export function addCalendarDays(isoDate: string, days: number): string {
+  const base = asIsoDate(isoDate);
+  const [y, m, d] = base.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
+}
+
+function todayLocalIso(now = new Date()): string {
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+}
+
+function policyLeadDays(policy: string): number {
+  const p = (policy || 'moderate').toLowerCase();
+  return CANCELLATION_LEAD_DAYS[p] ?? CANCELLATION_LEAD_DAYS.moderate;
+}
+
+/**
+ * Cancellation cutoff for THIS booking: check_in − policy lead days.
+ * Inclusive last day the higher refund tier still applies.
+ */
+export function cancellationDeadlineDate(
+  policy: string,
+  checkIn: string | Date,
+): string | null {
+  const ci = asIsoDate(checkIn);
+  if (!ci) return null;
+  return addCalendarDays(ci, -policyLeadDays(policy));
+}
+
+export type CancelTierNow = 'full' | 'partial' | 'none';
+
+/** Refund percent (0 / 50 / 100) if cancelled at `now` — same rules as calcRefundAmount. */
+export function calcRefundPercent(
+  policy: string,
+  checkIn: string | Date,
+  now = new Date(),
+): number {
+  return calcRefundAmount(policy, 100, checkIn, now);
+}
+
+/** Current refund tier if cancelled at `now`. */
+export function cancelTierIfCancelledNow(
+  policy: string,
+  checkIn: string | Date,
+  now = new Date(),
+): CancelTierNow {
+  const pct = calcRefundPercent(policy, checkIn, now);
+  if (pct >= 100) return 'full';
+  if (pct > 0) return 'partial';
+  return 'none';
+}
+
+/**
+ * Refund by comparing cancellation day vs check_in against policy thresholds.
+ * flexible: 100% on/before deadline, else 0%
+ * moderate: 100% on/before deadline, 50% after until check-in, 0% on/after check-in
+ * strict: 50% on/before deadline, else 0%
+ */
 export function calcRefundAmount(
   policy: string,
   totalPrice: number,
-  checkIn: string,
+  checkIn: string | Date,
   now = new Date(),
 ): number {
-  const checkInMs = new Date(`${String(checkIn).slice(0, 10)}T12:00:00`).getTime();
-  const hoursUntil = (checkInMs - now.getTime()) / (1000 * 60 * 60);
-  const daysUntil = hoursUntil / 24;
-  const p = (policy || 'moderate').toLowerCase();
+  const checkInIso = asIsoDate(checkIn);
   const total = Number(totalPrice) || 0;
+  if (!checkInIso || total <= 0) return 0;
 
+  const today = todayLocalIso(now);
+  if (today >= checkInIso) return 0;
+
+  const deadline = cancellationDeadlineDate(policy, checkInIso);
+  if (!deadline) return 0;
+
+  const p = (policy || 'moderate').toLowerCase();
   if (p === 'flexible') {
-    // 100% if more than 24h before check-in, else 0%
-    return hoursUntil > 24 ? total : 0;
+    return today <= deadline ? total : 0;
   }
   if (p === 'strict') {
-    // 50% if more than 7 days before, else 0%
-    return daysUntil > 7 ? Math.round(total * 0.5) : 0;
+    return today <= deadline ? Math.round(total * 0.5) : 0;
   }
-  // Moderate: 100% if >5 days, 50% within 5 days (before check-in), 0% after check-in
-  if (daysUntil > 5) return total;
-  if (daysUntil > 0) return Math.round(total * 0.5);
-  return 0;
+  // moderate
+  if (today <= deadline) return total;
+  return Math.round(total * 0.5);
 }
 
-/** Last calendar day (inclusive) for free / full-refund cancellation per policy. */
-export function freeCancellationBeforeDate(policy: string, checkIn: string): string | null {
+/**
+ * Free/full-refund cutoff date — only when that day is still today or later.
+ * If deadline < today, free cancel is already closed for this trip; return null
+ * so UI never advertises a past "free until" date.
+ */
+export function freeCancellationBeforeDate(
+  policy: string,
+  checkIn: string | Date,
+  now = new Date(),
+): string | null {
   const p = (policy || 'moderate').toLowerCase();
-  const ci = new Date(`${checkIn}T12:00:00`);
-  if (Number.isNaN(ci.getTime())) return null;
-  if (p === 'flexible') {
-    ci.setDate(ci.getDate() - 1);
-    return ci.toISOString().slice(0, 10);
-  }
-  if (p === 'moderate') {
-    ci.setDate(ci.getDate() - 5);
-    return ci.toISOString().slice(0, 10);
-  }
-  return null;
+  if (p === 'strict') return null;
+  const deadline = cancellationDeadlineDate(policy, checkIn);
+  if (!deadline) return null;
+  if (deadline < todayLocalIso(now)) return null;
+  return deadline;
 }
 
 /** Trailing N-day average nightly rate from base price + overrides. */

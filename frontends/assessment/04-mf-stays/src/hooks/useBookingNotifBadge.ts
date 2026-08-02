@@ -5,11 +5,11 @@ import { useAuth } from '../context/AuthContext';
 
 /** Unread host booking alerts (request + instant) for red badges. */
 export function useBookingNotifBadge() {
-  const { user } = useAuth();
+  const { user, isHostMode } = useAuth();
   const [count, setCount] = useState(0);
 
   useEffect(() => {
-    if (!user?.is_host) {
+    if (!isHostMode) {
       setCount(0);
       return;
     }
@@ -31,7 +31,7 @@ export function useBookingNotifBadge() {
       window.removeEventListener(STAYS_NOTIFICATIONS_CHANGED, refresh);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [user?.id, user?.is_host]);
+  }, [user?.id, isHostMode]);
 
   return count;
 }

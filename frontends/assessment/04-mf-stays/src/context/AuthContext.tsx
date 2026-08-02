@@ -1,10 +1,15 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { staysApi, setToken, getToken, type User } from '../api/client';
 import { STAYS_NOTIFICATIONS_CHANGED } from '../constants/events';
+
+export type ViewMode = 'guest' | 'host';
 
 type AuthCtx = {
   user: User | null;
   loading: boolean;
+  viewMode: ViewMode;
+  /** Guest vs host UI chrome for the same logged-in user. */
+  isHostMode: boolean;
   login: (login: string, password: string) => Promise<void>;
   register: (data: {
     email: string;
@@ -15,26 +20,53 @@ type AuthCtx = {
   }) => Promise<void>;
   logout: () => void;
   refresh: () => Promise<void>;
-  switchDemoRole: (role: 'guest' | 'host') => Promise<void>;
+  setViewMode: (mode: ViewMode) => Promise<void>;
 };
 
 const Ctx = createContext<AuthCtx | null>(null);
 
+const VIEW_MODE_KEY = 'sabat_view_mode';
+
+function loadStoredViewMode(userId: number): ViewMode {
+  try {
+    return localStorage.getItem(`${VIEW_MODE_KEY}:${userId}`) === 'host' ? 'host' : 'guest';
+  } catch {
+    return 'guest';
+  }
+}
+
+function storeViewMode(userId: number, mode: ViewMode) {
+  try {
+    localStorage.setItem(`${VIEW_MODE_KEY}:${userId}`, mode);
+  } catch {
+    /* ignore */
+  }
+}
+
+function resolveViewMode(user: User, preferred: ViewMode): ViewMode {
+  if (preferred === 'host' && user.is_host) return 'host';
+  return 'guest';
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [viewMode, setViewModeState] = useState<ViewMode>('guest');
 
   const refresh = useCallback(async () => {
     if (!getToken()) {
       setUser(null);
+      setViewModeState('guest');
       return;
     }
     try {
       const res = await staysApi.me();
       setUser(res.user);
+      setViewModeState((prev) => resolveViewMode(res.user, prev));
     } catch {
       setToken(null);
       setUser(null);
+      setViewModeState('guest');
     }
   }, []);
 
@@ -42,10 +74,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refresh().finally(() => setLoading(false));
   }, [refresh]);
 
+  useEffect(() => {
+    if (!user) {
+      setViewModeState('guest');
+      return;
+    }
+    const stored = loadStoredViewMode(user.id);
+    setViewModeState(resolveViewMode(user, stored));
+  }, [user?.id, user?.is_host]);
+
+  const isHostMode = viewMode === 'host' && Boolean(user?.is_host);
+
+  const setViewMode = useCallback(
+    async (mode: ViewMode) => {
+      if (!user) return;
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      // Host mode requires is_host (set on first listing publish). Never flip the flag here.
+      const resolved = resolveViewMode(user, mode);
+      setViewModeState(resolved);
+      storeViewMode(user.id, resolved);
+      window.dispatchEvent(new Event(STAYS_NOTIFICATIONS_CHANGED));
+    },
+    [user],
+  );
+
   const login = async (loginId: string, password: string) => {
     const res = await staysApi.login({ login: loginId, password });
     setToken(res.token);
-    setUser(res.user);
+    await refresh();
   };
 
   const register = async (data: {
@@ -57,27 +113,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }) => {
     const res = await staysApi.register(data);
     setToken(res.token);
-    setUser(res.user);
+    await refresh();
+    // is_host is granted only after first listing publish — never at signup.
   };
 
   const logout = () => {
     setToken(null);
     setUser(null);
+    setViewModeState('guest');
   };
 
-  const switchDemoRole = async (role: 'guest' | 'host') => {
-    window.scrollTo({ top: 0, behavior: 'auto' });
-    const res = await staysApi.demoSwitch(role);
-    setToken(res.token);
-    setUser(res.user);
-    window.dispatchEvent(new Event(STAYS_NOTIFICATIONS_CHANGED));
-  };
-
-  return (
-    <Ctx.Provider value={{ user, loading, login, register, logout, refresh, switchDemoRole }}>
-      {children}
-    </Ctx.Provider>
+  const value = useMemo(
+    () => ({
+      user,
+      loading,
+      viewMode,
+      isHostMode,
+      login,
+      register,
+      logout,
+      refresh,
+      setViewMode,
+    }),
+    [user, loading, viewMode, isHostMode, refresh, setViewMode],
   );
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 export function useAuth() {

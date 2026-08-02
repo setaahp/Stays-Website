@@ -275,7 +275,7 @@ label.field {
 }
 
 .listing-card__badge {
-  margin-left: 6px;
+  margin-inline-start: 6px;
   font-size: 0.68rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -627,6 +627,51 @@ label.field {
     transform 200ms ease;
 }
 
+.search-bar--scroll-linked {
+  will-change: transform, max-width;
+  transition: box-shadow 200ms ease, padding 200ms ease;
+}
+
+/* Home hero scroll — short labels, default bar size (no collapsed shrink) */
+.search-bar--scroll-linked.search-bar--pill-summary .search-bar__segments {
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.8fr) minmax(0, 1.15fr);
+}
+
+.search-bar--scroll-linked.search-bar--pill-summary .search-bar__label {
+  display: none;
+}
+
+.search-bar--scroll-linked.search-bar--pill-summary .search-bar__segment {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 10px;
+}
+
+.search-bar--scroll-linked.search-bar--pill-summary .search-bar__collapsed-value {
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.search-bar--scroll-linked.search-bar--pill-summary .search-bar__wrap:not(:last-of-type) .search-bar__segment {
+  border-inline-end: 1px solid #ebebeb;
+}
+
+.search-bar--scroll-linked.search-bar--pill-summary .search-bar__btn:not(.search-bar__btn--expanded) {
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  min-height: 40px !important;
+  max-width: 40px !important;
+  max-height: 40px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  aspect-ratio: 1 / 1 !important;
+  flex: 0 0 40px !important;
+  align-self: center !important;
+}
+
 .search-bar:hover {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.09), 0 0 0 1px rgba(0, 0, 0, 0.06);
 }
@@ -696,7 +741,7 @@ label.field {
     opacity 0.22s ease;
   border: none;
   background: transparent;
-  text-align: left;
+  text-align: start;
   font: inherit;
   overflow: hidden;
   box-sizing: border-box;
@@ -741,7 +786,7 @@ label.field {
 }
 
 .search-bar--large {
-  max-width: 920px;
+  max-width: 1080px;
   padding: 10px 10px 10px 14px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.12);
 }
@@ -795,7 +840,7 @@ label.field {
   min-width: 40px;
   min-height: 40px;
   padding: 0 !important;
-  margin-left: 0;
+  margin-inline-start: 0;
   border-radius: 50% !important;
   aspect-ratio: 1 / 1;
   transition:
@@ -891,7 +936,7 @@ label.field {
   cursor: pointer;
   font: inherit;
   font-size: 0.875rem;
-  text-align: left;
+  text-align: start;
   transition: background 0.15s ease;
 }
 
@@ -928,7 +973,7 @@ label.field {
 
 /* Collapsed pill morph (post-search / scrolled) */
 .search-bar--collapsed {
-  max-width: 520px;
+  max-width: 380px;
   padding: 4px 4px 4px 6px;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.04);
   cursor: pointer;
@@ -1572,7 +1617,7 @@ label.field {
   cursor: pointer;
   display: block;
   overflow: hidden;
-  text-align: left;
+  text-align: start;
   font: inherit;
 }
 
@@ -1587,7 +1632,7 @@ label.field {
 .detail-gallery__show-all {
   position: absolute;
   bottom: 16px;
-  right: 16px;
+  inset-inline-end: 16px;
   z-index: 3;
   background: #fff !important;
   box-shadow: var(--shadow);
@@ -2203,7 +2248,7 @@ label.field {
 
 .site-header__demo-hint {
   font-size: 0.78rem;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 
@@ -2403,7 +2448,7 @@ label.field {
 .nav-flyout:hover .nav-flyout__panel {
   max-width: 560px;
   opacity: 1;
-  padding: 0 4px 0 2px;
+  padding-inline: 2px 4px;
 }
 
 .nav-flyout__panel a,
@@ -2417,7 +2462,8 @@ label.field {
   border: none;
   background: transparent;
   cursor: pointer;
-  font-family: inherit;
+  text-align: start;
+  font: inherit;
   white-space: nowrap;
   transition: background 0.18s ease;
 }
@@ -2459,7 +2505,7 @@ label.field {
   box-shadow:
     0 16px 40px rgba(0, 0, 0, 0.12),
     0 4px 12px rgba(0, 0, 0, 0.04);
-  transform-origin: top right;
+  transform-origin: top inline-end;
   opacity: 0;
   transform: scale(0.96);
   pointer-events: none;
@@ -2468,8 +2514,14 @@ label.field {
     transform 200ms ease;
 }
 
-[dir='rtl'] .profile-dropdown__panel {
-  transform-origin: top left;
+[dir='rtl'] .profile-dropdown__panel,
+[dir='rtl'] .profile-dropdown__header,
+[dir='rtl'] .profile-dropdown__header-meta,
+[dir='rtl'] .profile-dropdown__section-title,
+[dir='rtl'] .profile-dropdown__item-label,
+[dir='rtl'] .profile-dropdown__host-card,
+[dir='rtl'] .profile-dropdown__logout {
+  text-align: right;
 }
 
 .profile-dropdown__panel.is-open {
@@ -2491,6 +2543,7 @@ label.field {
   padding: 10px 10px 14px;
   margin-bottom: 4px;
   border-bottom: 1px solid #f0f0f0;
+  text-align: start;
 }
 
 .profile-dropdown__header-avatar {
@@ -2516,7 +2569,9 @@ label.field {
 .profile-dropdown__header-meta {
   display: grid;
   gap: 2px;
+  flex: 1;
   min-width: 0;
+  text-align: start;
 }
 
 .profile-dropdown__header-name {
@@ -2543,6 +2598,14 @@ label.field {
   width: fit-content;
 }
 
+[dir='rtl'] .profile-dropdown__header-meta {
+  text-align: right;
+}
+
+[dir='rtl'] .profile-dropdown__header-link {
+  justify-self: end;
+}
+
 .profile-dropdown__header-link:hover {
   color: #ff385c;
 }
@@ -2559,6 +2622,7 @@ label.field {
   font-weight: 700;
   letter-spacing: 0.02em;
   color: #929292;
+  text-align: start;
 }
 
 .profile-dropdown__section-items {
@@ -2663,12 +2727,16 @@ label.field {
 }
 
 .profile-dropdown__host-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   margin: 12px 4px 4px;
   padding: 16px;
   border-radius: 16px;
   background: linear-gradient(160deg, #fff5f7 0%, #fff 70%);
   border: 1px solid #ffe0e6;
   box-shadow: 0 4px 14px rgba(255, 56, 92, 0.08);
+  text-align: start;
   transition:
     transform 180ms ease,
     box-shadow 180ms ease;
@@ -2694,9 +2762,12 @@ label.field {
   border-radius: 10px;
   background: #ffe8ee;
   color: #ff385c;
+  flex-shrink: 0;
 }
 
 .profile-dropdown__host-card-top strong {
+  flex: 1;
+  min-width: 0;
   font-size: 0.975rem;
   color: #222;
 }
@@ -2723,6 +2794,16 @@ label.field {
   transition:
     filter 180ms ease,
     transform 180ms ease;
+}
+
+[dir='rtl'] .profile-dropdown__host-card,
+[dir='rtl'] .profile-dropdown__host-card p,
+[dir='rtl'] .profile-dropdown__host-card-top strong {
+  text-align: right;
+}
+
+[dir='rtl'] .profile-dropdown__host-card-cta {
+  align-self: flex-end;
 }
 
 .profile-dropdown__host-card-cta:hover {
@@ -2758,6 +2839,17 @@ label.field {
   color: #c13515;
   cursor: pointer;
   transition: background 180ms ease;
+}
+
+.profile-dropdown__logout-label {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+  text-align: start;
+}
+
+[dir='rtl'] .profile-dropdown__logout-label {
+  text-align: right;
 }
 
 .profile-dropdown__logout:hover,
@@ -2845,6 +2937,16 @@ label.field {
   cursor: pointer;
   padding: 8px 0 16px;
   color: var(--text);
+}
+
+.detail-back__icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+[dir='rtl'] .detail-back__icon {
+  transform: rotate(180deg);
 }
 
 .detail-back:hover {
@@ -3202,7 +3304,7 @@ label.field {
 }
 
 .host-trust-bars__value {
-  text-align: right;
+  text-align: end;
   font-weight: 600;
   color: var(--brand);
 }
@@ -4082,7 +4184,7 @@ body.photo-tour-open .site-header {
   border-radius: var(--radius);
   background: #fff;
   padding: 12px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   font: inherit;
   transition: box-shadow 0.2s ease, transform 0.2s ease;
@@ -4352,6 +4454,16 @@ body.host-wizard-open .page {
   justify-content: space-between;
   padding: 18px 32px;
   background: #fff;
+}
+
+.host-wizard__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.host-wizard__autosave {
+  font-size: 0.8rem;
 }
 
 .host-wizard__logo {
@@ -5114,8 +5226,7 @@ body.host-wizard-open .page {
 @media (max-width: 640px) {
   .host-wizard__header,
   .host-wizard__footer {
-    padding-left: 16px;
-    padding-right: 16px;
+    padding-inline: 16px;
   }
 
   .host-wizard__container {
@@ -5287,7 +5398,7 @@ body.host-wizard-open .page {
 
 .demo-guide--auth ol {
   margin: 12px 0 0;
-  padding-left: 1.25rem;
+  padding-inline-start: 1.25rem;
 }
 
 .demo-guide__head {
@@ -5310,7 +5421,7 @@ body.host-wizard-open .page {
 
 .demo-guide__steps {
   margin: 0 0 16px;
-  padding-left: 1.25rem;
+  padding-inline-start: 1.25rem;
   display: grid;
   gap: 8px;
 }
@@ -5322,7 +5433,7 @@ body.host-wizard-open .page {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  margin-right: 8px;
+  margin-inline-end: 8px;
   padding: 2px 6px;
   border-radius: 4px;
 }

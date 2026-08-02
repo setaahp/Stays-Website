@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { motion } from 'framer-motion';
+import { motion, type MotionValue } from 'framer-motion';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { staysApi, type DestinationSuggestion } from '../api/client';
 import { SearchDatePanel } from './SearchDatePanel';
@@ -31,6 +31,12 @@ type Segment = 'where' | 'when' | 'who';
 const RECENT_KEY = 'stays_recent_destinations';
 const MORPH_MS = 0.22;
 
+/** Shared timing for expand/collapse morph + header placement transitions. */
+export const SEARCH_BAR_MORPH_TRANSITION = {
+  duration: MORPH_MS,
+  ease: [0.4, 0, 0.2, 1] as const,
+};
+
 type Props = {
   initial?: {
     city?: string;
@@ -55,6 +61,12 @@ type Props = {
   syncUrl?: boolean;
   /** Page scrolled past collapse threshold (~100px). */
   pageScrolled?: boolean;
+  /** Shared-element id for FLIP placement morph (home hero ↔ header). */
+  layoutId?: string;
+  /** Home hero: scale/maxWidth driven by scroll motion values (no tween). */
+  scrollLinkedMorph?: boolean;
+  scrollScale?: MotionValue<number>;
+  scrollMaxWidth?: MotionValue<number>;
 };
 
 function formatDateRange(checkIn: string, checkOut: string) {
@@ -131,6 +143,10 @@ export function SearchBar({
   large,
   syncUrl,
   pageScrolled = false,
+  layoutId,
+  scrollLinkedMorph = false,
+  scrollScale,
+  scrollMaxWidth,
 }: Props) {
   const { m } = useI18n();
   const nav = useNavigate();
@@ -300,19 +316,21 @@ export function SearchBar({
     setSubmitted(true);
     setUserExpanded(false);
     const q = searchParamsFromCriteria(criteria, syncUrl ? urlParams : undefined);
+    // Explicit search should show the map (offering tabs use map=0 for list-only).
+    q.delete('map');
     nav(`/search?${q.toString()}`);
   };
 
   const segmentExpanded = active != null;
   const focusClass = segmentExpanded ? `search-bar--focus-${active}` : '';
   const hasDates = Boolean(checkIn || checkOut);
-  const hasCriteria =
-    Boolean(location || hasDates || totalPayingGuests(counts) !== 1 || counts.infants || counts.pets);
-  const collapsed =
-    compact &&
-    !userExpanded &&
-    ((syncUrl && submitted) || (pageScrolled && hasCriteria));
-  const picking = collapsed && segmentExpanded;
+  const pillSummary =
+    compact && !userExpanded && ((syncUrl && submitted) || pageScrolled);
+  const homePillSummary = scrollLinkedMorph && pillSummary;
+  /** Collapsed chrome for header/search — home scroll keeps default bar sizing. */
+  const collapsed = pillSummary && !scrollLinkedMorph;
+  const pillSummaryMode = pillSummary;
+  const picking = pillSummaryMode && segmentExpanded;
   const queryLen = location.trim().length;
   const showAutocomplete = queryLen >= 2;
   const dualMonth = large || !compact;
@@ -323,7 +341,7 @@ export function SearchBar({
   };
 
   const openSegment = (seg: Segment) => {
-    if (collapsed) setActive(seg);
+    if (pillSummaryMode) setActive(seg);
     else setActive(seg);
   };
 
@@ -331,35 +349,60 @@ export function SearchBar({
     pickLocation(d.city, d.country);
   };
 
-  const morphTransition = { duration: MORPH_MS, ease: [0.4, 0, 0.2, 1] as const };
-  const maxWidth = collapsed ? 520 : large ? 920 : compact ? 680 : 850;
+  const morphTransition = SEARCH_BAR_MORPH_TRANSITION;
+  const maxWidth = pillSummary && !scrollLinkedMorph ? 380 : large ? 1080 : compact ? 680 : 850;
+  const scrollLinked = scrollLinkedMorph && scrollScale != null && scrollMaxWidth != null;
 
-  const whereCollapsed = collapsedWhereLabel(location, offeringType, m);
-  const whenCollapsed = formatDateRange(checkIn, checkOut);
-  const whoCollapsed = formatWhoLabel(counts) || m.search.addGuests;
+  const whereDisplay = homePillSummary
+    ? m.search.collapsedHomes
+    : collapsedWhereLabel(location, offeringType, m);
+  const whenDisplay = homePillSummary ? m.search.collapsedPillDate : formatDateRange(checkIn, checkOut);
+  const whoDisplay = homePillSummary
+    ? m.search.collapsedPillGuests
+    : formatWhoLabel(counts) || m.search.addGuests;
 
   return (
     <motion.form
       ref={barRef}
       onSubmit={submit}
-      layout
-      animate={{
-        scale: collapsed ? 0.96 : 1,
-        opacity: 1,
-        maxWidth,
-      }}
-      transition={morphTransition}
+      layout={!scrollLinked}
+      layoutId={scrollLinked ? undefined : layoutId}
+      style={
+        scrollLinked
+          ? {
+              scale: scrollScale,
+              maxWidth: scrollMaxWidth,
+              opacity: 1,
+            }
+          : undefined
+      }
+      animate={
+        scrollLinked
+          ? { opacity: 1 }
+          : {
+              scale: pillSummary && !scrollLinkedMorph ? 0.96 : 1,
+              opacity: 1,
+              maxWidth,
+            }
+      }
+      transition={
+        scrollLinked
+          ? { opacity: { duration: 0 } }
+          : morphTransition
+      }
       onClick={(e) => {
-        if (collapsed && e.target === e.currentTarget) expandBar();
+        if (pillSummaryMode && e.target === e.currentTarget) expandBar();
       }}
       className={[
         'search-bar',
         'zw-search',
         compact ? 'search-bar--compact' : '',
-        stuck ? 'search-bar--stuck' : '',
+        stuck && !scrollLinked ? 'search-bar--stuck' : '',
         large ? 'search-bar--large' : '',
+        scrollLinked ? 'search-bar--scroll-linked' : '',
         segmentExpanded ? 'search-bar--expanded' : 'search-bar--idle',
         collapsed ? 'search-bar--collapsed' : '',
+        homePillSummary ? 'search-bar--pill-summary' : '',
         picking ? 'search-bar--collapsed-picking' : '',
         focusClass,
       ]
@@ -376,9 +419,9 @@ export function SearchBar({
             className={`search-bar__segment search-bar__segment--where${active === 'where' ? ' is-active' : ''}`}
             onClick={() => openSegment('where')}
           >
-            {!collapsed && <span className="search-bar__label">{m.search.where}</span>}
-            {collapsed ? (
-              <span className="search-bar__collapsed-value">{whereCollapsed}</span>
+            {!pillSummaryMode && <span className="search-bar__label">{m.search.where}</span>}
+            {pillSummaryMode ? (
+              <span className="search-bar__collapsed-value">{whereDisplay}</span>
             ) : active === 'where' ? (
               <input
                 className="search-bar__input"
@@ -493,15 +536,15 @@ export function SearchBar({
             className={`search-bar__segment search-bar__segment--when${active === 'when' ? ' is-active' : ''}`}
             onClick={() => openSegment('when')}
           >
-            {!collapsed && <span className="search-bar__label">{m.search.whenRange}</span>}
+            {!pillSummaryMode && <span className="search-bar__label">{m.search.when}</span>}
             <span
               className={
-                collapsed
+                pillSummaryMode
                   ? 'search-bar__collapsed-value'
                   : `search-bar__value${!hasDates ? ' is-placeholder' : ''}`
               }
             >
-              {whenCollapsed}
+              {whenDisplay}
             </span>
           </button>
           {active === 'when' && (
@@ -539,9 +582,9 @@ export function SearchBar({
             className={`search-bar__segment search-bar__segment--who${active === 'who' ? ' is-active' : ''}`}
             onClick={() => openSegment('who')}
           >
-            {!collapsed && <span className="search-bar__label">{m.search.who}</span>}
-            <span className={collapsed ? 'search-bar__collapsed-value' : 'search-bar__value'}>
-              {whoCollapsed}
+            {!pillSummaryMode && <span className="search-bar__label">{m.search.who}</span>}
+            <span className={pillSummaryMode ? 'search-bar__collapsed-value' : 'search-bar__value'}>
+              {whoDisplay}
             </span>
           </button>
           {active === 'who' && (
@@ -560,12 +603,12 @@ export function SearchBar({
 
       <button
         type="submit"
-        className={`search-bar__btn btn btn-primary${segmentExpanded && !collapsed ? ' search-bar__btn--expanded' : ''}`}
+        className={`search-bar__btn btn btn-primary${segmentExpanded && !pillSummaryMode ? ' search-bar__btn--expanded' : ''}`}
         aria-label={m.search.search}
         onClick={(e) => e.stopPropagation()}
       >
         <IconSearch size={18} />
-        {segmentExpanded && !collapsed && <span className="search-bar__btn-label">{m.search.search}</span>}
+        {segmentExpanded && !pillSummaryMode && <span className="search-bar__btn-label">{m.search.search}</span>}
       </button>
     </motion.form>
   );

@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { staysApi } from '../../api/client';
 import { DEFAULT_PHOTO, PHOTOS_MIN_COUNT } from '../constants';
 import type { HostWizardForm } from '../types';
 
@@ -26,12 +27,23 @@ async function compressImage(file: File): Promise<string> {
   return canvas.toDataURL('image/jpeg', JPEG_QUALITY);
 }
 
+/** Compress → signed URL → upload → public file URL (demo S3/Cloudinary). */
+async function uploadCompressed(dataUrl: string, filename: string): Promise<string> {
+  const signed = await staysApi.signMediaUpload({
+    content_type: 'image/jpeg',
+    filename,
+  });
+  const put = await staysApi.uploadSignedMedia(signed.data.upload_url, dataUrl);
+  return put.data.file_url || signed.data.file_url;
+}
+
 export function PhotosStep({ form, onChange, error }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
   const [urlInput, setUrlInput] = useState('');
   const [fileError, setFileError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
   const dragIndex = useRef<number | null>(null);
 
   const addPhotos = (urls: string[]) => {
@@ -45,20 +57,27 @@ export function PhotosStep({ form, onChange, error }: Props) {
       setBusy(true);
       try {
         const urls: string[] = [];
-        for (const file of Array.from(files)) {
+        const list = Array.from(files);
+        let i = 0;
+        for (const file of list) {
+          i += 1;
           if (!file.type.startsWith('image/')) {
             setFileError('فقط فایل تصویری پشتیبانی می‌شود.');
             continue;
           }
           try {
-            urls.push(await compressImage(file));
-          } catch {
-            setFileError('فشرده‌سازی تصویر ممکن نشد. از لینک استفاده کن.');
+            setStatus(`فشرده‌سازی ${i.toLocaleString('fa-IR')} از ${list.length.toLocaleString('fa-IR')}…`);
+            const dataUrl = await compressImage(file);
+            setStatus(`آپلود ${i.toLocaleString('fa-IR')} از ${list.length.toLocaleString('fa-IR')}…`);
+            urls.push(await uploadCompressed(dataUrl, file.name || `photo-${i}.jpg`));
+          } catch (e) {
+            setFileError(e instanceof Error ? e.message : 'آپلود تصویر ممکن نشد.');
           }
         }
         if (urls.length) addPhotos(urls);
       } finally {
         setBusy(false);
+        setStatus(null);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -95,7 +114,7 @@ export function PhotosStep({ form, onChange, error }: Props) {
         }}
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
-        onClick={() => inputRef.current?.click()}
+        onClick={() => !busy && inputRef.current?.click()}
         role="button"
         tabIndex={0}
         onKeyDown={(e) => {
@@ -108,14 +127,15 @@ export function PhotosStep({ form, onChange, error }: Props) {
           accept="image/*"
           multiple
           hidden
+          disabled={busy}
           onChange={(e) => e.target.files && void readFiles(e.target.files)}
         />
         <svg viewBox="0 0 48 48" width="40" height="40" aria-hidden className="host-wizard-dropzone__icon">
           <path d="M24 8v24M12 20l12-12 12 12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
           <path d="M8 36h32" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
         </svg>
-        <strong>{busy ? 'در حال فشرده‌سازی…' : 'عکس‌ها را اینجا بکش و رها کن'}</strong>
-        <span className="muted">یا کلیک کن · تصاویر قبل از آپلود فشرده می‌شوند</span>
+        <strong>{busy ? status || 'در حال آپلود…' : 'عکس‌ها را اینجا بکش و رها کن'}</strong>
+        <span className="muted">فشرده‌سازی در مرورگر · آپلود با لینک امضاشده (دمو)</span>
       </div>
 
       <div className="host-wizard-url-row">
@@ -124,10 +144,12 @@ export function PhotosStep({ form, onChange, error }: Props) {
           value={urlInput}
           onChange={(e) => setUrlInput(e.target.value)}
           placeholder="یا لینک تصویر را بچسبان"
+          disabled={busy}
         />
         <button
           type="button"
           className="btn btn-outline"
+          disabled={busy}
           onClick={() => {
             addPhotos([urlInput || DEFAULT_PHOTO]);
             setUrlInput('');
@@ -143,7 +165,7 @@ export function PhotosStep({ form, onChange, error }: Props) {
         <div className="host-wizard-photo-grid">
           {form.photos.map((url, i) => (
             <figure
-              key={`${url.slice(0, 32)}-${i}`}
+              key={`${url.slice(0, 48)}-${i}`}
               className="host-wizard-photo-thumb"
               draggable
               onDragStart={() => {
@@ -175,7 +197,7 @@ export function PhotosStep({ form, onChange, error }: Props) {
         {remaining > 0
           ? `${remaining.toLocaleString('fa-IR')} عکس دیگر تا حداقل لازم`
           : 'حداقل تعداد عکس تکمیل شد'}
-        {' · '}برای تغییر ترتیب، بکش و رها کن
+        {' · '}اولین عکس = جلد · برای تغییر ترتیب بکش و رها کن
       </p>
     </div>
   );

@@ -17,12 +17,14 @@ import { useToast } from '../components/Toast';
 import { ProcessTracker } from '../components/ProcessTracker';
 import { HostNav } from '../components/HostNav';
 import { CancelReservationModal } from '../components/CancelReservationModal';
-import { staysApi, type Booking, type BookingProcess } from '../api/client';
+import { ListingReviewsSection } from '../components/detail/ListingReviewsSection';
+import { staysApi, type Booking, type BookingProcess, type Review } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
+import { IconChevronLeft } from '../design-system/icons';
 import { useI18n } from '../i18n/LocaleContext';
 import { canGuestPayBooking } from '../utils/canGuestPay';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 
 type Props = {
@@ -51,6 +53,8 @@ function paymentStatusLabel(status: string, m: ReturnType<typeof useI18n>['m']):
 function BookingDetailInner({ mode }: Props) {
   const { id } = useParams();
   const bookingId = Number(id);
+  const [searchParams] = useSearchParams();
+  const focusReview = searchParams.get('review') === '1';
   const { user } = useAuth();
   const { m } = useI18n();
   const { formatPrice } = useCurrency();
@@ -59,6 +63,8 @@ function BookingDetailInner({ mode }: Props) {
 
   const [booking, setBooking] = useState<Booking | null>(null);
   const [process, setProcess] = useState<BookingProcess | null>(null);
+  const [listingReviews, setListingReviews] = useState<Review[]>([]);
+  const [listingAvgRating, setListingAvgRating] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -82,7 +88,60 @@ function BookingDetailInner({ mode }: Props) {
     reload();
   }, [user, bookingId]);
 
-  const isHostView = mode === 'host';
+  // Public guest reviews for this stay listing (same block as listing detail).
+  useEffect(() => {
+    if (!booking?.listing_id) {
+      setListingReviews([]);
+      setListingAvgRating(null);
+      return;
+    }
+    const kind = booking.booking_kind ?? booking.offering_type;
+    if (kind === 'service' || kind === 'experience') {
+      setListingReviews([]);
+      setListingAvgRating(null);
+      return;
+    }
+    let cancelled = false;
+    staysApi
+      .getListing(booking.listing_id)
+      .then((r) => {
+        if (cancelled) return;
+        setListingReviews(r.reviews ?? []);
+        setListingAvgRating(r.data.avg_rating ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setListingReviews([]);
+          setListingAvgRating(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [booking?.listing_id, booking?.booking_kind, booking?.offering_type]);
+
+  // Never trust route mode alone — chrome follows host_id / guest_id on the booking.
+  // host_id comes from the listing join (bookings table has no host_id column).
+  const isGuestOnBooking = Boolean(user && booking && Number(booking.guest_id) === user.id);
+  const isHostOnBooking = Boolean(
+    user &&
+      booking &&
+      ((booking.host_id != null && Number(booking.host_id) === user.id) ||
+        // After lifecycle mutations that omit host_id, keep host chrome on /host/bookings/*
+        (booking.host_id == null && mode === 'host' && !isGuestOnBooking)),
+  );
+  const isHostView = booking ? isHostOnBooking : mode === 'host';
+
+  useEffect(() => {
+    if (!user || !booking) return;
+    if (mode === 'host' && !isHostOnBooking && isGuestOnBooking) {
+      nav(`/trips/${booking.id}`, { replace: true });
+      return;
+    }
+    if (mode === 'guest' && !isGuestOnBooking && isHostOnBooking) {
+      nav(`/host/bookings/${booking.id}`, { replace: true });
+    }
+  }, [user, booking, mode, isHostOnBooking, isGuestOnBooking, nav]);
 
   async function handleCancel() {
     setCancelOpen(true);
@@ -100,21 +159,36 @@ function BookingDetailInner({ mode }: Props) {
   const backLabel = isHostView ? m.bookingDetail.backHost : m.bookingDetail.backGuest;
   const processSteps = localizeBookingProcessSteps(process);
   const terminal = booking ? isTerminalBookingStatus(booking.status) : false;
+  const reviewable =
+    booking != null &&
+    canLeaveReview(booking.status, booking.booking_kind ?? booking.offering_type, booking.check_out);
+  // Deep link from leave_review notification always shows the form (eligibility explains blockers).
   const showReview =
+    booking != null && isGuestOnBooking && !isHostView && (reviewable || focusReview);
+  const showHostReviewGuest = booking != null && isHostView && (reviewable || focusReview);
+  const showListingReviews =
+    booking != null &&
+    (booking.booking_kind ?? booking.offering_type) !== 'service' &&
+    (booking.booking_kind ?? booking.offering_type) !== 'experience';
+  const canPay =
     booking != null &&
     !isHostView &&
-    canLeaveReview(booking.status, booking.booking_kind ?? booking.offering_type);
-  const showHostReviewGuest =
+    canGuestPayBooking(booking) &&
+    booking.host_payouts_ready !== false;
+  const payBlockedByHost =
     booking != null &&
-    isHostView &&
-    canLeaveReview(booking.status, booking.booking_kind ?? booking.offering_type);
-  const canPay = booking != null && !isHostView && canGuestPayBooking(booking);
+    !isHostView &&
+    canGuestPayBooking(booking) &&
+    booking.host_payouts_ready === false;
 
   return (
     <div className="container page zw-booking-detail">
       {isHostView && <HostNav />}
       <button type="button" className="detail-back" onClick={() => nav(backTo)}>
-        ← {backLabel}
+        <span className="detail-back__icon" aria-hidden>
+          <IconChevronLeft size={16} />
+        </span>
+        {backLabel}
       </button>
       <h1>{m.bookingDetail.title}</h1>
 
@@ -128,6 +202,25 @@ function BookingDetailInner({ mode }: Props) {
             <p className="zw-booking-detail__readonly muted" role="status">
               {m.bookingDetail.readOnly}
             </p>
+          )}
+
+          {/* Review first when deep-linked / eligible — users were missing it at the bottom. */}
+          {showHostReviewGuest && (
+            <section className="zw-booking-detail__card zw-booking-detail__review" style={{ marginBottom: 16 }}>
+              <h2>{m.reviews.hostReviewTitle}</h2>
+              <HostReviewGuestForm bookingId={booking.id} onDone={reload} autoFocus={focusReview} />
+            </section>
+          )}
+
+          {showReview && (
+            <section
+              className="zw-booking-detail__card zw-booking-detail__review"
+              style={{ marginBottom: 16 }}
+              id="guest-review"
+            >
+              <h2>{m.trips.reviewSubmit}</h2>
+              <GuestReviewForm bookingId={booking.id} onDone={reload} autoFocus={focusReview} />
+            </section>
           )}
 
           <div className="zw-booking-detail__grid">
@@ -219,17 +312,23 @@ function BookingDetailInner({ mode }: Props) {
                 {m.trips.payDemo}
               </button>
             )}
+            {payBlockedByHost && (
+              <p className="zw-booking-detail__pay-blocked muted" role="status">
+                {m.trips.hostPayoutsNotReady}
+              </p>
+            )}
             <Link
               to={
                 isHostView
                   ? `/messages?listing=${booking.listing_id}&guest=${booking.guest_id}`
                   : `/messages?listing=${booking.listing_id}`
               }
-              className={canPay ? 'btn btn-ghost' : 'btn btn-primary'}
+              className={canPay || payBlockedByHost ? 'btn btn-ghost' : 'btn btn-primary'}
             >
               {isHostView ? m.bookingDetail.messageGuest : m.trips.messageHost}
             </Link>
-            {!isHostView && !terminal && (
+            {/* Guest-only: never show trip-change / "message to host" while viewing as host. */}
+            {!isHostView && isGuestOnBooking && !terminal && (
               <TripChangeRequest
                 booking={booking}
                 onSubmitted={() => {
@@ -243,7 +342,16 @@ function BookingDetailInner({ mode }: Props) {
                 booking={booking}
                 role="host"
                 onUpdated={(b) => {
-                  setBooking(b);
+                  setBooking((prev) => ({
+                    ...b,
+                    // Preserve listing-derived fields if the mutation payload omits them.
+                    host_id: b.host_id ?? prev?.host_id,
+                    listing_title: b.listing_title ?? prev?.listing_title,
+                    guest_name: b.guest_name ?? prev?.guest_name,
+                    host_name: b.host_name ?? prev?.host_name,
+                    photos: b.photos ?? prev?.photos,
+                    city: b.city ?? prev?.city,
+                  }));
                   void staysApi.bookingProcess(b.id).then((r) => setProcess(r.data)).catch(() => {});
                 }}
               />
@@ -291,18 +399,12 @@ function BookingDetailInner({ mode }: Props) {
             />
           )}
 
-          {showReview && (
-            <section className="zw-booking-detail__card" style={{ marginTop: 16 }}>
-              <h2>{m.trips.reviewSubmit}</h2>
-              <GuestReviewForm bookingId={booking.id} onDone={reload} />
-            </section>
+          {showListingReviews && (
+            <div className="zw-booking-detail__listing-reviews" style={{ marginTop: 28 }}>
+              <ListingReviewsSection reviews={listingReviews} avgRating={listingAvgRating} />
+            </div>
           )}
 
-          {showHostReviewGuest && (
-            <section className="zw-booking-detail__card" style={{ marginTop: 16 }}>
-              <HostReviewGuestForm bookingId={booking.id} onDone={reload} />
-            </section>
-          )}
         </>
       )}
     </div>

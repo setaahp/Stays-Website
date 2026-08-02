@@ -8,6 +8,14 @@ type Props = {
 
 const SPACE_MAX = 500;
 
+function Counter({ value, max }: { value: string; max: number }) {
+  return (
+    <span className="host-wizard-char-count">
+      {value.length} / {max}
+    </span>
+  );
+}
+
 export function DescriptionStep({ form, onChange, error }: Props) {
   const syncCombined = (patch: Partial<HostWizardForm>) => {
     const next = { ...form, ...patch };
@@ -31,9 +39,7 @@ export function DescriptionStep({ form, onChange, error }: Props) {
           onChange={(e) => syncCombined({ description_space: e.target.value })}
           placeholder="مثلاً آپارتمان روشن با پنجره‌های بزرگ و بالکن رو به حیاط…"
         />
-        <span className="host-wizard-char-count">
-          {form.description_space.length} / {SPACE_MAX}
-        </span>
+        <Counter value={form.description_space} max={SPACE_MAX} />
       </label>
 
       <label className="field">
@@ -47,6 +53,7 @@ export function DescriptionStep({ form, onChange, error }: Props) {
           onChange={(e) => syncCombined({ description_access: e.target.value })}
           placeholder="کل واحد در اختیار مهمان است؛ پارکینگ اختصاصی…"
         />
+        <Counter value={form.description_access} max={SPACE_MAX} />
       </label>
 
       <label className="field">
@@ -60,6 +67,7 @@ export function DescriptionStep({ form, onChange, error }: Props) {
           onChange={(e) => syncCombined({ description_other: e.target.value })}
           placeholder="ساکت بعد از ۲۲، حیوان خانگی مجاز نیست…"
         />
+        <Counter value={form.description_other} max={SPACE_MAX} />
       </label>
 
       {error && <p className="error host-wizard-field-error">{error}</p>}

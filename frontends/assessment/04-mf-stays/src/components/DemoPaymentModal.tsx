@@ -58,8 +58,14 @@ export function DemoPaymentModal({ open, bookingId, listingTitle, totalPrice, on
       onSuccess(res.data);
       onClose();
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : 'پرداخت ناموفق بود';
-      if (/host approval|تأیید میزبان|AWAITING_HOST/i.test(msg)) {
+      const err = e as Error & { code?: string };
+      const code = err.code || '';
+      const msg = err instanceof Error ? err.message : 'پرداخت ناموفق بود';
+      if (code === 'HOST_STRIPE_NOT_ACTIVE' || /HOST_STRIPE_NOT_ACTIVE|not completed Stripe/i.test(msg)) {
+        setError(m.demoPayment.hostStripeNotActive);
+      } else if (code === 'HOST_STRIPE_REQUIRED' || /HOST_STRIPE_REQUIRED|not connected a Stripe/i.test(msg)) {
+        setError(m.demoPayment.hostStripeRequired);
+      } else if (/host approval|تأیید میزبان|AWAITING_HOST/i.test(msg)) {
         setError('تا قبل از تأیید میزبان امکان پرداخت نیست');
       } else {
         setError(msg);

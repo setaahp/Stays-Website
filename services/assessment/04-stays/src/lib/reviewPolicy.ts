@@ -48,8 +48,22 @@ export async function getReviewPolicy(): Promise<ReviewPolicy> {
   };
 }
 
+/** Stay statuses that may be reviewed once checkout date has passed. */
+export function isReviewableStayStatus(status: unknown): boolean {
+  const s = String(status ?? '').toLowerCase();
+  return (
+    s === 'completed' ||
+    s === 'checked_out' ||
+    s === 'checked_in' ||
+    s === 'in_stay' ||
+    s === 'confirmed' ||
+    s === 'paid'
+  );
+}
+
+/** @deprecated Prefer isReviewableStayStatus — kept for older call sites. */
 export function isCompletedStayStatus(status: unknown): boolean {
-  return String(status ?? '').toLowerCase() === 'completed';
+  return isReviewableStayStatus(status);
 }
 
 export function parseCategoryRatings(
@@ -71,6 +85,15 @@ export function averageFromCategories(cats: Record<string, number> | null | unde
   const vals = Object.values(cats);
   if (!vals.length) return null;
   return Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10;
+}
+
+/** Public review text must be at least ~10 characters. */
+export function validatePublicComment(comment: string): { ok: true; body: string } | { ok: false; error: string } {
+  const body = (comment ?? '').trim();
+  if (body.length < 10) {
+    return { ok: false, error: 'Public review must be at least 10 characters' };
+  }
+  return { ok: true, body };
 }
 
 export function editableUntil(createdAt: Date | string, hours: number): Date {

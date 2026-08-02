@@ -103,6 +103,29 @@ export async function releaseGuestListingLocks(guestId: number, listingId: numbe
   );
 }
 
+/** Soft hold with a custom TTL (e.g. host pre-approve = 24h). */
+export async function createTimedLock(
+  listingId: number,
+  guestId: number,
+  checkIn: string,
+  checkOut: string,
+  ttlHours: number,
+): Promise<SoftLockRow> {
+  await cleanupExpiredLocks();
+  if (await hasSoftLockConflict(listingId, checkIn, checkOut, guestId)) {
+    throw new Error('LOCK_CONFLICT');
+  }
+  const hours = Math.max(1, Math.min(72, Math.floor(ttlHours)));
+  const expiresAt = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+  const row = await pool.query<SoftLockRow>(
+    `INSERT INTO stays.booking_locks (listing_id, guest_id, check_in, check_out, expires_at)
+     VALUES ($1, $2, $3, $4, $5::timestamptz)
+     RETURNING id, listing_id, guest_id, check_in, check_out, expires_at`,
+    [listingId, guestId, checkIn, checkOut, expiresAt],
+  );
+  return row.rows[0]!;
+}
+
 export async function getActiveLocksForListing(
   listingId: number,
   from: string,

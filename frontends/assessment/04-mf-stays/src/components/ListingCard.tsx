@@ -6,24 +6,17 @@ import { getMessages, useI18n } from '../i18n/LocaleContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { formatSummaryDates } from '../utils/searchDates';
 import { nightsBetween } from '../utils/dates';
+import { isGuestFavorite, propertyTypeLabel } from '../utils/listingDetail';
 
 type Props = {
   listing: Listing;
   compact?: boolean;
+  /** Show only the first photo — no carousel arrows, dots, or swipe. */
+  staticPhoto?: boolean;
   onToggleWishlist?: (id: number, wishlisted: boolean) => void;
-  /** When search included dates — shown as row-2 subtext. */
   searchCheckIn?: string;
   searchCheckOut?: string;
-};
-
-const PROPERTY_LABELS: Record<string, { fa: string; en: string }> = {
-  villa: { fa: 'ویلا', en: 'Villa' },
-  house: { fa: 'خانه', en: 'House' },
-  apartment: { fa: 'آپارتمان', en: 'Apartment' },
-  cabin: { fa: 'کلبه', en: 'Cabin' },
-  townhouse: { fa: 'تاون‌هاوس', en: 'Townhouse' },
-  guesthouse: { fa: 'مهمان‌سرا', en: 'Guesthouse' },
-  hotel: { fa: 'هتل', en: 'Hotel' },
+  attribution?: 'search' | 'wishlist' | 'direct';
 };
 
 function priceUnit(listing: Listing): string {
@@ -43,12 +36,6 @@ function formatDuration(minutes: number | null | undefined, locale: string): str
   }
   const n = minutes.toLocaleString(locale === 'fa' ? 'fa-IR' : 'en');
   return locale === 'fa' ? `${n} دقیقه` : `${n} min`;
-}
-
-function isGuestFavorite(listing: Listing): boolean {
-  const rating = Number(listing.avg_rating ?? 0);
-  const reviews = listing.review_count ?? 0;
-  return rating >= 4.9 && reviews >= 10;
 }
 
 function cardNightlyPrice(
@@ -123,9 +110,11 @@ export function ListingCardSkeleton({ compact }: { compact?: boolean }) {
 export function ListingCard({
   listing,
   compact,
+  staticPhoto,
   onToggleWishlist,
   searchCheckIn,
   searchCheckOut,
+  attribution,
 }: Props) {
   const { m, locale } = useI18n();
   const { formatPrice } = useCurrency();
@@ -139,6 +128,7 @@ export function ListingCard({
   const [imgLoaded, setImgLoaded] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
   const touchStartX = useRef<number | null>(null);
+  const hasCarousel = !staticPhoto && photos.length > 1;
 
   const reviews = listing.review_count ?? 0;
   const rating = reviews > 0 && listing.avg_rating ? Number(listing.avg_rating).toFixed(1) : null;
@@ -161,9 +151,8 @@ export function ListingCard({
   const typeLabel = (() => {
     if (offering === 'experience') return m.nav.experiences;
     if (offering === 'service') return m.nav.services;
-    const mapped = PROPERTY_LABELS[listing.property_type];
-    if (mapped) return locale === 'fa' ? mapped.fa : mapped.en;
-    return listing.property_type?.replace(/_/g, ' ') || m.nav.destinations;
+    if (listing.property_type) return propertyTypeLabel(listing.property_type, locale);
+    return m.nav.destinations;
   })();
 
   const capacitySummary =
@@ -227,19 +216,21 @@ export function ListingCard({
     onToggleWishlist(listing.id, !!listing.is_wishlisted);
   };
 
-  const detailUrl = `/listing/${listing.id}`;
+  const detailUrl = attribution
+    ? `/listing/${listing.id}?from=${attribution}`
+    : `/listing/${listing.id}`;
 
   return (
     <article className={`listing-card zw-card${compact ? ' listing-card--compact' : ''}`}>
       <Link to={detailUrl} className="listing-card__link">
         <div
           className="listing-card__media"
-          onTouchStart={onTouchStart}
-          onTouchEnd={onTouchEnd}
+          onTouchStart={hasCarousel ? onTouchStart : undefined}
+          onTouchEnd={hasCarousel ? onTouchEnd : undefined}
         >
           <img
             ref={imgRef}
-            src={photos[photoIndex]}
+            src={photos[staticPhoto ? 0 : photoIndex]}
             alt=""
             loading="lazy"
             decoding="async"
@@ -252,7 +243,7 @@ export function ListingCard({
             <span className="listing-card__fav-badge">{m.filtersModal.guestFavorite}</span>
           )}
 
-          {photos.length > 1 && (
+          {hasCarousel && (
             <>
               <button
                 type="button"

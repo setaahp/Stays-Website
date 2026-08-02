@@ -29,7 +29,7 @@
   display: flex;
   flex: 1;
   justify-content: space-around;
-  gap: 1rem;
+  gap: 2.5rem;
 }
 
 .bc-calendar__titles strong {
@@ -48,6 +48,10 @@
   cursor: pointer;
   font-size: 1.25rem;
   line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -64,11 +68,17 @@
 .bc-calendar__months {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 1.5rem;
+  gap: 2.5rem;
+  align-items: start;
 }
 
 .bc-calendar__months--single {
   grid-template-columns: 1fr;
+}
+
+.bc-calendar__month + .bc-calendar__month {
+  border-inline-start: 1px solid #ebebeb;
+  padding-inline-start: 2.5rem;
 }
 
 .bc-calendar__weekdays {
@@ -380,5 +390,17 @@ button.bc-day:focus-visible .bc-day__num {
 @media (max-width: 720px) {
   .bc-calendar__months {
     grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+
+  .bc-calendar__month + .bc-calendar__month {
+    border-inline-start: none;
+    padding-inline-start: 0;
+    border-top: 1px solid #ebebeb;
+    padding-top: 1.25rem;
+  }
+
+  .bc-calendar__titles {
+    gap: 1rem;
   }
 }

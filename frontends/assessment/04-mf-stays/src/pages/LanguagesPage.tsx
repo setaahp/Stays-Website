@@ -1,76 +1,18 @@
 import { Link } from 'react-router-dom';
-import { useCurrency, type CurrencyCode } from '../context/CurrencyContext';
-import { useI18n, type LocaleCode } from '../i18n/LocaleContext';
-
-const LANG_OPTIONS: Array<{ code: LocaleCode; native: string; hint: string }> = [
-  { code: 'fa', native: 'فارسی', hint: 'Persian · RTL' },
-  { code: 'en', native: 'English', hint: 'English · LTR' },
-];
-
-const CURRENCY_OPTIONS: CurrencyCode[] = ['irr', 'usd', 'eur'];
+import { LanguagesPanel } from '../components/LanguagesPanel';
+import { useI18n } from '../i18n/LocaleContext';
 
 export function LanguagesPage() {
-  const { locale, setLocale, m } = useI18n();
-  const { currency, setCurrency } = useCurrency();
-
-  const currencyLabel = (code: CurrencyCode) => {
-    if (code === 'usd') return m.currency.usd;
-    if (code === 'eur') return m.currency.eur;
-    return m.currency.irr;
-  };
+  const { m } = useI18n();
 
   return (
     <div className="container page languages-page">
-      <header className="languages-page__head">
-        <h1>{m.lang.title}</h1>
-        <p className="muted">{m.lang.subtitle}</p>
-      </header>
-
-      <div className="languages-page__list" role="list">
-        {LANG_OPTIONS.map((opt) => {
-          const active = locale === opt.code;
-          return (
-            <button
-              key={opt.code}
-              type="button"
-              role="listitem"
-              className={`languages-page__option${active ? ' is-active' : ''}`}
-              onClick={() => setLocale(opt.code)}
-              aria-pressed={active}
-            >
-              <span className="languages-page__native">{opt.native}</span>
-              <span className="languages-page__hint muted">{opt.hint}</span>
-              {active && <span className="languages-page__badge">{m.lang.current}</span>}
-            </button>
-          );
-        })}
-      </div>
-
-      <section className="languages-page__currency" aria-labelledby="currency-heading">
-        <h2 id="currency-heading">{m.currency.title}</h2>
-        <p className="muted">{m.currency.subtitle}</p>
-        <div className="languages-page__list" role="list">
-          {CURRENCY_OPTIONS.map((code) => {
-            const active = currency === code;
-            return (
-              <button
-                key={code}
-                type="button"
-                role="listitem"
-                className={`languages-page__option${active ? ' is-active' : ''}`}
-                onClick={() => setCurrency(code)}
-                aria-pressed={active}
-              >
-                <span className="languages-page__native">{currencyLabel(code)}</span>
-                <span className="languages-page__hint muted">{code.toUpperCase()}</span>
-                {active && <span className="languages-page__badge">{m.lang.current}</span>}
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
+      <LanguagesPanel />
       <p className="languages-page__foot">
+        <Link to="/account-settings/languages" className="btn btn-outline">
+          {m.settings.title}
+        </Link>
+        {' · '}
         <Link to="/" className="btn btn-outline">
           {m.placeholder.backHome}
         </Link>

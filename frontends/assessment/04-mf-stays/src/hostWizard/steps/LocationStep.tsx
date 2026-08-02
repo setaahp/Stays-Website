@@ -106,7 +106,8 @@ export function LocationStep({ form, onChange, error }: Props) {
     onChange({
       city: s.city || s.name,
       address: s.subtext ? `${s.name}, ${s.subtext}` : s.name,
-      ...(coords ? { latitude: coords.lat, longitude: coords.lng } : {}),
+      latitude: s.latitude ?? coords?.lat ?? null,
+      longitude: s.longitude ?? coords?.lng ?? null,
     });
   };
 

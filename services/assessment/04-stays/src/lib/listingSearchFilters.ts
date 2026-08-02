@@ -24,6 +24,7 @@ export type ListingSearchQuery = {
   bathsMin: number | null;
   instantBook: boolean | null;
   selfCheckIn: boolean | null;
+  cancellationPolicy: string | null;
   allowsPets: boolean | null;
   superhost: boolean | null;
   guestFavorite: boolean | null;
@@ -36,6 +37,7 @@ export type ListingSearchQuery = {
   sort: ListingSearchSort;
   limit: number;
   offset: number;
+  pinnedListingId: number | null;
 };
 
 function parseBBox(q: Record<string, unknown>): ListingSearchBBox | null {
@@ -110,6 +112,10 @@ export function parseListingSearchQuery(req: Pick<Request, 'query'>, userId: num
     bathsMin: q.baths ? Number(q.baths) : null,
     instantBook: q.instant_book === '1' || q.instant_book === 'true' ? true : null,
     selfCheckIn: q.self_check_in === '1' || q.self_check_in === 'true' ? true : null,
+    cancellationPolicy:
+      typeof q.cancellation_policy === 'string' && q.cancellation_policy.trim()
+        ? q.cancellation_policy.trim()
+        : null,
     allowsPets: q.allows_pets === '1' || q.allows_pets === 'true' ? true : null,
     superhost: q.superhost === '1' || q.superhost === 'true' ? true : null,
     guestFavorite: q.guest_favorite === '1' || q.guest_favorite === 'true' ? true : null,
@@ -128,19 +134,24 @@ export function parseListingSearchQuery(req: Pick<Request, 'query'>, userId: num
     sort: parseSort(q.sort),
     limit: Math.min(Math.max(Number(q.limit) || 18, 1), 50),
     offset: Math.max(Number(q.offset) || 0, 0),
+    pinnedListingId: q.pinned_listing_id ? Number(q.pinned_listing_id) : null,
   };
 }
 
-export function listingSearchOrderBy(sort: ListingSearchSort): string {
+export function listingSearchOrderBy(sort: ListingSearchSort, pinnedListingId: number | null = null): string {
+  const pin =
+    pinnedListingId != null && !Number.isNaN(pinnedListingId)
+      ? `CASE WHEN l.id = ${Math.trunc(pinnedListingId)} THEN 0 ELSE 1 END, `
+      : '';
   switch (sort) {
     case 'price_asc':
-      return 'l.price_per_night ASC NULLS LAST, l.id ASC';
+      return `${pin}l.price_per_night ASC NULLS LAST, l.id ASC`;
     case 'price_desc':
-      return 'l.price_per_night DESC NULLS LAST, l.id ASC';
+      return `${pin}l.price_per_night DESC NULLS LAST, l.id ASC`;
     case 'newest':
-      return 'l.created_at DESC NULLS LAST, l.id DESC';
+      return `${pin}l.created_at DESC NULLS LAST, l.id DESC`;
     default:
-      return 'COALESCE(AVG(r.rating), 0) DESC, COUNT(r.id) DESC, l.created_at DESC';
+      return `${pin}COALESCE(AVG(r.rating), 0) DESC, COUNT(r.id) DESC, l.created_at DESC`;
   }
 }
 
@@ -205,6 +216,11 @@ export function buildListingSearchWhere(
   if (query.selfCheckIn) {
     where += ` AND l.amenities @> $${i}::jsonb`;
     params.push(JSON.stringify(['self_check_in']));
+    i++;
+  }
+  if (query.cancellationPolicy) {
+    where += ` AND COALESCE(l.cancellation_policy, 'moderate') = $${i}`;
+    params.push(query.cancellationPolicy);
     i++;
   }
   if (query.allowsPets) {

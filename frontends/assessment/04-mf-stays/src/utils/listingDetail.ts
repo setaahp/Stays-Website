@@ -27,6 +27,30 @@ export function isSuperhost(host: HostProfile | null | undefined): boolean {
   return Number(host.avg_rating) >= 4.8 && Number(host.review_count) >= 8;
 }
 
+/** Same heuristic as listing cards — high rating + enough reviews. */
+export function isGuestFavorite(listing: Pick<Listing, 'avg_rating' | 'review_count'> | null | undefined): boolean {
+  if (!listing) return false;
+  const rating = Number(listing.avg_rating ?? 0);
+  const reviews = Number(listing.review_count ?? 0);
+  return rating >= 4.9 && reviews >= 10;
+}
+
+const PROPERTY_TYPE_LABELS: Record<string, { fa: string; en: string }> = {
+  villa: { fa: 'ویلا', en: 'villa' },
+  house: { fa: 'خانه', en: 'house' },
+  apartment: { fa: 'آپارتمان', en: 'apartment' },
+  cabin: { fa: 'کلبه', en: 'cabin' },
+  townhouse: { fa: 'تاون‌هاوس', en: 'townhouse' },
+  guesthouse: { fa: 'مهمان‌سرا', en: 'guesthouse' },
+  hotel: { fa: 'هتل', en: 'hotel' },
+};
+
+export function propertyTypeLabel(propertyType: string, locale: string): string {
+  const mapped = PROPERTY_TYPE_LABELS[propertyType];
+  if (mapped) return locale === 'fa' ? mapped.fa : mapped.en;
+  return propertyType.replace(/_/g, ' ');
+}
+
 export function deriveListingHighlights(listing: Listing): ListingHighlight[] {
   const amenities = new Set(listing.amenities.map((a) => a.toLowerCase()));
   const items: ListingHighlight[] = [];

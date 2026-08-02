@@ -102,6 +102,7 @@ export function HomePage() {
                 href={section.href ?? '/search?offering_type=home'}
                 showAllLabel="مشاهده همه"
                 onToggleWishlist={toggleWishlist}
+                staticPhoto
               />
             ))}
         </div>

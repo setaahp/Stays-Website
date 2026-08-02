@@ -36,6 +36,38 @@ export function asDateStr(value: unknown): string {
   return String(value).slice(0, 10);
 }
 
+/** Manual host blocks ∪ last iCal import blocks. */
+export function mergeListingBlockedDates(listing: {
+  blocked_dates?: unknown;
+  ical_blocked_dates?: unknown;
+}): string[] {
+  const manual = Array.isArray(listing.blocked_dates)
+    ? listing.blocked_dates.map((d) => asDateStr(d))
+    : [];
+  const ical = Array.isArray(listing.ical_blocked_dates)
+    ? listing.ical_blocked_dates.map((d) => asDateStr(d))
+    : [];
+  return [...new Set([...manual, ...ical])].sort();
+}
+
+/** Buffer nights after checkout before the next stay can begin. */
+export function preparationBufferRanges(
+  bookings: DateRange[],
+  preparationDays: number,
+): DateRange[] {
+  if (!preparationDays || preparationDays <= 0) return [];
+  return bookings.map((b) => {
+    const start = asDateStr(b.check_out);
+    let cur = start;
+    for (let i = 0; i < preparationDays; i++) {
+      const [y, m, d] = cur.split('-').map(Number);
+      const dt = new Date(y!, m! - 1, d! + 1);
+      cur = toIsoDate(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
+    }
+    return { check_in: start, check_out: cur };
+  });
+}
+
 /** Nights occupied: [check_in, check_out) — checkout day is free. */
 export function eachNightInRange(checkIn: string, checkOut: string): string[] {
   const days: string[] = [];

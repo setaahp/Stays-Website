@@ -8,6 +8,7 @@ import {
 } from '../components/AvailabilityCalendar';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
+import { IconChevronLeft } from '../design-system/icons';
 import { useI18n } from '../i18n/LocaleContext';
 import { availabilityModelFromApi, type AvailabilityModel } from '../bookingCalendar';
 import { todayJalali } from '../utils/jalaali';
@@ -80,6 +81,7 @@ export function HostCalendarPage() {
 
   const [listing, setListing] = useState<Listing | null>(null);
   const [blocked, setBlocked] = useState<string[]>([]);
+  const [icalBlocked, setIcalBlocked] = useState<string[]>([]);
   const [priceOverrides, setPriceOverrides] = useState<Record<string, number>>({});
   const [instantDates, setInstantDates] = useState<string[]>([]);
   const [instantOn, setInstantOn] = useState(false);
@@ -144,6 +146,7 @@ export function HostCalendarPage() {
         }
         setListing(l);
         setBlocked(Array.isArray(l.blocked_dates) ? [...l.blocked_dates] : []);
+        setIcalBlocked(Array.isArray(l.ical_blocked_dates) ? [...l.ical_blocked_dates] : []);
         setPriceOverrides(l.price_overrides ?? {});
         setInstantDates(Array.isArray(l.instant_book_dates) ? [...l.instant_book_dates] : []);
         setInstantOn(Boolean(l.instant_book));
@@ -177,18 +180,19 @@ export function HostCalendarPage() {
   useEffect(() => {
     if (!listingId || !listing) return;
     const { from, to } = monthBounds(calYear, calMonth);
+    const allBlocked = [...new Set([...blocked, ...icalBlocked])];
     staysApi
       .getAvailability(listingId, from, to)
       .then((r) => {
         const merged = { ...(r.data.days ?? {}) } as AvailabilityMap;
-        for (const b of blocked) {
+        for (const b of allBlocked) {
           if (merged[b] === 'available' || !merged[b]) merged[b] = 'blocked';
         }
         setAvailDays(merged);
         const model = availabilityModelFromApi(r.data);
         setAvailModel({
           ...model,
-          blockedDates: [...new Set([...model.blockedDates, ...blocked])],
+          blockedDates: [...new Set([...model.blockedDates, ...allBlocked])],
           settings: { ...model.settings, lockPendingBookings: true },
         });
       })
@@ -196,7 +200,22 @@ export function HostCalendarPage() {
         setAvailDays({});
         setAvailModel(null);
       });
-  }, [listingId, listing, calYear, calMonth, blocked]);
+  }, [listingId, listing, calYear, calMonth, blocked, icalBlocked]);
+
+  /** Effective nightly price for visible months (override or base). */
+  const priceByDate = useMemo(() => {
+    const base = Number(listing?.price_per_night ?? nightPrice) || 0;
+    if (!base) return priceOverrides;
+    const { from } = monthBounds(calYear, calMonth);
+    // Cover current + next month (~70 days from from)
+    const out: Record<string, number> = { ...priceOverrides };
+    let cur = from;
+    for (let i = 0; i < 75; i++) {
+      if (out[cur] == null) out[cur] = base;
+      cur = addDaysIso(cur, 1);
+    }
+    return out;
+  }, [listing?.price_per_night, nightPrice, priceOverrides, calYear, calMonth]);
 
   const legend = useMemo(
     () => [
@@ -210,9 +229,10 @@ export function HostCalendarPage() {
     [m.calendar],
   );
 
-  async function persistListing(
+    async function persistListing(
     patch: Partial<Listing> & {
       blocked_dates?: string[];
+      ical_blocked_dates?: string[];
       price_overrides?: Record<string, number>;
       preparation_time_days?: number | null;
       ical_import_url?: string | null;
@@ -223,9 +243,13 @@ export function HostCalendarPage() {
     try {
       const r = await staysApi.updateListing(listingId, patch);
       setListing(r.data);
-      if (patch.blocked_dates) setBlocked(patch.blocked_dates);
-      if (patch.price_overrides) setPriceOverrides(patch.price_overrides);
-      if (patch.instant_book_dates) setInstantDates(patch.instant_book_dates);
+      // [] is valid — never use truthiness (empty array is falsy and skips UI update).
+      if (Array.isArray(patch.blocked_dates)) setBlocked(patch.blocked_dates);
+      if (Array.isArray(r.data.ical_blocked_dates)) setIcalBlocked([...r.data.ical_blocked_dates]);
+      if (patch.price_overrides && typeof patch.price_overrides === 'object') {
+        setPriceOverrides(patch.price_overrides);
+      }
+      if (Array.isArray(patch.instant_book_dates)) setInstantDates(patch.instant_book_dates);
       if (patch.instant_book != null) setInstantOn(Boolean(patch.instant_book));
       if (patch.instant_book_selective != null) setInstantSelective(Boolean(patch.instant_book_selective));
       if (patch.ical_import_url !== undefined) setIcalImportUrl(patch.ical_import_url ?? '');
@@ -294,8 +318,13 @@ export function HostCalendarPage() {
   const unblockDragRange = async () => {
     if (dragDates.length === 0) return;
     const set = new Set(dragDates);
-    const next = blocked.filter((d) => !set.has(d));
-    await persistListing({ blocked_dates: next });
+    const nextManual = blocked.filter((d) => !set.has(d));
+    const nextIcal = icalBlocked.filter((d) => !set.has(d));
+    await persistListing({
+      blocked_dates: nextManual,
+      ical_blocked_dates: nextIcal,
+    } as Partial<Listing> & { blocked_dates: string[]; ical_blocked_dates: string[] });
+    setIcalBlocked(nextIcal);
     setDragDates([]);
     dragRef.current = { active: false, start: null, end: null };
     showToast(m.calendarHost.unblocked, 'success');
@@ -361,10 +390,24 @@ export function HostCalendarPage() {
 
     if (editTool === 'block') {
       if (dragDates.length > 1) return;
-      const next = blocked.includes(iso) ? blocked.filter((d) => d !== iso) : [...blocked, iso].sort();
-      void persistListing({ blocked_dates: next }).then(() => {
-        showToast(blocked.includes(iso) ? m.calendarHost.unblocked : m.calendarHost.blocked, 'success');
-      });
+      const allBlocked = new Set([...blocked, ...icalBlocked]);
+      const isBlocked = allBlocked.has(iso);
+      if (isBlocked) {
+        const nextManual = blocked.filter((d) => d !== iso);
+        const nextIcal = icalBlocked.filter((d) => d !== iso);
+        void persistListing({
+          blocked_dates: nextManual,
+          ical_blocked_dates: nextIcal,
+        } as Partial<Listing> & { blocked_dates: string[]; ical_blocked_dates: string[] }).then(() => {
+          setIcalBlocked(nextIcal);
+          showToast(m.calendarHost.unblocked, 'success');
+        });
+      } else {
+        const next = [...blocked, iso].sort();
+        void persistListing({ blocked_dates: next }).then(() => {
+          showToast(m.calendarHost.blocked, 'success');
+        });
+      }
       return;
     }
 
@@ -448,6 +491,7 @@ export function HostCalendarPage() {
       const r = await staysApi.icalImport(listingId, { url: icalImportUrl.trim(), sync_now: true });
       setListing(r.data);
       setBlocked(Array.isArray(r.data.blocked_dates) ? [...r.data.blocked_dates!] : []);
+      setIcalBlocked(Array.isArray(r.data.ical_blocked_dates) ? [...r.data.ical_blocked_dates!] : []);
       setIcalLastSync(r.data.ical_last_synced_at ?? null);
       showToast(
         t(m.calendarHost.icalImported, { count: String(r.imported_nights ?? 0) }),
@@ -466,6 +510,7 @@ export function HostCalendarPage() {
       const r = await staysApi.icalSync(listingId);
       setListing(r.data);
       setBlocked(Array.isArray(r.data.blocked_dates) ? [...r.data.blocked_dates!] : []);
+      setIcalBlocked(Array.isArray(r.data.ical_blocked_dates) ? [...r.data.ical_blocked_dates!] : []);
       setIcalLastSync(r.data.ical_last_synced_at ?? null);
       showToast(
         t(m.calendarHost.icalImported, { count: String(r.imported_nights ?? 0) }),
@@ -492,7 +537,10 @@ export function HostCalendarPage() {
     <div className="container page zw-host-cal">
       <HostNav />
       <button type="button" className="detail-back" onClick={() => nav('/host/listings')}>
-        ← {m.hostDash.backDashboard}
+        <span className="detail-back__icon" aria-hidden>
+          <IconChevronLeft size={16} />
+        </span>
+        {m.hostDash.backDashboard}
       </button>
       <h1>{m.calendarHost.title}</h1>
       {listing && (
@@ -602,7 +650,7 @@ export function HostCalendarPage() {
                 selectable
                 showLegend={false}
                 instantDates={instantOn && instantSelective ? instantDates : []}
-                priceByDate={priceOverrides}
+                priceByDate={priceByDate}
                 dragSelectedDates={dragDates}
                 focusDate={selectedDate}
                 onMonthChange={(y, mo) => {

@@ -14,6 +14,11 @@ import workflowsRouter from './routes/workflows.js';
 import notificationsRouter from './routes/notifications.js';
 import demoRouter from './routes/demo.js';
 import extrasRouter from './routes/extras.js';
+import mediaRouter from './routes/media.js';
+import preapprovalsRouter from './routes/preapprovals.js';
+import analyticsRouter from './routes/analytics.js';
+import hostStripeRouter from './routes/hostStripe.js';
+import devRouter from './routes/dev.js';
 import { isFlowMonitorSyncEnabled } from './lib/flowOrchestratorSync.js';
 
 const app = express();
@@ -29,11 +34,24 @@ const apiIndex = {
   auth: `${API}/auth`,
   bookings: `${API}/bookings`,
   notifications: `${API}/notifications`,
+  media: `${API}/media`,
   demo: `${API}/demo/guide`,
   ui: 'http://localhost:3024/stays/',
 };
 
 app.use(cors({ origin: true, credentials: true }));
+
+/** Stripe webhooks need the raw body for signature verification — before json parser. */
+app.post(
+  `${API}/webhooks/stripe`,
+  express.raw({ type: 'application/json' }),
+  (req, res, next) => {
+    void import('./routes/stripeWebhook.js')
+      .then(({ stripeWebhookHandler }) => stripeWebhookHandler(req, res))
+      .catch(next);
+  },
+);
+
 app.use(express.json({ limit: '4mb' }));
 
 app.get('/health', async (_req, res) => {
@@ -64,6 +82,13 @@ app.use(`${API}/workflows`, workflowsRouter);
 app.use(`${API}/notifications`, notificationsRouter);
 app.use(`${API}/demo`, demoRouter);
 app.use(`${API}/extras`, extrasRouter);
+app.use(`${API}/media`, mediaRouter);
+app.use(`${API}/preapprovals`, preapprovalsRouter);
+app.use(`${API}/analytics`, analyticsRouter);
+app.use(`${API}/host`, hostStripeRouter);
+if (process.env.NODE_ENV !== 'production') {
+  app.use(`${API}/dev`, devRouter);
+}
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error('[stays]', err);
@@ -74,6 +99,9 @@ async function start() {
   await ensureDatabaseReady();
   await seedDemoData();
   const { processBookingTimeouts } = await import('./bookingEngine/actions.js');
+  const { processMessageReminders } = await import('./lib/messageService.js');
+  const { processReviewReveals, processStayCompletionForReviews } = await import('./lib/reviewService.js');
+  const { expirePreapprovals } = await import('./lib/preapprovalService.js');
   const runTimeouts = () => {
     void processBookingTimeouts()
       .then((r) => {
@@ -82,6 +110,30 @@ async function start() {
         }
       })
       .catch((err) => console.warn('[bookingEngine] timeout sweep failed:', err));
+    void expirePreapprovals()
+      .then((n) => {
+        if (n) console.log(`[preapprovals] expired ${n}`);
+      })
+      .catch((err) => console.warn('[preapprovals] expire sweep failed:', err));
+    void processMessageReminders()
+      .then((r) => {
+        if (r.checkout || r.review) {
+          console.log(`[messages] reminders checkout=${r.checkout} review=${r.review}`);
+        }
+      })
+      .catch((err) => console.warn('[messages] reminder sweep failed:', err));
+    void processStayCompletionForReviews()
+      .then((r) => {
+        if (r.completed || r.notified) {
+          console.log(`[reviews] stay-complete=${r.completed} leave-review-notifs=${r.notified}`);
+        }
+      })
+      .catch((err) => console.warn('[reviews] stay-complete sweep failed:', err));
+    void processReviewReveals()
+      .then((n) => {
+        if (n) console.log(`[reviews] revealed ${n} booking thread(s)`);
+      })
+      .catch((err) => console.warn('[reviews] reveal sweep failed:', err));
   };
   runTimeouts();
   setInterval(runTimeouts, 60_000);
@@ -107,6 +159,12 @@ async function start() {
     console.log(`  API:    http://localhost:${PORT}${API}`);
     console.log('  Booking FSM timeout sweep: every 60s');
     console.log('  iCal import sync: every 1h');
+    // DEBUG: remove after Stripe env diagnosis
+    const sk = process.env.STRIPE_SECRET_KEY?.trim();
+    const wh = process.env.STRIPE_WEBHOOK_SECRET?.trim();
+    console.log(
+      `[stripe debug] cwd=${process.cwd()} STRIPE_SECRET_KEY=${sk ? `set (${sk.slice(0, 7)}…${sk.slice(-4)}, len=${sk.length})` : 'MISSING'} STRIPE_WEBHOOK_SECRET=${wh ? `set (whsec_…, len=${wh.length})` : 'MISSING'}`,
+    );
     if (isFlowMonitorSyncEnabled()) {
       console.log('  Flow monitor sync: ON → instances in workspace (http://localhost:3020/workflow/)');
     } else {
