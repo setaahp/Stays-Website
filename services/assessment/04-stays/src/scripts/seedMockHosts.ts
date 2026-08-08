@@ -313,7 +313,7 @@ async function seedHostBookings(
         check_in: dateOffset(18),
         check_out: dateOffset(20),
         guests: 1,
-        status: 'pending',
+        status: 'waiting_for_host_approval',
         nightly: stayRows[1]?.price_per_night ?? stayRows[0]!.price_per_night,
       },
       {
@@ -322,7 +322,7 @@ async function seedHostBookings(
         check_in: dateOffset(25),
         check_out: dateOffset(28),
         guests: 3,
-        status: 'rejected',
+        status: 'declined_by_host',
         nightly: stayRows[2]?.price_per_night ?? stayRows[0]!.price_per_night,
       },
       {
@@ -340,7 +340,7 @@ async function seedHostBookings(
         check_in: dateOffset(5),
         check_out: dateOffset(7),
         guests: 2,
-        status: 'pending',
+        status: 'waiting_for_host_approval',
         nightly: stayRows[4]?.price_per_night ?? stayRows[0]!.price_per_night,
       },
     ];
@@ -391,7 +391,7 @@ async function seedHostBookings(
         listing_id, guest_id, check_in, check_out, guests, nights,
         nightly_price, cleaning_fee, service_fee, total_price, status, message_to_host,
         booking_kind, session_id, service_address, service_type
-      ) VALUES ($1,$2,$3,$4,1,1,$5,0,$6,$7,'pending',$8,'service',$9,$10,$11)`,
+      ) VALUES ($1,$2,$3,$4,1,1,$5,0,$6,$7,'waiting_for_host_approval',$8,'service',$9,$10,$11)`,
       [
         serviceRow.id,
         guestIds.sara,
