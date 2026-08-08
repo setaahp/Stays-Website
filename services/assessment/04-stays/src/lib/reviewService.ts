@@ -33,58 +33,45 @@ export function revealDeadlinePassed(checkOut: string | Date, now = new Date()):
 
 /** Recalculate denormalized listing rating fields from revealed published reviews. */
 export async function recalculateListingRatings(listingId: number): Promise<void> {
-  const agg = await pool.query(
-    `SELECT
-       COALESCE(ROUND(AVG(r.rating)::numeric, 2), 0) AS avg_rating,
-       COUNT(r.id)::int AS review_count
-     FROM stays.reviews r
-     WHERE r.listing_id = $1
-       AND r.moderation_status = 'published'
-       AND r.revealed_at IS NOT NULL`,
-    [listingId],
-  );
-  const rows = await pool.query(
-    `SELECT categories FROM stays.reviews
-     WHERE listing_id = $1
-       AND moderation_status = 'published'
-       AND revealed_at IS NOT NULL
-       AND categories IS NOT NULL`,
-    [listingId],
-  );
-
-  const sums: Record<string, { total: number; n: number }> = {};
-  for (const key of LISTING_REVIEW_CATEGORIES) {
-    sums[key] = { total: 0, n: 0 };
-  }
-  for (const row of rows.rows) {
-    const cats = row.categories && typeof row.categories === 'object' ? row.categories : {};
-    for (const key of LISTING_REVIEW_CATEGORIES) {
-      const v = Number((cats as Record<string, unknown>)[key]);
-      if (Number.isFinite(v) && v >= 1 && v <= 5) {
-        sums[key]!.total += v;
-        sums[key]!.n += 1;
-      }
-    }
-  }
-  const category_averages: Record<string, number> = {};
-  for (const key of LISTING_REVIEW_CATEGORIES) {
-    const s = sums[key]!;
-    if (s.n > 0) category_averages[key] = Math.round((s.total / s.n) * 10) / 10;
-  }
-
+  // Single UPDATE reads aggregates in the same statement (no SELECT-then-UPDATE race).
   await pool.query(
-    `UPDATE stays.listings SET
-       avg_rating = $2,
-       review_count = $3,
-       category_averages = $4::jsonb,
+    `UPDATE stays.listings AS l
+     SET
+       avg_rating = sub.avg_rating,
+       review_count = sub.review_count,
+       category_averages = sub.category_averages,
        updated_at = NOW()
-     WHERE id = $1`,
-    [
-      listingId,
-      Number(agg.rows[0]?.avg_rating ?? 0),
-      Number(agg.rows[0]?.review_count ?? 0),
-      JSON.stringify(category_averages),
-    ],
+     FROM (
+       SELECT
+         COALESCE(ROUND(AVG(r.rating)::numeric, 2), 0) AS avg_rating,
+         COUNT(r.id)::int AS review_count,
+         COALESCE(
+           (
+             SELECT jsonb_object_agg(cat.key, cat.avg_v)
+             FROM (
+               SELECT
+                 e.key,
+                 ROUND(AVG((e.value)::numeric), 1) AS avg_v
+               FROM stays.reviews r2
+               CROSS JOIN LATERAL jsonb_each_text(r2.categories) AS e(key, value)
+               WHERE r2.listing_id = $1
+                 AND r2.moderation_status = 'published'
+                 AND r2.revealed_at IS NOT NULL
+                 AND r2.categories IS NOT NULL
+                 AND e.key = ANY($2::text[])
+                 AND (e.value)::numeric BETWEEN 1 AND 5
+               GROUP BY e.key
+             ) cat
+           ),
+           '{}'::jsonb
+         ) AS category_averages
+       FROM stays.reviews r
+       WHERE r.listing_id = $1
+         AND r.moderation_status = 'published'
+         AND r.revealed_at IS NOT NULL
+     ) sub
+     WHERE l.id = $1`,
+    [listingId, [...LISTING_REVIEW_CATEGORIES]],
   );
 }
 
@@ -212,29 +199,28 @@ export async function notifyLeaveReview(input: {
 }
 
 /**
- * After check-out date: mark paid stays as completed and prompt guest + host to review.
+ * After check-out datetime: prompt guest + host to review.
+ * Status transitions (confirmed → checked_in → completed) are handled by processStayLifecycleSweep.
  */
 export async function processStayCompletionForReviews(): Promise<{ completed: number; notified: number }> {
   const rows = await pool.query(
     `SELECT b.id, b.guest_id, b.listing_id, b.status, l.host_id, l.title AS listing_title
      FROM stays.bookings b
      JOIN stays.listings l ON l.id = b.listing_id
-     WHERE b.check_out::date <= CURRENT_DATE
-       AND COALESCE(b.booking_kind, 'stay') <> 'service'
-       AND b.status = ANY($1::text[])
-       AND b.paid_at IS NOT NULL
+     WHERE COALESCE(b.booking_kind, 'stay') <> 'service'
+       AND b.status = 'completed'
+       AND EXISTS (
+         SELECT 1 FROM stays.payments p
+         WHERE p.booking_id = b.id AND p.status = 'succeeded'
+       )
+       AND ((b.check_out + COALESCE(l.check_out_time, TIME '11:00')) AT TIME ZONE 'Asia/Tehran')
+             <= CURRENT_TIMESTAMP
      LIMIT 80`,
-    [['confirmed', 'paid', 'checked_in', 'in_stay', 'checked_out', 'completed']],
   );
 
   let completed = 0;
   let notified = 0;
   for (const b of rows.rows) {
-    const st = String(b.status).toLowerCase();
-    if (st !== 'completed') {
-      await pool.query(`UPDATE stays.bookings SET status = 'completed' WHERE id = $1`, [b.id]);
-      completed += 1;
-    }
     try {
       const before = await pool.query(
         `SELECT COUNT(*)::int AS n FROM stays.notifications
