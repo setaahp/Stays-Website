@@ -12,6 +12,7 @@
     "db:reset": "tsx src/scripts/resetDb.ts",
     "db:seed-bulk": "tsx src/scripts/seedBulkOnly.ts",
     "db:seed-fresh": "tsx src/scripts/seedBulkOnly.ts --fresh",
+    "db:seed-local-admin": "tsx src/scripts/seedLocalAdmin.ts",
     "db:reset-test": "node scripts/db-reset.js",
     "test:integration": "node scripts/integrationTest.js",
     "test:workflow-sync": "node scripts/workflowSyncTest.js",

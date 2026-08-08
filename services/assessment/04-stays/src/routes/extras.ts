@@ -1,19 +1,14 @@
+import { randomBytes } from 'crypto';
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
+import { acceptCohostInvite } from '../lib/listingAuth.js';
 
 const router = Router();
 
 async function isAdmin(userId: number): Promise<boolean> {
-  const row = await pool.query(
-    `SELECT is_admin, email FROM stays.users WHERE id = $1`,
-    [userId],
-  );
-  const u = row.rows[0];
-  if (!u) return false;
-  if (u.is_admin) return true;
-  const email = String(u.email || '').toLowerCase();
-  return email.includes('admin') || email === 'host@test.stays.sandbox' || email === 'host@stays.demo';
+  const row = await pool.query(`SELECT is_admin FROM stays.users WHERE id = $1`, [userId]);
+  return Boolean(row.rows[0]?.is_admin);
 }
 
 /** Platform settings — booking calendar + instant book */
@@ -102,10 +97,11 @@ router.put('/platform', requireAuth, async (req, res) => {
   });
 });
 
-/** Cohost invites */
+/** Cohost invites — listing-scoped */
 router.get('/cohost-invites', requireAuth, async (req, res) => {
   const rows = await pool.query(
-    `SELECT id, email, role, status, created_at FROM stays.cohost_invites
+    `SELECT id, listing_id, email, role, status, token, expires_at, invitee_user_id, created_at
+     FROM stays.cohost_invites
      WHERE host_id = $1 ORDER BY created_at DESC LIMIT 50`,
     [req.authUser!.id],
   );
@@ -113,19 +109,58 @@ router.get('/cohost-invites', requireAuth, async (req, res) => {
 });
 
 router.post('/cohost-invites', requireAuth, async (req, res) => {
-  const { email, role } = req.body as { email?: string; role?: string };
+  const { email, role, listing_id } = req.body as {
+    email?: string;
+    role?: string;
+    listing_id?: number;
+  };
+  const listingId = Number(listing_id);
+  if (!listingId || !Number.isFinite(listingId)) {
+    return res.status(400).json({ ok: false, error: 'listing_id لازم است' });
+  }
   if (!email?.trim() || !role?.trim()) {
     return res.status(400).json({ ok: false, error: 'ایمیل و نقش لازم است' });
   }
   if (!['calendar', 'messages'].includes(role)) {
     return res.status(400).json({ ok: false, error: 'نقش نامعتبر است' });
   }
+  const owned = await pool.query(
+    `SELECT 1 FROM stays.listings WHERE id = $1 AND host_id = $2`,
+    [listingId, req.authUser!.id],
+  );
+  if (!owned.rowCount) {
+    return res.status(403).json({ ok: false, error: 'Forbidden' });
+  }
+  const token = randomBytes(24).toString('hex');
   const row = await pool.query(
-    `INSERT INTO stays.cohost_invites (host_id, email, role, status)
-     VALUES ($1, $2, $3, 'sent') RETURNING id, email, role, status, created_at`,
-    [req.authUser!.id, email.trim().toLowerCase(), role],
+    `INSERT INTO stays.cohost_invites (host_id, listing_id, email, role, status, token, expires_at)
+     VALUES ($1, $2, $3, $4, 'sent', $5, NOW() + INTERVAL '14 days')
+     RETURNING id, listing_id, email, role, status, token, expires_at, invitee_user_id, created_at`,
+    [req.authUser!.id, listingId, email.trim().toLowerCase(), role, token],
   );
   return res.status(201).json({ ok: true, data: row.rows[0] });
+});
+
+router.post('/cohost-invites/accept', requireAuth, async (req, res) => {
+  const token = String((req.body as { token?: string }).token || '').trim();
+  if (!token) return res.status(400).json({ ok: false, error: 'token لازم است' });
+  try {
+    const data = await acceptCohostInvite({
+      token,
+      userId: req.authUser!.id,
+      userEmail: req.authUser!.email,
+    });
+    return res.json({ ok: true, data });
+  } catch (e) {
+    const err = e as Error & { code?: string };
+    const code = err.code;
+    if (code === 'NOT_FOUND') return res.status(404).json({ ok: false, error: err.message });
+    if (code === 'EXPIRED' || code === 'INVALID_STATE') {
+      return res.status(400).json({ ok: false, error: err.message });
+    }
+    if (code === 'FORBIDDEN') return res.status(403).json({ ok: false, error: err.message });
+    throw e;
+  }
 });
 
 /** Demo gift cards */
