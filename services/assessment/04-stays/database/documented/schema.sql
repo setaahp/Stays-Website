@@ -692,3 +692,56 @@ CREATE TABLE stays.platform_settings (
 
 -- Seeded keys (same as boot schema): review_policy, instant_book_global,
 -- booking_engine, lock_pending_bookings, booking_rules
+
+-- updated_at auto-touch (users / bookings / payments / payouts)
+
+-- ── updated_at on users/bookings/payments/payouts (+ BEFORE UPDATE auto-touch) ──
+-- Stays had no updated_at triggers before; app often also sets updated_at = NOW().
+ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+DO $$ BEGIN
+  ALTER TABLE stays.payments ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+EXCEPTION WHEN undefined_table THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  ALTER TABLE stays.payouts ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+EXCEPTION WHEN undefined_table THEN NULL;
+END $$;
+
+CREATE OR REPLACE FUNCTION stays.tg_set_updated_at()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.updated_at := NOW();
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_users_set_updated_at ON stays.users;
+CREATE TRIGGER trg_users_set_updated_at
+  BEFORE UPDATE ON stays.users
+  FOR EACH ROW EXECUTE FUNCTION stays.tg_set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_bookings_set_updated_at ON stays.bookings;
+CREATE TRIGGER trg_bookings_set_updated_at
+  BEFORE UPDATE ON stays.bookings
+  FOR EACH ROW EXECUTE FUNCTION stays.tg_set_updated_at();
+
+DO $$ BEGIN
+  DROP TRIGGER IF EXISTS trg_payments_set_updated_at ON stays.payments;
+  CREATE TRIGGER trg_payments_set_updated_at
+    BEFORE UPDATE ON stays.payments
+    FOR EACH ROW EXECUTE FUNCTION stays.tg_set_updated_at();
+EXCEPTION WHEN undefined_table THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  DROP TRIGGER IF EXISTS trg_payouts_set_updated_at ON stays.payouts;
+  CREATE TRIGGER trg_payouts_set_updated_at
+    BEFORE UPDATE ON stays.payouts
+    FOR EACH ROW EXECUTE FUNCTION stays.tg_set_updated_at();
+EXCEPTION WHEN undefined_table THEN NULL;
+END $$;
