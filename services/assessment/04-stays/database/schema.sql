@@ -240,7 +240,7 @@ CREATE TABLE IF NOT EXISTS stays.workflow_sessions (
   user_id INTEGER NOT NULL REFERENCES stays.users(id) ON DELETE CASCADE,
   type VARCHAR(20) NOT NULL CHECK (type IN ('home', 'experience', 'service')),
   current_step VARCHAR(40) NOT NULL DEFAULT 'offering',
-  status VARCHAR(20) NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft', 'Completed')),
+  status VARCHAR(20) NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'completed')),
   data JSONB NOT NULL DEFAULT '{}'::jsonb,
   listing_id INTEGER REFERENCES stays.listings(id) ON DELETE SET NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -249,6 +249,10 @@ CREATE TABLE IF NOT EXISTS stays.workflow_sessions (
 
 CREATE INDEX IF NOT EXISTS idx_workflow_sessions_user ON stays.workflow_sessions(user_id, status);
 CREATE INDEX IF NOT EXISTS idx_workflow_sessions_listing ON stays.workflow_sessions(listing_id);
+
+-- Keep DEFAULT aligned with lowercase CHECK (legacy DEFAULT was 'Draft').
+ALTER TABLE stays.workflow_sessions
+  ALTER COLUMN status SET DEFAULT 'draft';
 
 -- Maps Stays domain subjects → flow_orchestrator.flow_instances.id
 CREATE TABLE IF NOT EXISTS stays.flow_process_registry (

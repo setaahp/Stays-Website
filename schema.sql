@@ -918,7 +918,7 @@ CREATE TABLE stays.workflow_sessions (
     user_id integer NOT NULL,
     type character varying(20) NOT NULL,
     current_step character varying(40) DEFAULT 'offering'::character varying NOT NULL,
-    status character varying(20) DEFAULT 'Draft'::character varying NOT NULL,
+    status character varying(20) DEFAULT 'draft'::character varying NOT NULL,
     data jsonb DEFAULT '{}'::jsonb NOT NULL,
     listing_id integer,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
