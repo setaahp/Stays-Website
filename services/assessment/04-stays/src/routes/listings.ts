@@ -7,7 +7,6 @@ import {
   asDateStr,
   buildAvailabilityDays,
   CONFIRMED_CALENDAR_STATUSES,
-  mergeListingBlockedDates,
   PENDING_CALENDAR_STATUSES,
   preparationBufferRanges,
   WAITING_PAYMENT_CALENDAR_STATUSES,
@@ -26,6 +25,26 @@ import { recordListingView, normalizeBookingSource } from '../lib/hostAnalytics.
 import { fetchPriceHistogram } from '../lib/priceHistogram.js';
 import { buildListingSearchWhere, listingSearchOrderBy, parseListingSearchQuery } from '../lib/listingSearchFilters.js';
 import { quoteStayListing, BookingEngineError } from '../bookingEngine/index.js';
+import {
+  DEFAULT_CHECK_IN_TIME,
+  DEFAULT_CHECK_OUT_TIME,
+  normalizeClockTime,
+  parseClockTimeInput,
+} from '../lib/staySchedule.js';
+import { validateListingPatch, validateCheckInOutTimes } from '../lib/listingPatchValidation.js';
+import {
+  canManageListing,
+  ensureOwnerMembership,
+} from '../lib/listingAuth.js';
+import {
+  listingCalendarCompat,
+  loadBlockedDates,
+  loadInstantBookDates,
+  replaceIcalBlockedDates,
+  replaceInstantBookDates,
+  replaceManualBlockedDates,
+  replacePriceOverrides,
+} from '../lib/listingCalendar.js';
 
 const router = Router();
 
@@ -84,10 +103,21 @@ function mapListing(row: Record<string, unknown>, extras: Record<string, unknown
     ical_last_synced_at: row.ical_last_synced_at ?? null,
     pricing_discounts: row.pricing_discounts ?? null,
     require_verified_guest: Boolean(row.require_verified_guest),
+    check_in_time: normalizeClockTime(row.check_in_time, DEFAULT_CHECK_IN_TIME),
+    check_out_time: normalizeClockTime(row.check_out_time, DEFAULT_CHECK_OUT_TIME),
+    access_instructions: String(row.access_instructions ?? ''),
     avg_rating: row.avg_rating != null ? Number(row.avg_rating) : null,
     review_count: row.review_count != null ? Number(row.review_count) : 0,
     ...extras,
   };
+}
+
+async function mapListingFromDb(
+  row: Record<string, unknown>,
+  extras: Record<string, unknown> = {},
+) {
+  const cal = await listingCalendarCompat(Number(row.id));
+  return mapListing({ ...row, ...cal }, extras);
 }
 
 router.get('/price-histogram', optionalAuth, async (req, res) => {
@@ -199,8 +229,8 @@ router.get('/destinations/suggest', async (req, res) => {
      FROM stays.listings l
      LEFT JOIN stays.bookings b ON b.listing_id = l.id
        AND b.status IN (
-         'pending','pending_approval','waiting_for_host_approval','request_submitted',
-         'waiting_for_payment','confirmed','paid','in_stay','checked_in','checked_out','completed'
+         'waiting_for_host_approval','request_submitted',
+         'waiting_for_payment','confirmed','checked_in','checked_out','completed'
        )
      WHERE ${filter}
      GROUP BY l.city, l.country
@@ -238,7 +268,10 @@ router.get('/mine', requireAuth, async (req, res) => {
      ORDER BY l.updated_at DESC`,
     [req.authUser!.id],
   );
-  return res.json({ ok: true, data: rows.rows.map((r) => mapListing(r)) });
+  return res.json({
+    ok: true,
+    data: await Promise.all(rows.rows.map((r) => mapListingFromDb(r))),
+  });
 });
 
 router.get('/mine/drafts', requireAuth, async (req, res) => {
@@ -248,7 +281,10 @@ router.get('/mine/drafts', requireAuth, async (req, res) => {
      ORDER BY l.updated_at DESC`,
     [req.authUser!.id],
   );
-  return res.json({ ok: true, data: rows.rows.map((r) => mapListing(r)) });
+  return res.json({
+    ok: true,
+    data: await Promise.all(rows.rows.map((r) => mapListingFromDb(r))),
+  });
 });
 
 router.get('/mine/sessions', requireAuth, async (req, res) => {
@@ -330,14 +366,13 @@ router.post('/draft', requireAuth, async (req, res) => {
         amenities = COALESCE($17::jsonb, amenities),
         photos = COALESCE($18::jsonb, photos), instant_book = COALESCE($19, instant_book),
         cancellation_policy = COALESCE($20, cancellation_policy),
-        blocked_dates = COALESCE($21::jsonb, blocked_dates),
-        available_from = COALESCE($22::date, available_from),
-        offering_type = COALESCE($23, offering_type),
-        offering_profile = COALESCE($24::jsonb, offering_profile),
-        pricing_model = COALESCE($25, pricing_model),
-        service_area = COALESCE($26::jsonb, service_area),
-        service_types = COALESCE($27::jsonb, service_types),
-        duration_minutes = COALESCE($28, duration_minutes),
+        available_from = COALESCE($21::date, available_from),
+        offering_type = COALESCE($22, offering_type),
+        offering_profile = COALESCE($23::jsonb, offering_profile),
+        pricing_model = COALESCE($24, pricing_model),
+        service_area = COALESCE($25::jsonb, service_area),
+        service_types = COALESCE($26::jsonb, service_types),
+        duration_minutes = COALESCE($27, duration_minutes),
         updated_at = NOW()
       WHERE id = $1 RETURNING *`,
       [
@@ -361,7 +396,6 @@ router.post('/draft', requireAuth, async (req, res) => {
         b.photos != null ? JSON.stringify(b.photos) : null,
         b.instant_book != null ? Boolean(b.instant_book) : null,
         b.cancellation_policy ?? null,
-        b.blocked_dates != null ? JSON.stringify(b.blocked_dates) : null,
         b.available_from ?? null,
         b.offering_type ?? null,
         b.offering_profile != null ? JSON.stringify(b.offering_profile) : null,
@@ -371,16 +405,20 @@ router.post('/draft', requireAuth, async (req, res) => {
         b.duration_minutes != null ? Number(b.duration_minutes) : null,
       ],
     );
-    return res.json({ ok: true, data: mapListing(row.rows[0]) });
+    if (b.blocked_dates != null) {
+      const days = Array.isArray(b.blocked_dates) ? b.blocked_dates.map(String) : [];
+      await replaceManualBlockedDates(draftId, days);
+    }
+    return res.json({ ok: true, data: await mapListingFromDb(row.rows[0]) });
   }
   const row = await pool.query(
     `INSERT INTO stays.listings (
       host_id, title, description, property_type, room_type, city, country, address,
       latitude, longitude, price_per_night, cleaning_fee, max_guests, bedrooms, beds, baths,
       amenities, photos, listing_status, is_active, instant_book, cancellation_policy,
-      blocked_dates, available_from, offering_type, offering_profile, pricing_model,
+      available_from, offering_type, offering_profile, pricing_model,
       service_area, service_types, duration_minutes
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::jsonb,'draft',false,$19,$20,$21::jsonb,$22::date,$23,$24::jsonb,$25,$26::jsonb,$27::jsonb,$28)
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::jsonb,'draft',false,$19,$20,$21::date,$22,$23::jsonb,$24,$25::jsonb,$26::jsonb,$27)
     RETURNING *`,
     [
       req.authUser!.id,
@@ -403,7 +441,6 @@ router.post('/draft', requireAuth, async (req, res) => {
       JSON.stringify(b.photos ?? []),
       Boolean(b.instant_book ?? false),
       b.cancellation_policy ?? 'moderate',
-      JSON.stringify(b.blocked_dates ?? []),
       b.available_from ?? null,
       b.offering_type ?? 'home',
       JSON.stringify(b.offering_profile ?? {}),
@@ -413,7 +450,13 @@ router.post('/draft', requireAuth, async (req, res) => {
       b.duration_minutes != null ? Number(b.duration_minutes) : null,
     ],
   );
-  return res.status(201).json({ ok: true, data: mapListing(row.rows[0]) });
+  const created = row.rows[0];
+  await ensureOwnerMembership(Number(created.id), req.authUser!.id);
+  if (b.blocked_dates != null) {
+    const days = Array.isArray(b.blocked_dates) ? b.blocked_dates.map(String) : [];
+    await replaceManualBlockedDates(Number(created.id), days);
+  }
+  return res.status(201).json({ ok: true, data: await mapListingFromDb(created) });
 });
 
 function asDateStrLegacy(value: unknown): string {
@@ -483,8 +526,8 @@ router.get('/:id/availability', optionalAuth, async (req, res) => {
   }
 
   const listing = await pool.query(
-    `SELECT id, host_id, blocked_dates, ical_blocked_dates, available_from, listing_status, is_active,
-            instant_book, instant_book_selective, instant_book_dates,
+    `SELECT id, host_id, available_from, listing_status, is_active,
+            instant_book, instant_book_selective,
             minimum_stay, maximum_stay, advance_notice_days, allow_same_day_booking, booking_window_days,
             preparation_time_days
      FROM stays.listings WHERE id = $1`,
@@ -494,7 +537,9 @@ router.get('/:id/availability', optionalAuth, async (req, res) => {
 
   const viewerId = req.authUser?.id ?? null;
   const hostId = Number(listing.rows[0].host_id);
-  const isHost = viewerId != null && viewerId === hostId;
+  const isHost =
+    viewerId != null &&
+    (viewerId === hostId || (await canManageListing(id, viewerId)));
   const status = String(listing.rows[0].listing_status ?? 'published');
   const active = listing.rows[0].is_active !== false;
   if ((!active || status !== 'published') && !isHost) {
@@ -557,13 +602,11 @@ router.get('/:id/availability', optionalAuth, async (req, res) => {
     }
   }
 
-  const blocked = mergeListingBlockedDates(listing.rows[0]);
+  const blocked = await loadBlockedDates(id);
   const availableFrom = listing.rows[0].available_from
     ? asDateStr(listing.rows[0].available_from)
     : null;
-  const instantBookDates = Array.isArray(listing.rows[0].instant_book_dates)
-    ? (listing.rows[0].instant_book_dates as string[]).map(asDateStr)
-    : [];
+  const instantBookDates = await loadInstantBookDates(id);
   const instantBookSelective = Boolean(listing.rows[0].instant_book_selective);
   const listingInstantBook = Boolean(listing.rows[0].instant_book);
 
@@ -670,7 +713,10 @@ router.get('/:id', optionalAuth, async (req, res) => {
   const listing = row.rows[0];
   const status = String(listing.listing_status ?? 'published');
   const active = listing.is_active !== false;
-  const isOwner = req.authUser != null && Number(listing.host_id) === req.authUser.id;
+  const isOwner =
+    req.authUser != null &&
+    (Number(listing.host_id) === req.authUser.id ||
+      (await canManageListing(id, req.authUser.id)));
   // Public surface: only published + active. Host may still open own listing.
   if ((!active || status !== 'published') && !isOwner) {
     return res.status(404).json({ ok: false, error: 'Listing not found' });
@@ -681,6 +727,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
       r.booking_id, r.listing_id,
       u.full_name AS reviewer_name, u.avatar_url AS reviewer_avatar_url,
       NULLIF(TRIM(COALESCE(u.residential_address, '')), '') AS reviewer_location,
+      EXTRACT(YEAR FROM u.created_at)::int AS reviewer_member_since_year,
       b.nights AS stay_nights,
       b.guests AS stay_guests
      FROM stays.reviews r
@@ -761,7 +808,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
 
   return res.json({
     ok: true,
-    data: mapListing(row.rows[0], { is_wishlisted, host_profile: hostProfile }),
+    data: await mapListingFromDb(row.rows[0], { is_wishlisted, host_profile: hostProfile }),
     reviews: reviews.rows,
   });
 });
@@ -771,7 +818,9 @@ router.post('/:id/publish', requireAuth, async (req, res) => {
   const owner = await pool.query('SELECT * FROM stays.listings WHERE id = $1', [id]);
   const l = owner.rows[0];
   if (!l) return res.status(404).json({ ok: false, error: 'Not found' });
-  if (l.host_id !== req.authUser!.id) return res.status(403).json({ ok: false, error: 'Forbidden' });
+  if (!(await canManageListing(id, req.authUser!.id))) {
+    return res.status(403).json({ ok: false, error: 'Forbidden' });
+  }
   if (String(l.listing_status ?? '') === 'deleted') {
     return res.status(400).json({ ok: false, error: 'Listing is deleted' });
   }
@@ -819,12 +868,13 @@ router.post('/:id/publish', requireAuth, async (req, res) => {
     }
   }
   await pool.query('UPDATE stays.users SET is_host = true WHERE id = $1', [req.authUser!.id]);
+  await ensureOwnerMembership(id, Number(l.host_id));
   const row = await pool.query(
     `UPDATE stays.listings SET listing_status = 'published', is_active = true, updated_at = NOW()
      WHERE id = $1 RETURNING *`,
     [id],
   );
-  return res.json({ ok: true, data: mapListing(row.rows[0]) });
+  return res.json({ ok: true, data: await mapListingFromDb(row.rows[0]) });
 });
 
 /** Unpublish — hide from public search/detail; host can republish later. */
@@ -835,7 +885,7 @@ router.post('/:id/unpublish', requireAuth, async (req, res) => {
     [id],
   );
   if (!owner.rows[0]) return res.status(404).json({ ok: false, error: 'Not found' });
-  if (Number(owner.rows[0].host_id) !== req.authUser!.id) {
+  if (!(await canManageListing(id, req.authUser!.id))) {
     return res.status(403).json({ ok: false, error: 'Forbidden' });
   }
   const status = String(owner.rows[0].listing_status ?? '');
@@ -852,7 +902,7 @@ router.post('/:id/unpublish', requireAuth, async (req, res) => {
      RETURNING *`,
     [id],
   );
-  return res.json({ ok: true, data: mapListing(row.rows[0]) });
+  return res.json({ ok: true, data: await mapListingFromDb(row.rows[0]) });
 });
 
 router.post('/', requireAuth, async (req, res) => {
@@ -892,17 +942,67 @@ router.post('/', requireAuth, async (req, res) => {
       (b.cancellation_policy as string) ?? 'moderate',
     ],
   );
-  return res.status(201).json({ ok: true, data: row.rows[0] });
+  const created = row.rows[0];
+  await ensureOwnerMembership(Number(created.id), req.authUser!.id);
+  if (b.blocked_dates != null) {
+    const days = Array.isArray(b.blocked_dates) ? b.blocked_dates.map(String) : [];
+    await replaceManualBlockedDates(Number(created.id), days);
+  }
+  if (b.price_overrides != null && typeof b.price_overrides === 'object') {
+    await replacePriceOverrides(Number(created.id), b.price_overrides as Record<string, number>);
+  }
+  if (b.instant_book_dates != null) {
+    const days = Array.isArray(b.instant_book_dates) ? b.instant_book_dates.map(String) : [];
+    await replaceInstantBookDates(Number(created.id), days);
+  }
+  return res.status(201).json({ ok: true, data: await mapListingFromDb(created) });
 });
 
 router.put('/:id', requireAuth, async (req, res) => {
+  return patchListingHandler(req, res);
+});
+
+/** Partial listing update — same ownership + field rules as PUT; never mutates booking snapshots. */
+router.patch('/:id', requireAuth, async (req, res) => {
+  return patchListingHandler(req, res);
+});
+
+async function patchListingHandler(
+  req: import('express').Request,
+  res: import('express').Response,
+) {
   const id = Number(req.params.id);
-  const owner = await pool.query('SELECT host_id FROM stays.listings WHERE id = $1', [id]);
+  const owner = await pool.query(
+    'SELECT host_id, check_in_time, check_out_time FROM stays.listings WHERE id = $1',
+    [id],
+  );
   if (!owner.rows[0]) return res.status(404).json({ ok: false, error: 'Not found' });
-  if (owner.rows[0].host_id !== req.authUser!.id) {
-    return res.status(403).json({ ok: false, error: 'Forbidden' });
+  if (!(await canManageListing(id, req.authUser!.id))) {
+    return res.status(403).json({ ok: false, error: 'Forbidden', code: 'FORBIDDEN' });
   }
   const b = req.body as Record<string, unknown>;
+
+  const basicErr = validateListingPatch(b);
+  if (basicErr) {
+    return res.status(400).json({ ok: false, error: basicErr.message, code: basicErr.code });
+  }
+
+  // Validate check-in/out against the resulting pair (patched + existing).
+  if ('check_in_time' in b || 'check_out_time' in b) {
+    const cin =
+      'check_in_time' in b
+        ? b.check_in_time
+        : normalizeClockTime(owner.rows[0].check_in_time, DEFAULT_CHECK_IN_TIME);
+    const cout =
+      'check_out_time' in b
+        ? b.check_out_time
+        : normalizeClockTime(owner.rows[0].check_out_time, DEFAULT_CHECK_OUT_TIME);
+    const timeErr = validateCheckInOutTimes(cin, cout);
+    if (timeErr) {
+      return res.status(400).json({ ok: false, error: timeErr.message, code: timeErr.code });
+    }
+  }
+
   const stayPatch = parseStayRulePatch(b);
   const discountsPatch =
     'pricing_discounts' in b
@@ -930,28 +1030,27 @@ router.put('/:id', requireAuth, async (req, res) => {
       amenities = COALESCE($15::jsonb, amenities),
       photos = COALESCE($16::jsonb, photos),
       is_active = COALESCE($17, is_active),
-      blocked_dates = COALESCE($18::jsonb, blocked_dates),
-      instant_book = COALESCE($19, instant_book),
-      cancellation_policy = COALESCE($20, cancellation_policy),
-      price_overrides = COALESCE($21::jsonb, price_overrides),
-      minimum_stay = CASE WHEN $22::boolean THEN $23 ELSE minimum_stay END,
-      maximum_stay = CASE WHEN $24::boolean THEN $25 ELSE maximum_stay END,
-      advance_notice_days = CASE WHEN $26::boolean THEN $27 ELSE advance_notice_days END,
-      allow_same_day_booking = CASE WHEN $28::boolean THEN $29 ELSE allow_same_day_booking END,
-      booking_window_days = CASE WHEN $30::boolean THEN $31 ELSE booking_window_days END,
-      pricing_discounts = CASE WHEN $32::boolean THEN $33::jsonb ELSE pricing_discounts END,
-      require_verified_guest = CASE WHEN $34::boolean THEN $35 ELSE require_verified_guest END,
-      instant_book_selective = COALESCE($36, instant_book_selective),
-      instant_book_dates = COALESCE($37::jsonb, instant_book_dates),
-      preparation_time_days = CASE WHEN $38::boolean THEN $39 ELSE preparation_time_days END,
-      ical_import_url = CASE WHEN $40::boolean THEN $41 ELSE ical_import_url END,
-      ical_blocked_dates = COALESCE($42::jsonb, ical_blocked_dates),
+      instant_book = COALESCE($18, instant_book),
+      cancellation_policy = COALESCE($19, cancellation_policy),
+      minimum_stay = CASE WHEN $20::boolean THEN $21 ELSE minimum_stay END,
+      maximum_stay = CASE WHEN $22::boolean THEN $23 ELSE maximum_stay END,
+      advance_notice_days = CASE WHEN $24::boolean THEN $25 ELSE advance_notice_days END,
+      allow_same_day_booking = CASE WHEN $26::boolean THEN $27 ELSE allow_same_day_booking END,
+      booking_window_days = CASE WHEN $28::boolean THEN $29 ELSE booking_window_days END,
+      pricing_discounts = CASE WHEN $30::boolean THEN $31::jsonb ELSE pricing_discounts END,
+      require_verified_guest = CASE WHEN $32::boolean THEN $33 ELSE require_verified_guest END,
+      instant_book_selective = COALESCE($34, instant_book_selective),
+      preparation_time_days = CASE WHEN $35::boolean THEN $36 ELSE preparation_time_days END,
+      ical_import_url = CASE WHEN $37::boolean THEN $38 ELSE ical_import_url END,
+      check_in_time = CASE WHEN $39::boolean THEN $40::time ELSE check_in_time END,
+      check_out_time = CASE WHEN $41::boolean THEN $42::time ELSE check_out_time END,
+      access_instructions = CASE WHEN $43::boolean THEN $44 ELSE access_instructions END,
       updated_at = NOW()
     WHERE id = $1 RETURNING *`,
     [
       id,
-      b.title ?? null,
-      b.description ?? null,
+      b.title != null ? String(b.title).trim() : null,
+      b.description != null ? String(b.description) : null,
       b.property_type ?? null,
       b.room_type ?? null,
       b.city ?? null,
@@ -959,17 +1058,15 @@ router.put('/:id', requireAuth, async (req, res) => {
       b.address ?? null,
       b.price_per_night != null ? Number(b.price_per_night) : null,
       b.cleaning_fee != null ? Number(b.cleaning_fee) : null,
-      b.max_guests != null ? Number(b.max_guests) : null,
+      b.max_guests != null ? Math.floor(Number(b.max_guests)) : null,
       b.bedrooms != null ? Number(b.bedrooms) : null,
       b.beds != null ? Number(b.beds) : null,
       b.baths != null ? Number(b.baths) : null,
       b.amenities != null ? JSON.stringify(b.amenities) : null,
       b.photos != null ? JSON.stringify(b.photos) : null,
       b.is_active != null ? Boolean(b.is_active) : null,
-      b.blocked_dates != null ? JSON.stringify(b.blocked_dates) : null,
       b.instant_book != null ? Boolean(b.instant_book) : null,
       b.cancellation_policy ?? null,
-      b.price_overrides != null ? JSON.stringify(b.price_overrides) : null,
       stayPatch.minimum_stay !== undefined,
       stayPatch.minimum_stay ?? null,
       stayPatch.maximum_stay !== undefined,
@@ -985,7 +1082,6 @@ router.put('/:id', requireAuth, async (req, res) => {
       requireVerifiedPatch !== undefined,
       requireVerifiedPatch ?? false,
       b.instant_book_selective != null ? Boolean(b.instant_book_selective) : null,
-      b.instant_book_dates != null ? JSON.stringify(b.instant_book_dates) : null,
       stayPatch.preparation_time_days !== undefined,
       stayPatch.preparation_time_days ?? null,
       'ical_import_url' in b,
@@ -994,20 +1090,45 @@ router.put('/:id', requireAuth, async (req, res) => {
           ? null
           : String(b.ical_import_url)
         : null,
-      b.ical_blocked_dates != null ? JSON.stringify(b.ical_blocked_dates) : null,
+      'check_in_time' in b,
+      parseClockTimeInput(b.check_in_time, DEFAULT_CHECK_IN_TIME),
+      'check_out_time' in b,
+      parseClockTimeInput(b.check_out_time, DEFAULT_CHECK_OUT_TIME),
+      'access_instructions' in b,
+      'access_instructions' in b ? String(b.access_instructions ?? '') : null,
     ],
   );
-  return res.json({ ok: true, data: mapListing(row.rows[0]) });
-});
 
-async function ensureIcalExportToken(listingId: number, hostId: number): Promise<string> {
+  if (b.blocked_dates != null) {
+    const days = Array.isArray(b.blocked_dates) ? b.blocked_dates.map(String) : [];
+    await replaceManualBlockedDates(id, days);
+  }
+  if (b.price_overrides != null && typeof b.price_overrides === 'object') {
+    await replacePriceOverrides(id, b.price_overrides as Record<string, number>);
+  }
+  if (b.instant_book_dates != null) {
+    const days = Array.isArray(b.instant_book_dates) ? b.instant_book_dates.map(String) : [];
+    await replaceInstantBookDates(id, days);
+  }
+  if (b.ical_blocked_dates != null) {
+    const days = Array.isArray(b.ical_blocked_dates) ? b.ical_blocked_dates.map(String) : [];
+    await replaceIcalBlockedDates(id, days);
+  }
+
+  // Listing row only — stays.bookings keeps nightly_price / total_price / policy snapshots.
+  return res.json({ ok: true, data: await mapListingFromDb(row.rows[0]) });
+}
+
+async function ensureIcalExportToken(listingId: number, userId: number): Promise<string> {
   const { randomUUID } = await import('node:crypto');
-  const existing = await pool.query<{ ical_export_token: string | null; host_id: number }>(
-    'SELECT ical_export_token, host_id FROM stays.listings WHERE id = $1',
+  const existing = await pool.query<{ ical_export_token: string | null }>(
+    'SELECT ical_export_token FROM stays.listings WHERE id = $1',
     [listingId],
   );
   const row = existing.rows[0];
-  if (!row || row.host_id !== hostId) throw Object.assign(new Error('Forbidden'), { status: 403 });
+  if (!row || !(await canManageListing(listingId, userId))) {
+    throw Object.assign(new Error('Forbidden'), { status: 403 });
+  }
   if (row.ical_export_token) return row.ical_export_token;
   const token = randomUUID().replace(/-/g, '');
   await pool.query(
@@ -1023,7 +1144,7 @@ router.get('/:id/ical/export.ics', async (req, res) => {
   const token = String(req.query.token ?? '');
   if (!token) return res.status(401).send('token required');
   const listing = await pool.query(
-    `SELECT id, title, host_id, blocked_dates, ical_blocked_dates, ical_export_token FROM stays.listings WHERE id = $1`,
+    `SELECT id, title, host_id, ical_export_token FROM stays.listings WHERE id = $1`,
     [id],
   );
   const row = listing.rows[0];
@@ -1034,7 +1155,7 @@ router.get('/:id/ical/export.ics', async (req, res) => {
      FROM stays.bookings b
      JOIN stays.users u ON u.id = b.guest_id
      WHERE b.listing_id = $1
-       AND b.status IN ('confirmed','paid','in_stay','checked_in','reserved')`,
+       AND b.status IN ('confirmed','checked_in','checked_out')`,
     [id],
   );
 
@@ -1042,7 +1163,7 @@ router.get('/:id/ical/export.ics', async (req, res) => {
   const ics = buildListingIcal({
     listingId: id,
     title: String(row.title ?? 'Listing'),
-    blockedDates: mergeListingBlockedDates(row),
+    blockedDates: await loadBlockedDates(id),
     bookings: bookings.rows.map((b) => ({
       id: Number(b.id),
       check_in: String(b.check_in).slice(0, 10),
@@ -1075,7 +1196,7 @@ router.post('/:id/ical/import', requireAuth, async (req, res) => {
     id,
   ]);
   if (!owner.rows[0]) return res.status(404).json({ ok: false, error: 'Not found' });
-  if (owner.rows[0].host_id !== req.authUser!.id) {
+  if (!(await canManageListing(id, req.authUser!.id))) {
     return res.status(403).json({ ok: false, error: 'Forbidden' });
   }
 
@@ -1091,7 +1212,9 @@ router.post('/:id/ical/import', requireAuth, async (req, res) => {
   if (body.sync_now === false) {
     return res.json({
       ok: true,
-      data: mapListing((await pool.query('SELECT * FROM stays.listings WHERE id = $1', [id])).rows[0]),
+      data: await mapListingFromDb(
+        (await pool.query('SELECT * FROM stays.listings WHERE id = $1', [id])).rows[0],
+      ),
     });
   }
 
@@ -1101,7 +1224,7 @@ router.post('/:id/ical/import', requireAuth, async (req, res) => {
     const updated = await pool.query('SELECT * FROM stays.listings WHERE id = $1', [id]);
     return res.json({
       ok: true,
-      data: mapListing(updated.rows[0]),
+      data: await mapListingFromDb(updated.rows[0]),
       imported_nights: result.imported_nights,
     });
   } catch (e) {
@@ -1118,7 +1241,7 @@ router.post('/:id/ical/sync', requireAuth, async (req, res) => {
     id,
   ]);
   if (!owner.rows[0]) return res.status(404).json({ ok: false, error: 'Not found' });
-  if (owner.rows[0].host_id !== req.authUser!.id) {
+  if (!(await canManageListing(id, req.authUser!.id))) {
     return res.status(403).json({ ok: false, error: 'Forbidden' });
   }
   if (!owner.rows[0].ical_import_url) {
@@ -1131,7 +1254,7 @@ router.post('/:id/ical/sync', requireAuth, async (req, res) => {
     const updated = await pool.query('SELECT * FROM stays.listings WHERE id = $1', [id]);
     return res.json({
       ok: true,
-      data: mapListing(updated.rows[0]),
+      data: await mapListingFromDb(updated.rows[0]),
       imported_nights: result.imported_nights,
     });
   } catch (e) {
@@ -1146,7 +1269,7 @@ router.delete('/:id', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
   const owner = await pool.query('SELECT host_id, listing_status FROM stays.listings WHERE id = $1', [id]);
   if (!owner.rows[0]) return res.status(404).json({ ok: false, error: 'Not found' });
-  if (owner.rows[0].host_id !== req.authUser!.id) {
+  if (!(await canManageListing(id, req.authUser!.id))) {
     return res.status(403).json({ ok: false, error: 'Forbidden' });
   }
   // Soft-delete: remove from public + host active lists (can keep row for bookings history).

@@ -66,7 +66,7 @@ router.get('/inbox', requireAuth, async (req, res) => {
            END
            AND b.status NOT IN (
              'declined_by_host','cancelled_by_guest','cancelled_by_host',
-             'expired_approval','expired_payment','refunded','rejected','cancelled'
+             'expired_approval','expired_payment','refunded'
            )
        ) AS is_inquiry
      FROM stays.messages m
@@ -197,7 +197,7 @@ router.get('/listing/:listingId', requireAuth, async (req, res) => {
   const confirmed = await pool.query(
     `SELECT 1 FROM stays.bookings b
      WHERE b.listing_id = $1 AND b.guest_id = $2
-       AND b.status IN ('confirmed','paid','in_stay','completed','checked_in','checked_out')
+       AND b.status IN ('confirmed','completed','checked_in','checked_out')
      LIMIT 1`,
     [listingId, uid === l.host_id && withUser ? withUser : uid],
   );
@@ -302,7 +302,7 @@ router.post('/', requireAuth, async (req, res) => {
   const confirmed = await pool.query(
     `SELECT 1 FROM stays.bookings b
      WHERE b.listing_id = $1 AND b.guest_id = $2
-       AND b.status IN ('confirmed','paid','in_stay','completed','checked_in','checked_out')
+       AND b.status IN ('confirmed','completed','checked_in','checked_out')
      LIMIT 1`,
     [listing_id, senderId],
   );
@@ -373,7 +373,7 @@ router.post('/:listingId/reply', requireAuth, async (req, res) => {
 
   const confirmed = await pool.query(
     `SELECT 1 FROM stays.bookings WHERE listing_id = $1 AND guest_id = $2
-     AND status IN ('confirmed','paid','in_stay','completed','checked_in','checked_out') LIMIT 1`,
+     AND status IN ('confirmed','completed','checked_in','checked_out') LIMIT 1`,
     [listingId, guest_id],
   );
   const bookingConfirmed = confirmed.rowCount! > 0;

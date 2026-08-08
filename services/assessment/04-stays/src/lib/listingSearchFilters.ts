@@ -287,7 +287,7 @@ export function buildListingSearchWhere(
   if (query.checkIn && query.checkOut) {
     where += ` AND NOT EXISTS (
       SELECT 1 FROM stays.bookings b
-      WHERE b.listing_id = l.id AND b.status IN ('confirmed','paid','in_stay')
+      WHERE b.listing_id = l.id AND b.status IN ('confirmed','checked_in','checked_out')
         AND b.check_in < $${i + 1}::date AND b.check_out > $${i}::date
     )`;
     params.push(query.checkIn, query.checkOut);
@@ -297,8 +297,11 @@ export function buildListingSearchWhere(
     i++;
     where += ` AND NOT EXISTS (
       SELECT 1 FROM generate_series($${i}::date, ($${i + 1}::date - interval '1 day')::date, interval '1 day') AS gs(d)
-      WHERE gs.d::text IN (
-        SELECT jsonb_array_elements_text(COALESCE(l.blocked_dates, '[]'::jsonb))
+      WHERE EXISTS (
+        SELECT 1 FROM stays.listing_calendar_days lcd
+        WHERE lcd.listing_id = l.id
+          AND lcd.day = gs.d::date
+          AND lcd.availability IN ('blocked_manual', 'blocked_ical')
       )
     )`;
     params.push(query.checkIn, query.checkOut);

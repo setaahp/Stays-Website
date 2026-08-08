@@ -208,7 +208,7 @@ export async function processMessageReminders(): Promise<{ checkout: number; rev
     `SELECT b.id, b.listing_id, b.guest_id, l.host_id
      FROM stays.bookings b
      JOIN stays.listings l ON l.id = b.listing_id
-     WHERE b.status IN ('confirmed','paid')
+     WHERE b.status IN ('confirmed')
        AND b.checkout_reminder_sent_at IS NULL
        AND b.check_in::date = (CURRENT_DATE + INTERVAL '1 day')::date
      LIMIT 50`,
@@ -235,13 +235,16 @@ export async function processMessageReminders(): Promise<{ checkout: number; rev
        AND b.review_reminder_sent_at IS NULL
        AND b.check_out::date <= CURRENT_DATE
        AND b.check_out::date >= (CURRENT_DATE - INTERVAL '14 days')::date
-       AND b.paid_at IS NOT NULL
+       AND EXISTS (
+         SELECT 1 FROM stays.payments p
+         WHERE p.booking_id = b.id AND p.status = 'succeeded'
+       )
        AND COALESCE(b.booking_kind, 'stay') <> 'service'
        AND NOT EXISTS (
          SELECT 1 FROM stays.reviews r WHERE r.booking_id = b.id
        )
      LIMIT 50`,
-    [['completed', 'checked_out', 'checked_in', 'confirmed', 'paid', 'in_stay']],
+    [['completed', 'checked_out', 'checked_in', 'confirmed']],
   );
   for (const row of reviewRows.rows) {
     await insertSystemMessage({

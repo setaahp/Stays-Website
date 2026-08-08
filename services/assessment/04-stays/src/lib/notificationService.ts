@@ -345,10 +345,7 @@ export function refundForRejectedBooking(
   checkIn: string,
 ): number {
   const s = status.toLowerCase();
-  if (s === 'paid') return totalPrice;
   if (
-    s === 'pending_approval' ||
-    s === 'pending' ||
     s === 'waiting_for_host_approval' ||
     s === 'request_submitted' ||
     s === 'waiting_for_payment'
@@ -461,5 +458,50 @@ export async function notifyBookingPaymentExpired(input: {
       },
     }),
   ]);
+}
+
+/** Guest sees host's public reply under their listing review (once per review). */
+export async function notifyGuestHostReviewReply(input: {
+  guestId: number;
+  reviewId: number;
+  listingId: number;
+  bookingId?: number | null;
+  listingTitle: string;
+  replyPreview?: string;
+}): Promise<void> {
+  if (!input.guestId || input.guestId <= 0) return;
+
+  const existing = await pool.query(
+    `SELECT 1 FROM stays.notifications
+     WHERE type = 'review_host_reply'
+       AND user_id = $1
+       AND payload->>'review_id' = $2
+     LIMIT 1`,
+    [input.guestId, String(input.reviewId)],
+  );
+  if ((existing.rowCount ?? 0) > 0) return;
+
+  const preview = (input.replyPreview ?? '').trim().replace(/\s+/g, ' ');
+  const snippet = preview
+    ? preview.length > 100
+      ? `${preview.slice(0, 100)}…`
+      : preview
+    : '';
+
+  await insertNotification({
+    userId: input.guestId,
+    type: 'review_host_reply',
+    title: 'میزبان به نظرت پاسخ داد',
+    body: snippet
+      ? `زیر نظر تو برای «${input.listingTitle}»: ${snippet}`
+      : `میزبان زیر نظر تو برای «${input.listingTitle}» پاسخ عمومی گذاشت.`,
+    payload: {
+      review_id: input.reviewId,
+      listing_id: input.listingId,
+      listing_title: input.listingTitle,
+      booking_id: input.bookingId ?? null,
+      actions: ['open_listing_reviews'],
+    },
+  });
 }
 

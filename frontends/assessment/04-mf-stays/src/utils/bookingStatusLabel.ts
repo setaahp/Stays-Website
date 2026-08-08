@@ -17,13 +17,6 @@ export function bookingStatusLabel(status: string, dict?: StatusDict): string {
     expired_approval: 'انقضای مهلت تأیید',
     expired_payment: 'انقضای مهلت پرداخت',
     refunded: 'بازپرداخت شد',
-    // legacy
-    pending: 'در انتظار',
-    pending_approval: 'در انتظار تأیید',
-    paid: 'پرداخت‌شده',
-    rejected: 'رد شده',
-    cancelled: 'لغو شده',
-    in_stay: 'در اقامت',
   };
   return fallback[status] ?? status;
 }
@@ -32,23 +25,16 @@ export function bookingStatusTone(
   status: string,
 ): 'pending' | 'ok' | 'bad' | 'neutral' | 'payment' {
   const s = status.toLowerCase();
-  if (
-    s === 'pending' ||
-    s === 'pending_approval' ||
-    s === 'waiting_for_host_approval' ||
-    s === 'request_submitted'
-  ) {
+  if (s === 'waiting_for_host_approval' || s === 'request_submitted' || s === 'draft') {
     return 'pending';
   }
   if (s === 'waiting_for_payment') return 'payment';
-  if (['confirmed', 'paid', 'in_stay', 'checked_in', 'checked_out', 'completed'].includes(s)) {
+  if (['confirmed', 'checked_in', 'checked_out', 'completed'].includes(s)) {
     return 'ok';
   }
   if (
     [
-      'rejected',
       'declined_by_host',
-      'cancelled',
       'cancelled_by_guest',
       'cancelled_by_host',
       'expired_approval',
@@ -62,23 +48,15 @@ export function bookingStatusTone(
 }
 
 export function isPendingHostDecision(status: string): boolean {
-  return [
-    'pending',
-    'pending_approval',
-    'waiting_for_host_approval',
-    'request_submitted',
-  ].includes(status.toLowerCase());
+  return ['waiting_for_host_approval', 'request_submitted'].includes(status.toLowerCase());
 }
 
 export function isCancellableStatus(status: string): boolean {
   return [
-    'pending',
-    'pending_approval',
     'waiting_for_host_approval',
     'request_submitted',
     'waiting_for_payment',
     'confirmed',
-    'paid',
     'checked_in',
   ].includes(status.toLowerCase());
 }
@@ -86,10 +64,8 @@ export function isCancellableStatus(status: string): boolean {
 export function isTerminalBookingStatus(status: string): boolean {
   return [
     'completed',
-    'cancelled',
     'cancelled_by_guest',
     'cancelled_by_host',
-    'rejected',
     'declined_by_host',
     'expired_approval',
     'expired_payment',
@@ -97,19 +73,8 @@ export function isTerminalBookingStatus(status: string): boolean {
   ].includes(status.toLowerCase());
 }
 
-/** Paid + reserved — guest/host may check in. */
-export function canCheckInBooking(status: string): boolean {
-  const s = status.toLowerCase();
-  return s === 'confirmed' || s === 'paid';
-}
-
 export function canCheckOutBooking(status: string): boolean {
-  const s = status.toLowerCase();
-  return s === 'checked_in' || s === 'in_stay';
-}
-
-export function canCompleteStay(status: string): boolean {
-  return status.toLowerCase() === 'checked_out';
+  return status.toLowerCase() === 'checked_in';
 }
 
 /** True once local calendar date is on/after checkout day (YYYY-MM-DD). */
@@ -119,38 +84,25 @@ export function checkoutDatePassed(checkOut: string | null | undefined): boolean
 }
 
 /**
- * Reviews open after the stay period ends (checkout day passed).
- * Status need not be manually marked "completed".
+ * Reviews open once the stay is auto-completed (after check-out datetime).
  */
 export function canLeaveReview(
   status: string,
   bookingKind?: string | null,
-  checkOut?: string | null,
+  _checkOut?: string | null,
 ): boolean {
   if (bookingKind === 'service') return false;
-  if (checkOut != null && !checkoutDatePassed(checkOut)) return false;
-  const s = status.toLowerCase();
-  return (
-    s === 'completed' ||
-    s === 'checked_out' ||
-    s === 'checked_in' ||
-    s === 'in_stay' ||
-    s === 'confirmed' ||
-    s === 'paid'
-  );
+  return status.toLowerCase() === 'completed';
 }
 
 export function isDecidedHostStatus(status: string): boolean {
   return [
     'waiting_for_payment',
     'confirmed',
-    'paid',
     'checked_in',
     'checked_out',
     'completed',
-    'rejected',
     'declined_by_host',
-    'cancelled',
     'cancelled_by_guest',
     'cancelled_by_host',
     'expired_approval',

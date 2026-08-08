@@ -103,7 +103,7 @@ export function buildListingIcal(opts: {
   ];
 
   for (const b of opts.bookings) {
-    if (!['confirmed', 'paid', 'in_stay', 'checked_in', 'reserved'].includes(b.status)) continue;
+    if (!['confirmed', 'checked_in', 'checked_out'].includes(b.status)) continue;
     const uid = `booking-${b.id ?? `${b.check_in}-${b.check_out}`}@stays`;
     lines.push(
       'BEGIN:VEVENT',
