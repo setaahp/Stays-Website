@@ -726,11 +726,12 @@ router.get('/:id', optionalAuth, async (req, res) => {
     `SELECT r.id, r.rating, r.rating_host, r.categories, r.comment, r.host_reply, r.created_at, r.updated_at,
       r.booking_id, r.listing_id,
       u.full_name AS reviewer_name, u.avatar_url AS reviewer_avatar_url,
-      NULLIF(TRIM(COALESCE(u.residential_address, '')), '') AS reviewer_location,
+      NULLIF(TRIM(COALESCE(l.city, '')), '') AS reviewer_location,
       EXTRACT(YEAR FROM u.created_at)::int AS reviewer_member_since_year,
       b.nights AS stay_nights,
       b.guests AS stay_guests
      FROM stays.reviews r
+     JOIN stays.listings l ON l.id = r.listing_id
      JOIN stays.users u ON u.id = r.reviewer_id
      LEFT JOIN stays.bookings b ON b.id = r.booking_id
      WHERE r.listing_id = $1

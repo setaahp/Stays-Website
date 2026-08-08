@@ -45,7 +45,7 @@ router.get('/:id', async (req, res) => {
   const reviews = await pool.query(
     `SELECT r.id, r.rating, r.comment, r.host_reply, r.created_at, r.listing_id, r.booking_id,
       u.full_name AS reviewer_name, u.avatar_url AS reviewer_avatar_url,
-      NULLIF(TRIM(COALESCE(u.residential_address, '')), '') AS reviewer_location,
+      NULLIF(TRIM(COALESCE(l.city, '')), '') AS reviewer_location,
       b.nights AS stay_nights,
       b.guests AS stay_guests
      FROM stays.reviews r
