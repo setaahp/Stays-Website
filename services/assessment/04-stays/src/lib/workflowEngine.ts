@@ -31,13 +31,14 @@ import {
   syncWorkflowToFlowMonitor,
 } from './flowOrchestratorSync.js';
 import { onListingPublished } from './processHooks.js';
+import { ensureOwnerMembership } from './listingAuth.js';
 
 export type WorkflowSessionRow = {
   workflow_id: string;
   user_id: number;
   type: WorkflowType;
   current_step: WorkflowStep;
-  status: 'Draft' | 'Completed';
+  status: 'draft' | 'completed';
   data: Record<string, unknown>;
   listing_id: number | null;
   created_at: string;
@@ -47,7 +48,7 @@ export type WorkflowSessionRow = {
 export type ProcessStepResult = {
   workflow_id: string;
   type: WorkflowType;
-  status: 'Draft' | 'Completed';
+  status: 'draft' | 'completed';
   completed_step: WorkflowStep;
   next_step: WorkflowStep | null;
   current_step: WorkflowStep;
@@ -82,7 +83,7 @@ async function insertSession(
   const workflowId = randomUUID();
   const row = await client.query<WorkflowSessionRow>(
     `INSERT INTO stays.workflow_sessions (workflow_id, user_id, type, current_step, status, data, listing_id)
-     VALUES ($1, $2, $3, $4, 'Draft', $5::jsonb, $6)
+     VALUES ($1, $2, $3, $4, 'draft', $5::jsonb, $6)
      RETURNING workflow_id, user_id, type, current_step, status, data, listing_id, created_at, updated_at`,
     [workflowId, userId, type, currentStep, JSON.stringify(data), listingId],
   );
@@ -96,7 +97,8 @@ export async function startWorkflow(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const session = await insertSession(client, userId, type, 'offering', {}, null);
+    const firstStep = stepsForType(type)[0] ?? 'place';
+    const session = await insertSession(client, userId, type, firstStep, {}, null);
     await client.query('COMMIT');
     await registerFlowInstance(session, userId);
     return session;
@@ -150,7 +152,7 @@ export async function resumeWorkflowForListing(
   const existing = await pool.query<WorkflowSessionRow>(
     `SELECT workflow_id, user_id, type, current_step, status, data, listing_id, created_at, updated_at
      FROM stays.workflow_sessions
-     WHERE user_id = $1 AND listing_id = $2 AND status <> 'Completed'
+     WHERE user_id = $1 AND listing_id = $2 AND status <> 'completed'
      ORDER BY updated_at DESC
      LIMIT 1`,
     [userId, listingId],
@@ -165,7 +167,7 @@ export async function resumeWorkflowForListing(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const session = await insertSession(client, userId, type, 'offering', {}, listingId);
+    const session = await insertSession(client, userId, type, stepsForType(type)[0] ?? 'place', {}, listingId);
     await client.query('COMMIT');
     await registerFlowInstance(session, userId);
     return session;
@@ -196,12 +198,12 @@ export async function processNextStep(
     if (!session) {
       throw new WorkflowValidationError('Workflow not found', 'INVALID_STEP');
     }
-    if (session.status === 'Completed') {
+    if (session.status === 'completed') {
       throw new WorkflowValidationError('Workflow already completed', 'INVALID_STEP');
     }
 
-    const currentNormalized = normalizeWorkflowStep(session.current_step);
-    const stepNormalized = normalizeWorkflowStep(step);
+    const currentNormalized = normalizeWorkflowStep(session.current_step, session.type);
+    const stepNormalized = normalizeWorkflowStep(step, session.type);
 
     if (stepNormalized !== currentNormalized) {
       throw new WorkflowValidationError(
@@ -232,11 +234,18 @@ export async function processNextStep(
         const progress = hasWorkflowProgress(activeData, session.current_step);
         if (progress || stepIndex(session.type, session.current_step) > 0) {
           await client.query(
-            `UPDATE stays.workflow_sessions SET status = 'Draft', data = $2::jsonb, updated_at = NOW()
+            `UPDATE stays.workflow_sessions SET status = 'draft', data = $2::jsonb, updated_at = NOW()
              WHERE workflow_id = $1`,
             [workflowId, JSON.stringify(activeData)],
           );
-          const fresh = await insertSession(client, userId, newType, 'offering', {}, null);
+          const fresh = await insertSession(
+            client,
+            userId,
+            newType,
+            stepsForType(newType)[0] ?? 'place',
+            {},
+            null,
+          );
           activeId = fresh.workflow_id;
           activeType = newType;
           activeData = {};
@@ -278,8 +287,8 @@ export async function processNextStep(
       if (switched) {
         await registerFlowInstance(synced, userId);
       }
-      const fromNode = mapWorkflowStepToFlowNode(activeType, stepNormalized, 'Draft');
-      const toNode = mapWorkflowStepToFlowNode(activeType, following ?? stepNormalized, 'Draft');
+      const fromNode = mapWorkflowStepToFlowNode(activeType, stepNormalized, 'draft');
+      const toNode = mapWorkflowStepToFlowNode(activeType, following ?? stepNormalized, 'draft');
       await awaitFlowMonitorSync(synced, {
         action: 'STEP_COMPLETED',
         fromNode,
@@ -292,7 +301,7 @@ export async function processNextStep(
         if (archived) {
           await awaitFlowMonitorSync(archived, {
             action: 'WORKFLOW_SUPERSEDED',
-            fromNode: mapWorkflowStepToFlowNode(archived.type, archived.current_step, 'Draft'),
+            fromNode: mapWorkflowStepToFlowNode(archived.type, archived.current_step, 'draft'),
             toNode: 'pick_offering',
             actorUserId: userId,
             actorRole: 'HOST',
@@ -304,7 +313,7 @@ export async function processNextStep(
     return {
       workflow_id: activeId,
       type: activeType,
-      status: 'Draft',
+      status: 'draft',
       completed_step: stepNormalized,
       next_step: following,
       current_step: following ?? stepNormalized,
@@ -337,7 +346,7 @@ export async function processBackStep(
     );
     const session = loaded.rows[0];
     if (!session) throw new WorkflowValidationError('Workflow not found', 'INVALID_STEP');
-    if (session.status === 'Completed') {
+    if (session.status === 'completed') {
       throw new WorkflowValidationError('Workflow already completed', 'INVALID_STEP');
     }
 
@@ -355,14 +364,14 @@ export async function processBackStep(
     if (synced) {
       await awaitFlowMonitorSync(synced, {
         action: 'STEP_BACK',
-        fromNode: mapWorkflowStepToFlowNode(session.type, session.current_step, 'Draft'),
-        toNode: mapWorkflowStepToFlowNode(session.type, previous, 'Draft'),
+        fromNode: mapWorkflowStepToFlowNode(session.type, session.current_step, 'draft'),
+        toNode: mapWorkflowStepToFlowNode(session.type, previous, 'draft'),
         actorUserId: userId,
         actorRole: 'HOST',
       }).catch(() => notifyFlowMonitor(synced, {
         action: 'STEP_BACK',
-        fromNode: mapWorkflowStepToFlowNode(session.type, session.current_step, 'Draft'),
-        toNode: mapWorkflowStepToFlowNode(session.type, previous, 'Draft'),
+        fromNode: mapWorkflowStepToFlowNode(session.type, session.current_step, 'draft'),
+        toNode: mapWorkflowStepToFlowNode(session.type, previous, 'draft'),
         actorUserId: userId,
         actorRole: 'HOST',
       }));
@@ -392,11 +401,11 @@ export async function syncWorkflowProgress(
     );
     const session = loaded.rows[0];
     if (!session) throw new WorkflowValidationError('Workflow not found', 'INVALID_STEP');
-    if (session.status === 'Completed') {
+    if (session.status === 'completed') {
       throw new WorkflowValidationError('Workflow already completed', 'INVALID_STEP');
     }
-    const currentNormalized = normalizeWorkflowStep(session.current_step);
-    const stepNormalized = normalizeWorkflowStep(step);
+    const currentNormalized = normalizeWorkflowStep(session.current_step, session.type);
+    const stepNormalized = normalizeWorkflowStep(step, session.type);
     if (stepNormalized !== currentNormalized) {
       throw new WorkflowValidationError(
         `Cannot save step "${step}" while on "${currentNormalized}"`,
@@ -467,16 +476,16 @@ export async function listUserWorkflows(userId: number): Promise<WorkflowInstanc
 export async function completeWorkflow(
   workflowId: string,
   userId: number,
-): Promise<{ workflow_id: string; listing_id: number; status: 'Completed' }> {
+): Promise<{ workflow_id: string; listing_id: number; status: 'completed' }> {
   const session = await getWorkflow(workflowId, userId);
   if (!session) throw new WorkflowValidationError('Workflow not found', 'INVALID_STEP');
-  if (session.status === 'Completed') {
-    return { workflow_id: workflowId, listing_id: session.listing_id!, status: 'Completed' };
+  if (session.status === 'completed') {
+    return { workflow_id: workflowId, listing_id: session.listing_id!, status: 'completed' };
   }
 
   const steps = stepsForType(session.type);
   const last = steps[steps.length - 1]!;
-  const currentNormalized = normalizeWorkflowStep(session.current_step);
+  const currentNormalized = normalizeWorkflowStep(session.current_step, session.type);
   if (currentNormalized !== last) {
     throw new WorkflowValidationError(
       `Complete step "${currentNormalized}" before publishing`,
@@ -503,12 +512,14 @@ export async function completeWorkflow(
     [session.listing_id, userId],
   );
 
+  await ensureOwnerMembership(session.listing_id, userId);
+
   // Same as POST /listings/:id/publish — first-time publishers must become hosts
   // so RequireHost does not lock them out of /host/* after publish.
   await pool.query('UPDATE stays.users SET is_host = true WHERE id = $1', [userId]);
 
   await pool.query(
-    `UPDATE stays.workflow_sessions SET status = 'Completed', updated_at = NOW() WHERE workflow_id = $1`,
+    `UPDATE stays.workflow_sessions SET status = 'completed', updated_at = NOW() WHERE workflow_id = $1`,
     [workflowId],
   );
 
@@ -516,13 +527,13 @@ export async function completeWorkflow(
   if (completed) {
     await awaitFlowMonitorSync(completed, {
       action: 'WORKFLOW_COMPLETED',
-      fromNode: mapWorkflowStepToFlowNode(session.type, session.current_step, 'Draft'),
+      fromNode: mapWorkflowStepToFlowNode(session.type, session.current_step, 'draft'),
       toNode: 'end_published',
       actorUserId: userId,
       actorRole: 'HOST',
     }).catch(() => notifyFlowMonitor(completed, {
       action: 'WORKFLOW_COMPLETED',
-      fromNode: mapWorkflowStepToFlowNode(session.type, session.current_step, 'Draft'),
+      fromNode: mapWorkflowStepToFlowNode(session.type, session.current_step, 'draft'),
       toNode: 'end_published',
       actorUserId: userId,
       actorRole: 'HOST',
@@ -530,5 +541,5 @@ export async function completeWorkflow(
     onListingPublished(session.listing_id, session.type, userId, workflowId);
   }
 
-  return { workflow_id: workflowId, listing_id: session.listing_id, status: 'Completed' };
+  return { workflow_id: workflowId, listing_id: session.listing_id, status: 'completed' };
 }

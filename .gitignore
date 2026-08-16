@@ -69,6 +69,7 @@ web_modules/
 # dotenv environment variable files
 .env
 .env.*
+.env.backup-*
 !.env.example
 .env.local
 

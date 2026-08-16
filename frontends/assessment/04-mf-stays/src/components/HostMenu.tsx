@@ -22,16 +22,25 @@ export function HostMenu() {
           <span className="site-nav__dot" aria-label={`${unread} اعلان جدید`} />
         )}
       </Link>
+      <Link to="/host/today" role="menuitem">
+        امروز
+      </Link>
       <Link to="/host/listings" role="menuitem">
         {m.nav.myListings}
       </Link>
-      <Link to="/host/new-listing?demo=1" role="menuitem">
+      <Link to="/host/calendar" role="menuitem">
+        تقویم
+      </Link>
+      <Link to="/host/messages" role="menuitem">
+        پیام‌ها
+      </Link>
+      <Link to="/host/become/stay" role="menuitem">
         {m.nav.newHome}
       </Link>
-      <Link to="/host/new-listing?demo=1" role="menuitem">
+      <Link to="/host/become/experience" role="menuitem">
         {m.nav.newExperience}
       </Link>
-      <Link to="/host/new-listing?demo=1" role="menuitem">
+      <Link to="/host/become/service" role="menuitem">
         {m.nav.newService}
       </Link>
     </NavFlyout>

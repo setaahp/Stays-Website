@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict VtvyMnYoHFkWEdXFeeZFMe0C5JuGNlQHAa7y7gVdsylCuMWFcOfIFJ5iG15nDrV
+\restrict 9NAPOgViBaygViBSViNdxuI31f0QPWuMDfVVE7rnRAg5sTe3EpcFLZd7fuB8A3e
 
 -- Dumped from database version 16.14
 -- Dumped by pg_dump version 16.14
@@ -19,10 +19,40 @@ SET client_min_messages = warning;
 SET row_security = off;
 
 --
--- Name: stays; Type: SCHEMA; Schema: -; Owner: -
+-- Name: stays; Type: SCHEMA; Schema: -; Owner: postgres
 --
 
 CREATE SCHEMA stays;
+
+
+ALTER SCHEMA stays OWNER TO postgres;
+
+--
+-- Name: btree_gist; Type: EXTENSION; Schema: -; Owner: -
+--
+
+CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA public;
+
+
+--
+-- Name: EXTENSION btree_gist; Type: COMMENT; Schema: -; Owner: 
+--
+
+COMMENT ON EXTENSION btree_gist IS 'support for indexing common datatypes in GiST';
+
+
+--
+-- Name: pgcrypto; Type: EXTENSION; Schema: -; Owner: -
+--
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;
+
+
+--
+-- Name: EXTENSION pgcrypto; Type: COMMENT; Schema: -; Owner: 
+--
+
+COMMENT ON EXTENSION pgcrypto IS 'cryptographic functions';
 
 
 SET default_tablespace = '';
@@ -30,7 +60,7 @@ SET default_tablespace = '';
 SET default_table_access_method = heap;
 
 --
--- Name: booking_locks; Type: TABLE; Schema: stays; Owner: -
+-- Name: booking_locks; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.booking_locks (
@@ -45,8 +75,10 @@ CREATE TABLE stays.booking_locks (
 );
 
 
+ALTER TABLE stays.booking_locks OWNER TO postgres;
+
 --
--- Name: booking_locks_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: booking_locks_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.booking_locks_id_seq
@@ -58,15 +90,17 @@ CREATE SEQUENCE stays.booking_locks_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.booking_locks_id_seq OWNER TO postgres;
+
 --
--- Name: booking_locks_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: booking_locks_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.booking_locks_id_seq OWNED BY stays.booking_locks.id;
 
 
 --
--- Name: bookings; Type: TABLE; Schema: stays; Owner: -
+-- Name: bookings; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.bookings (
@@ -111,8 +145,10 @@ CREATE TABLE stays.bookings (
 );
 
 
+ALTER TABLE stays.bookings OWNER TO postgres;
+
 --
--- Name: bookings_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: bookings_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.bookings_id_seq
@@ -124,15 +160,17 @@ CREATE SEQUENCE stays.bookings_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.bookings_id_seq OWNER TO postgres;
+
 --
--- Name: bookings_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: bookings_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.bookings_id_seq OWNED BY stays.bookings.id;
 
 
 --
--- Name: cohost_invites; Type: TABLE; Schema: stays; Owner: -
+-- Name: cohost_invites; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.cohost_invites (
@@ -151,8 +189,10 @@ CREATE TABLE stays.cohost_invites (
 );
 
 
+ALTER TABLE stays.cohost_invites OWNER TO postgres;
+
 --
--- Name: cohost_invites_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: cohost_invites_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.cohost_invites_id_seq
@@ -164,15 +204,17 @@ CREATE SEQUENCE stays.cohost_invites_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.cohost_invites_id_seq OWNER TO postgres;
+
 --
--- Name: cohost_invites_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: cohost_invites_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.cohost_invites_id_seq OWNED BY stays.cohost_invites.id;
 
 
 --
--- Name: flow_process_registry; Type: TABLE; Schema: stays; Owner: -
+-- Name: flow_process_registry; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.flow_process_registry (
@@ -186,8 +228,10 @@ CREATE TABLE stays.flow_process_registry (
 );
 
 
+ALTER TABLE stays.flow_process_registry OWNER TO postgres;
+
 --
--- Name: gift_cards; Type: TABLE; Schema: stays; Owner: -
+-- Name: gift_cards; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.gift_cards (
@@ -200,8 +244,10 @@ CREATE TABLE stays.gift_cards (
 );
 
 
+ALTER TABLE stays.gift_cards OWNER TO postgres;
+
 --
--- Name: gift_cards_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: gift_cards_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.gift_cards_id_seq
@@ -213,15 +259,17 @@ CREATE SEQUENCE stays.gift_cards_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.gift_cards_id_seq OWNER TO postgres;
+
 --
--- Name: gift_cards_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: gift_cards_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.gift_cards_id_seq OWNED BY stays.gift_cards.id;
 
 
 --
--- Name: guest_reviews; Type: TABLE; Schema: stays; Owner: -
+-- Name: guest_reviews; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.guest_reviews (
@@ -243,8 +291,10 @@ CREATE TABLE stays.guest_reviews (
 );
 
 
+ALTER TABLE stays.guest_reviews OWNER TO postgres;
+
 --
--- Name: guest_reviews_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: guest_reviews_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.guest_reviews_id_seq
@@ -256,15 +306,17 @@ CREATE SEQUENCE stays.guest_reviews_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.guest_reviews_id_seq OWNER TO postgres;
+
 --
--- Name: guest_reviews_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: guest_reviews_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.guest_reviews_id_seq OWNED BY stays.guest_reviews.id;
 
 
 --
--- Name: listing_calendar_days; Type: TABLE; Schema: stays; Owner: -
+-- Name: listing_calendar_days; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.listing_calendar_days (
@@ -282,8 +334,10 @@ CREATE TABLE stays.listing_calendar_days (
 );
 
 
+ALTER TABLE stays.listing_calendar_days OWNER TO postgres;
+
 --
--- Name: listing_calendar_days_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: listing_calendar_days_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.listing_calendar_days_id_seq
@@ -294,15 +348,17 @@ CREATE SEQUENCE stays.listing_calendar_days_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.listing_calendar_days_id_seq OWNER TO postgres;
+
 --
--- Name: listing_calendar_days_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: listing_calendar_days_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.listing_calendar_days_id_seq OWNED BY stays.listing_calendar_days.id;
 
 
 --
--- Name: listing_members; Type: TABLE; Schema: stays; Owner: -
+-- Name: listing_members; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.listing_members (
@@ -318,8 +374,10 @@ CREATE TABLE stays.listing_members (
 );
 
 
+ALTER TABLE stays.listing_members OWNER TO postgres;
+
 --
--- Name: listing_members_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: listing_members_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.listing_members_id_seq
@@ -331,15 +389,17 @@ CREATE SEQUENCE stays.listing_members_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.listing_members_id_seq OWNER TO postgres;
+
 --
--- Name: listing_members_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: listing_members_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.listing_members_id_seq OWNED BY stays.listing_members.id;
 
 
 --
--- Name: listing_sessions; Type: TABLE; Schema: stays; Owner: -
+-- Name: listing_sessions; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.listing_sessions (
@@ -357,8 +417,10 @@ CREATE TABLE stays.listing_sessions (
 );
 
 
+ALTER TABLE stays.listing_sessions OWNER TO postgres;
+
 --
--- Name: listing_sessions_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: listing_sessions_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.listing_sessions_id_seq
@@ -370,15 +432,17 @@ CREATE SEQUENCE stays.listing_sessions_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.listing_sessions_id_seq OWNER TO postgres;
+
 --
--- Name: listing_sessions_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: listing_sessions_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.listing_sessions_id_seq OWNED BY stays.listing_sessions.id;
 
 
 --
--- Name: listing_views; Type: TABLE; Schema: stays; Owner: -
+-- Name: listing_views; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.listing_views (
@@ -390,8 +454,10 @@ CREATE TABLE stays.listing_views (
 );
 
 
+ALTER TABLE stays.listing_views OWNER TO postgres;
+
 --
--- Name: listing_views_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: listing_views_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.listing_views_id_seq
@@ -402,15 +468,17 @@ CREATE SEQUENCE stays.listing_views_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.listing_views_id_seq OWNER TO postgres;
+
 --
--- Name: listing_views_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: listing_views_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.listing_views_id_seq OWNED BY stays.listing_views.id;
 
 
 --
--- Name: listings; Type: TABLE; Schema: stays; Owner: -
+-- Name: listings; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.listings (
@@ -478,8 +546,10 @@ CREATE TABLE stays.listings (
 );
 
 
+ALTER TABLE stays.listings OWNER TO postgres;
+
 --
--- Name: listings_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: listings_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.listings_id_seq
@@ -491,15 +561,17 @@ CREATE SEQUENCE stays.listings_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.listings_id_seq OWNER TO postgres;
+
 --
--- Name: listings_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: listings_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.listings_id_seq OWNED BY stays.listings.id;
 
 
 --
--- Name: message_typing; Type: TABLE; Schema: stays; Owner: -
+-- Name: message_typing; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.message_typing (
@@ -510,8 +582,10 @@ CREATE TABLE stays.message_typing (
 );
 
 
+ALTER TABLE stays.message_typing OWNER TO postgres;
+
 --
--- Name: messages; Type: TABLE; Schema: stays; Owner: -
+-- Name: messages; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.messages (
@@ -531,8 +605,10 @@ CREATE TABLE stays.messages (
 );
 
 
+ALTER TABLE stays.messages OWNER TO postgres;
+
 --
--- Name: messages_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: messages_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.messages_id_seq
@@ -544,15 +620,17 @@ CREATE SEQUENCE stays.messages_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.messages_id_seq OWNER TO postgres;
+
 --
--- Name: messages_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: messages_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.messages_id_seq OWNED BY stays.messages.id;
 
 
 --
--- Name: notifications; Type: TABLE; Schema: stays; Owner: -
+-- Name: notifications; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.notifications (
@@ -567,8 +645,10 @@ CREATE TABLE stays.notifications (
 );
 
 
+ALTER TABLE stays.notifications OWNER TO postgres;
+
 --
--- Name: notifications_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: notifications_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.notifications_id_seq
@@ -580,15 +660,17 @@ CREATE SEQUENCE stays.notifications_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.notifications_id_seq OWNER TO postgres;
+
 --
--- Name: notifications_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: notifications_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.notifications_id_seq OWNED BY stays.notifications.id;
 
 
 --
--- Name: payments; Type: TABLE; Schema: stays; Owner: -
+-- Name: payments; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.payments (
@@ -610,8 +692,10 @@ CREATE TABLE stays.payments (
 );
 
 
+ALTER TABLE stays.payments OWNER TO postgres;
+
 --
--- Name: payments_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: payments_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.payments_id_seq
@@ -622,15 +706,17 @@ CREATE SEQUENCE stays.payments_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.payments_id_seq OWNER TO postgres;
+
 --
--- Name: payments_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: payments_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.payments_id_seq OWNED BY stays.payments.id;
 
 
 --
--- Name: payouts; Type: TABLE; Schema: stays; Owner: -
+-- Name: payouts; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.payouts (
@@ -650,8 +736,10 @@ CREATE TABLE stays.payouts (
 );
 
 
+ALTER TABLE stays.payouts OWNER TO postgres;
+
 --
--- Name: payouts_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: payouts_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.payouts_id_seq
@@ -663,15 +751,17 @@ CREATE SEQUENCE stays.payouts_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.payouts_id_seq OWNER TO postgres;
+
 --
--- Name: payouts_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: payouts_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.payouts_id_seq OWNED BY stays.payouts.id;
 
 
 --
--- Name: platform_settings; Type: TABLE; Schema: stays; Owner: -
+-- Name: platform_settings; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.platform_settings (
@@ -681,8 +771,10 @@ CREATE TABLE stays.platform_settings (
 );
 
 
+ALTER TABLE stays.platform_settings OWNER TO postgres;
+
 --
--- Name: preapprovals; Type: TABLE; Schema: stays; Owner: -
+-- Name: preapprovals; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.preapprovals (
@@ -704,8 +796,10 @@ CREATE TABLE stays.preapprovals (
 );
 
 
+ALTER TABLE stays.preapprovals OWNER TO postgres;
+
 --
--- Name: preapprovals_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: preapprovals_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.preapprovals_id_seq
@@ -717,15 +811,17 @@ CREATE SEQUENCE stays.preapprovals_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.preapprovals_id_seq OWNER TO postgres;
+
 --
--- Name: preapprovals_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: preapprovals_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.preapprovals_id_seq OWNED BY stays.preapprovals.id;
 
 
 --
--- Name: refunds; Type: TABLE; Schema: stays; Owner: -
+-- Name: refunds; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.refunds (
@@ -744,8 +840,10 @@ CREATE TABLE stays.refunds (
 );
 
 
+ALTER TABLE stays.refunds OWNER TO postgres;
+
 --
--- Name: refunds_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: refunds_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.refunds_id_seq
@@ -756,15 +854,17 @@ CREATE SEQUENCE stays.refunds_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.refunds_id_seq OWNER TO postgres;
+
 --
--- Name: refunds_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: refunds_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.refunds_id_seq OWNED BY stays.refunds.id;
 
 
 --
--- Name: reviews; Type: TABLE; Schema: stays; Owner: -
+-- Name: reviews; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.reviews (
@@ -789,8 +889,10 @@ CREATE TABLE stays.reviews (
 );
 
 
+ALTER TABLE stays.reviews OWNER TO postgres;
+
 --
--- Name: reviews_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: reviews_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.reviews_id_seq
@@ -802,15 +904,17 @@ CREATE SEQUENCE stays.reviews_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.reviews_id_seq OWNER TO postgres;
+
 --
--- Name: reviews_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: reviews_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.reviews_id_seq OWNED BY stays.reviews.id;
 
 
 --
--- Name: users; Type: TABLE; Schema: stays; Owner: -
+-- Name: users; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.users (
@@ -845,8 +949,10 @@ CREATE TABLE stays.users (
 );
 
 
+ALTER TABLE stays.users OWNER TO postgres;
+
 --
--- Name: users_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: users_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.users_id_seq
@@ -858,15 +964,17 @@ CREATE SEQUENCE stays.users_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.users_id_seq OWNER TO postgres;
+
 --
--- Name: users_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: users_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.users_id_seq OWNED BY stays.users.id;
 
 
 --
--- Name: wishlist_collection_items; Type: TABLE; Schema: stays; Owner: -
+-- Name: wishlist_collection_items; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.wishlist_collection_items (
@@ -876,8 +984,10 @@ CREATE TABLE stays.wishlist_collection_items (
 );
 
 
+ALTER TABLE stays.wishlist_collection_items OWNER TO postgres;
+
 --
--- Name: wishlist_collections; Type: TABLE; Schema: stays; Owner: -
+-- Name: wishlist_collections; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.wishlist_collections (
@@ -889,8 +999,10 @@ CREATE TABLE stays.wishlist_collections (
 );
 
 
+ALTER TABLE stays.wishlist_collections OWNER TO postgres;
+
 --
--- Name: wishlist_collections_id_seq; Type: SEQUENCE; Schema: stays; Owner: -
+-- Name: wishlist_collections_id_seq; Type: SEQUENCE; Schema: stays; Owner: postgres
 --
 
 CREATE SEQUENCE stays.wishlist_collections_id_seq
@@ -902,15 +1014,17 @@ CREATE SEQUENCE stays.wishlist_collections_id_seq
     CACHE 1;
 
 
+ALTER SEQUENCE stays.wishlist_collections_id_seq OWNER TO postgres;
+
 --
--- Name: wishlist_collections_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: -
+-- Name: wishlist_collections_id_seq; Type: SEQUENCE OWNED BY; Schema: stays; Owner: postgres
 --
 
 ALTER SEQUENCE stays.wishlist_collections_id_seq OWNED BY stays.wishlist_collections.id;
 
 
 --
--- Name: workflow_sessions; Type: TABLE; Schema: stays; Owner: -
+-- Name: workflow_sessions; Type: TABLE; Schema: stays; Owner: postgres
 --
 
 CREATE TABLE stays.workflow_sessions (
@@ -928,141 +1042,143 @@ CREATE TABLE stays.workflow_sessions (
 );
 
 
+ALTER TABLE stays.workflow_sessions OWNER TO postgres;
+
 --
--- Name: booking_locks id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: booking_locks id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.booking_locks ALTER COLUMN id SET DEFAULT nextval('stays.booking_locks_id_seq'::regclass);
 
 
 --
--- Name: bookings id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: bookings id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.bookings ALTER COLUMN id SET DEFAULT nextval('stays.bookings_id_seq'::regclass);
 
 
 --
--- Name: cohost_invites id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: cohost_invites id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.cohost_invites ALTER COLUMN id SET DEFAULT nextval('stays.cohost_invites_id_seq'::regclass);
 
 
 --
--- Name: gift_cards id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: gift_cards id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.gift_cards ALTER COLUMN id SET DEFAULT nextval('stays.gift_cards_id_seq'::regclass);
 
 
 --
--- Name: guest_reviews id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: guest_reviews id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.guest_reviews ALTER COLUMN id SET DEFAULT nextval('stays.guest_reviews_id_seq'::regclass);
 
 
 --
--- Name: listing_calendar_days id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: listing_calendar_days id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listing_calendar_days ALTER COLUMN id SET DEFAULT nextval('stays.listing_calendar_days_id_seq'::regclass);
 
 
 --
--- Name: listing_members id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: listing_members id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listing_members ALTER COLUMN id SET DEFAULT nextval('stays.listing_members_id_seq'::regclass);
 
 
 --
--- Name: listing_sessions id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: listing_sessions id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listing_sessions ALTER COLUMN id SET DEFAULT nextval('stays.listing_sessions_id_seq'::regclass);
 
 
 --
--- Name: listing_views id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: listing_views id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listing_views ALTER COLUMN id SET DEFAULT nextval('stays.listing_views_id_seq'::regclass);
 
 
 --
--- Name: listings id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: listings id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listings ALTER COLUMN id SET DEFAULT nextval('stays.listings_id_seq'::regclass);
 
 
 --
--- Name: messages id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: messages id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.messages ALTER COLUMN id SET DEFAULT nextval('stays.messages_id_seq'::regclass);
 
 
 --
--- Name: notifications id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: notifications id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.notifications ALTER COLUMN id SET DEFAULT nextval('stays.notifications_id_seq'::regclass);
 
 
 --
--- Name: payments id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: payments id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.payments ALTER COLUMN id SET DEFAULT nextval('stays.payments_id_seq'::regclass);
 
 
 --
--- Name: payouts id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: payouts id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.payouts ALTER COLUMN id SET DEFAULT nextval('stays.payouts_id_seq'::regclass);
 
 
 --
--- Name: preapprovals id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: preapprovals id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.preapprovals ALTER COLUMN id SET DEFAULT nextval('stays.preapprovals_id_seq'::regclass);
 
 
 --
--- Name: refunds id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: refunds id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.refunds ALTER COLUMN id SET DEFAULT nextval('stays.refunds_id_seq'::regclass);
 
 
 --
--- Name: reviews id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: reviews id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.reviews ALTER COLUMN id SET DEFAULT nextval('stays.reviews_id_seq'::regclass);
 
 
 --
--- Name: users id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: users id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.users ALTER COLUMN id SET DEFAULT nextval('stays.users_id_seq'::regclass);
 
 
 --
--- Name: wishlist_collections id; Type: DEFAULT; Schema: stays; Owner: -
+-- Name: wishlist_collections id; Type: DEFAULT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.wishlist_collections ALTER COLUMN id SET DEFAULT nextval('stays.wishlist_collections_id_seq'::regclass);
 
 
 --
--- Name: booking_locks booking_locks_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: booking_locks booking_locks_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.booking_locks
@@ -1070,7 +1186,7 @@ ALTER TABLE ONLY stays.booking_locks
 
 
 --
--- Name: bookings bookings_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: bookings bookings_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.bookings
@@ -1078,7 +1194,7 @@ ALTER TABLE ONLY stays.bookings
 
 
 --
--- Name: bookings bookings_stay_no_overlap; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: bookings bookings_stay_no_overlap; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.bookings
@@ -1086,7 +1202,7 @@ ALTER TABLE ONLY stays.bookings
 
 
 --
--- Name: cohost_invites cohost_invites_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: cohost_invites cohost_invites_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.cohost_invites
@@ -1094,7 +1210,7 @@ ALTER TABLE ONLY stays.cohost_invites
 
 
 --
--- Name: flow_process_registry flow_process_registry_flow_key_subject_type_subject_id_key; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: flow_process_registry flow_process_registry_flow_key_subject_type_subject_id_key; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.flow_process_registry
@@ -1102,7 +1218,7 @@ ALTER TABLE ONLY stays.flow_process_registry
 
 
 --
--- Name: flow_process_registry flow_process_registry_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: flow_process_registry flow_process_registry_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.flow_process_registry
@@ -1110,7 +1226,7 @@ ALTER TABLE ONLY stays.flow_process_registry
 
 
 --
--- Name: gift_cards gift_cards_code_key; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: gift_cards gift_cards_code_key; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.gift_cards
@@ -1118,7 +1234,7 @@ ALTER TABLE ONLY stays.gift_cards
 
 
 --
--- Name: gift_cards gift_cards_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: gift_cards gift_cards_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.gift_cards
@@ -1126,7 +1242,7 @@ ALTER TABLE ONLY stays.gift_cards
 
 
 --
--- Name: guest_reviews guest_reviews_booking_id_key; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: guest_reviews guest_reviews_booking_id_key; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.guest_reviews
@@ -1134,7 +1250,7 @@ ALTER TABLE ONLY stays.guest_reviews
 
 
 --
--- Name: guest_reviews guest_reviews_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: guest_reviews guest_reviews_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.guest_reviews
@@ -1142,7 +1258,7 @@ ALTER TABLE ONLY stays.guest_reviews
 
 
 --
--- Name: listing_calendar_days listing_calendar_days_listing_day_key; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: listing_calendar_days listing_calendar_days_listing_day_key; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listing_calendar_days
@@ -1150,7 +1266,7 @@ ALTER TABLE ONLY stays.listing_calendar_days
 
 
 --
--- Name: listing_calendar_days listing_calendar_days_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: listing_calendar_days listing_calendar_days_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listing_calendar_days
@@ -1158,7 +1274,7 @@ ALTER TABLE ONLY stays.listing_calendar_days
 
 
 --
--- Name: listing_members listing_members_listing_user_key; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: listing_members listing_members_listing_user_key; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listing_members
@@ -1166,7 +1282,7 @@ ALTER TABLE ONLY stays.listing_members
 
 
 --
--- Name: listing_members listing_members_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: listing_members listing_members_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listing_members
@@ -1174,7 +1290,7 @@ ALTER TABLE ONLY stays.listing_members
 
 
 --
--- Name: listing_sessions listing_sessions_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: listing_sessions listing_sessions_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listing_sessions
@@ -1182,7 +1298,7 @@ ALTER TABLE ONLY stays.listing_sessions
 
 
 --
--- Name: listing_views listing_views_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: listing_views listing_views_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listing_views
@@ -1190,7 +1306,7 @@ ALTER TABLE ONLY stays.listing_views
 
 
 --
--- Name: listings listings_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: listings listings_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listings
@@ -1198,7 +1314,7 @@ ALTER TABLE ONLY stays.listings
 
 
 --
--- Name: message_typing message_typing_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: message_typing message_typing_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.message_typing
@@ -1206,7 +1322,7 @@ ALTER TABLE ONLY stays.message_typing
 
 
 --
--- Name: messages messages_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: messages messages_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.messages
@@ -1214,7 +1330,7 @@ ALTER TABLE ONLY stays.messages
 
 
 --
--- Name: notifications notifications_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: notifications notifications_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.notifications
@@ -1222,7 +1338,7 @@ ALTER TABLE ONLY stays.notifications
 
 
 --
--- Name: payments payments_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: payments payments_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.payments
@@ -1230,7 +1346,7 @@ ALTER TABLE ONLY stays.payments
 
 
 --
--- Name: payouts payouts_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: payouts payouts_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.payouts
@@ -1238,7 +1354,7 @@ ALTER TABLE ONLY stays.payouts
 
 
 --
--- Name: platform_settings platform_settings_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: platform_settings platform_settings_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.platform_settings
@@ -1246,7 +1362,7 @@ ALTER TABLE ONLY stays.platform_settings
 
 
 --
--- Name: preapprovals preapprovals_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: preapprovals preapprovals_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.preapprovals
@@ -1254,7 +1370,7 @@ ALTER TABLE ONLY stays.preapprovals
 
 
 --
--- Name: refunds refunds_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: refunds refunds_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.refunds
@@ -1262,7 +1378,7 @@ ALTER TABLE ONLY stays.refunds
 
 
 --
--- Name: reviews reviews_booking_id_key; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: reviews reviews_booking_id_key; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.reviews
@@ -1270,7 +1386,7 @@ ALTER TABLE ONLY stays.reviews
 
 
 --
--- Name: reviews reviews_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: reviews reviews_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.reviews
@@ -1278,7 +1394,7 @@ ALTER TABLE ONLY stays.reviews
 
 
 --
--- Name: users users_email_key; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: users users_email_key; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.users
@@ -1286,7 +1402,7 @@ ALTER TABLE ONLY stays.users
 
 
 --
--- Name: users users_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: users users_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.users
@@ -1294,7 +1410,7 @@ ALTER TABLE ONLY stays.users
 
 
 --
--- Name: wishlist_collection_items wishlist_collection_items_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: wishlist_collection_items wishlist_collection_items_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.wishlist_collection_items
@@ -1302,7 +1418,7 @@ ALTER TABLE ONLY stays.wishlist_collection_items
 
 
 --
--- Name: wishlist_collections wishlist_collections_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: wishlist_collections wishlist_collections_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.wishlist_collections
@@ -1310,7 +1426,7 @@ ALTER TABLE ONLY stays.wishlist_collections
 
 
 --
--- Name: wishlist_collections wishlist_collections_user_id_name_key; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: wishlist_collections wishlist_collections_user_id_name_key; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.wishlist_collections
@@ -1318,7 +1434,7 @@ ALTER TABLE ONLY stays.wishlist_collections
 
 
 --
--- Name: workflow_sessions workflow_sessions_pkey; Type: CONSTRAINT; Schema: stays; Owner: -
+-- Name: workflow_sessions workflow_sessions_pkey; Type: CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.workflow_sessions
@@ -1326,455 +1442,455 @@ ALTER TABLE ONLY stays.workflow_sessions
 
 
 --
--- Name: idx_booking_locks_active; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_booking_locks_active; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_booking_locks_active ON stays.booking_locks USING btree (listing_id, check_in, check_out);
 
 
 --
--- Name: idx_booking_locks_expires; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_booking_locks_expires; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_booking_locks_expires ON stays.booking_locks USING btree (expires_at);
 
 
 --
--- Name: idx_booking_locks_listing; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_booking_locks_listing; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_booking_locks_listing ON stays.booking_locks USING btree (listing_id, expires_at);
 
 
 --
--- Name: idx_bookings_amends; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_bookings_amends; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_bookings_amends ON stays.bookings USING btree (amends_booking_id) WHERE (amends_booking_id IS NOT NULL);
 
 
 --
--- Name: idx_bookings_approval_deadline; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_bookings_approval_deadline; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_bookings_approval_deadline ON stays.bookings USING btree (approval_deadline) WHERE (approval_deadline IS NOT NULL);
 
 
 --
--- Name: idx_bookings_dates; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_bookings_dates; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_bookings_dates ON stays.bookings USING btree (listing_id, check_in, check_out);
 
 
 --
--- Name: idx_bookings_guest; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_bookings_guest; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_bookings_guest ON stays.bookings USING btree (guest_id);
 
 
 --
--- Name: idx_bookings_guest_status; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_bookings_guest_status; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_bookings_guest_status ON stays.bookings USING btree (guest_id, status);
 
 
 --
--- Name: idx_bookings_listing; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_bookings_listing; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_bookings_listing ON stays.bookings USING btree (listing_id);
 
 
 --
--- Name: idx_bookings_listing_status; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_bookings_listing_status; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_bookings_listing_status ON stays.bookings USING btree (listing_id, status);
 
 
 --
--- Name: idx_bookings_payment_deadline; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_bookings_payment_deadline; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_bookings_payment_deadline ON stays.bookings USING btree (payment_deadline) WHERE (payment_deadline IS NOT NULL);
 
 
 --
--- Name: idx_bookings_qr_token; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_bookings_qr_token; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE UNIQUE INDEX idx_bookings_qr_token ON stays.bookings USING btree (qr_token) WHERE (qr_token IS NOT NULL);
 
 
 --
--- Name: idx_bookings_source; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_bookings_source; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_bookings_source ON stays.bookings USING btree (booking_source);
 
 
 --
--- Name: idx_bookings_status; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_bookings_status; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_bookings_status ON stays.bookings USING btree (status);
 
 
 --
--- Name: idx_cohost_invites_host; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_cohost_invites_host; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_cohost_invites_host ON stays.cohost_invites USING btree (host_id, created_at DESC);
 
 
 --
--- Name: idx_cohost_invites_pending; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_cohost_invites_pending; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE UNIQUE INDEX idx_cohost_invites_pending ON stays.cohost_invites USING btree (listing_id, lower((email)::text), role) WHERE ((status)::text = ANY ((ARRAY['sent'::character varying, 'pending'::character varying])::text[]));
 
 
 --
--- Name: idx_cohost_invites_token; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_cohost_invites_token; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE UNIQUE INDEX idx_cohost_invites_token ON stays.cohost_invites USING btree (token);
 
 
 --
--- Name: idx_flow_process_registry_subject; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_flow_process_registry_subject; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_flow_process_registry_subject ON stays.flow_process_registry USING btree (subject_type, subject_id);
 
 
 --
--- Name: idx_guest_reviews_guest; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_guest_reviews_guest; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_guest_reviews_guest ON stays.guest_reviews USING btree (guest_id, created_at DESC);
 
 
 --
--- Name: idx_listing_calendar_days_lookup; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listing_calendar_days_lookup; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_listing_calendar_days_lookup ON stays.listing_calendar_days USING btree (listing_id, availability, day);
 
 
 --
--- Name: idx_listing_members_listing; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listing_members_listing; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_listing_members_listing ON stays.listing_members USING btree (listing_id);
 
 
 --
--- Name: idx_listing_members_user; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listing_members_user; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_listing_members_user ON stays.listing_members USING btree (user_id);
 
 
 --
--- Name: idx_listing_sessions_listing; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listing_sessions_listing; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_listing_sessions_listing ON stays.listing_sessions USING btree (listing_id, starts_at);
 
 
 --
--- Name: idx_listing_sessions_listing_starts; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listing_sessions_listing_starts; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE UNIQUE INDEX idx_listing_sessions_listing_starts ON stays.listing_sessions USING btree (listing_id, starts_at);
 
 
 --
--- Name: idx_listing_views_created; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listing_views_created; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_listing_views_created ON stays.listing_views USING btree (created_at);
 
 
 --
--- Name: idx_listing_views_listing_created; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listing_views_listing_created; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_listing_views_listing_created ON stays.listing_views USING btree (listing_id, created_at DESC);
 
 
 --
--- Name: idx_listings_amenities_gin; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listings_amenities_gin; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_listings_amenities_gin ON stays.listings USING gin (amenities);
 
 
 --
--- Name: idx_listings_city; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listings_city; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_listings_city ON stays.listings USING btree (city);
 
 
 --
--- Name: idx_listings_city_country; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listings_city_country; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_listings_city_country ON stays.listings USING btree (city, country);
 
 
 --
--- Name: idx_listings_geo; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listings_geo; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_listings_geo ON stays.listings USING btree (latitude, longitude);
 
 
 --
--- Name: idx_listings_host; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listings_host; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_listings_host ON stays.listings USING btree (host_id);
 
 
 --
--- Name: idx_listings_ical_export_token; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listings_ical_export_token; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE UNIQUE INDEX idx_listings_ical_export_token ON stays.listings USING btree (ical_export_token) WHERE (ical_export_token IS NOT NULL);
 
 
 --
--- Name: idx_listings_instant_book; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listings_instant_book; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_listings_instant_book ON stays.listings USING btree (instant_book) WHERE (instant_book = true);
 
 
 --
--- Name: idx_listings_listing_status; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listings_listing_status; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_listings_listing_status ON stays.listings USING btree (listing_status) WHERE ((listing_status)::text <> 'deleted'::text);
 
 
 --
--- Name: idx_listings_offering_type; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listings_offering_type; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_listings_offering_type ON stays.listings USING btree (offering_type);
 
 
 --
--- Name: idx_listings_price; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listings_price; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_listings_price ON stays.listings USING btree (price_per_night);
 
 
 --
--- Name: idx_listings_property_type; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listings_property_type; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_listings_property_type ON stays.listings USING btree (property_type);
 
 
 --
--- Name: idx_listings_room_type; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_listings_room_type; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_listings_room_type ON stays.listings USING btree (room_type);
 
 
 --
--- Name: idx_messages_listing; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_messages_listing; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_messages_listing ON stays.messages USING btree (listing_id, created_at);
 
 
 --
--- Name: idx_messages_participants; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_messages_participants; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_messages_participants ON stays.messages USING btree (listing_id, sender_id, recipient_id);
 
 
 --
--- Name: idx_messages_recipient_unread; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_messages_recipient_unread; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_messages_recipient_unread ON stays.messages USING btree (recipient_id, created_at DESC) WHERE (read_at IS NULL);
 
 
 --
--- Name: idx_notifications_booking; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_notifications_booking; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_notifications_booking ON stays.notifications USING btree (((payload ->> 'booking_id'::text)));
 
 
 --
--- Name: idx_notifications_user; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_notifications_user; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_notifications_user ON stays.notifications USING btree (user_id, read, created_at DESC);
 
 
 --
--- Name: idx_payments_booking; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_payments_booking; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_payments_booking ON stays.payments USING btree (booking_id);
 
 
 --
--- Name: idx_payments_provider_payment_id; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_payments_provider_payment_id; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE UNIQUE INDEX idx_payments_provider_payment_id ON stays.payments USING btree (provider_payment_id) WHERE (provider_payment_id IS NOT NULL);
 
 
 --
--- Name: idx_payouts_booking; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_payouts_booking; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_payouts_booking ON stays.payouts USING btree (booking_id) WHERE (booking_id IS NOT NULL);
 
 
 --
--- Name: idx_payouts_host_paid; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_payouts_host_paid; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_payouts_host_paid ON stays.payouts USING btree (host_id, paid_at DESC NULLS LAST);
 
 
 --
--- Name: idx_payouts_stripe_transfer_id; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_payouts_stripe_transfer_id; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE UNIQUE INDEX idx_payouts_stripe_transfer_id ON stays.payouts USING btree (stripe_transfer_id) WHERE (stripe_transfer_id IS NOT NULL);
 
 
 --
--- Name: idx_preapprovals_guest; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_preapprovals_guest; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_preapprovals_guest ON stays.preapprovals USING btree (guest_id, status, expires_at);
 
 
 --
--- Name: idx_preapprovals_listing; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_preapprovals_listing; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_preapprovals_listing ON stays.preapprovals USING btree (listing_id, status);
 
 
 --
--- Name: idx_refunds_booking; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_refunds_booking; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_refunds_booking ON stays.refunds USING btree (booking_id);
 
 
 --
--- Name: idx_refunds_payment; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_refunds_payment; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_refunds_payment ON stays.refunds USING btree (payment_id);
 
 
 --
--- Name: idx_refunds_provider_refund_id; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_refunds_provider_refund_id; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE UNIQUE INDEX idx_refunds_provider_refund_id ON stays.refunds USING btree (provider_refund_id) WHERE (provider_refund_id IS NOT NULL);
 
 
 --
--- Name: idx_reviews_moderation; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_reviews_moderation; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_reviews_moderation ON stays.reviews USING btree (listing_id, moderation_status);
 
 
 --
--- Name: idx_reviews_revealed; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_reviews_revealed; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_reviews_revealed ON stays.reviews USING btree (listing_id, revealed_at) WHERE (revealed_at IS NOT NULL);
 
 
 --
--- Name: idx_reviews_unrevealed; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_reviews_unrevealed; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_reviews_unrevealed ON stays.reviews USING btree (booking_id) WHERE (revealed_at IS NULL);
 
 
 --
--- Name: idx_users_refer_code; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_users_refer_code; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE UNIQUE INDEX idx_users_refer_code ON stays.users USING btree (refer_code) WHERE (refer_code IS NOT NULL);
 
 
 --
--- Name: idx_users_stripe_account_id; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_users_stripe_account_id; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE UNIQUE INDEX idx_users_stripe_account_id ON stays.users USING btree (stripe_account_id) WHERE (stripe_account_id IS NOT NULL);
 
 
 --
--- Name: idx_users_username; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_users_username; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE UNIQUE INDEX idx_users_username ON stays.users USING btree (lower((username)::text)) WHERE (username IS NOT NULL);
 
 
 --
--- Name: idx_wishlist_collections_user; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_wishlist_collections_user; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_wishlist_collections_user ON stays.wishlist_collections USING btree (user_id);
 
 
 --
--- Name: idx_wishlist_items_listing; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_wishlist_items_listing; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_wishlist_items_listing ON stays.wishlist_collection_items USING btree (listing_id);
 
 
 --
--- Name: idx_wishlist_share_token; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_wishlist_share_token; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE UNIQUE INDEX idx_wishlist_share_token ON stays.wishlist_collections USING btree (share_token) WHERE (share_token IS NOT NULL);
 
 
 --
--- Name: idx_workflow_sessions_listing; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_workflow_sessions_listing; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_workflow_sessions_listing ON stays.workflow_sessions USING btree (listing_id);
 
 
 --
--- Name: idx_workflow_sessions_user; Type: INDEX; Schema: stays; Owner: -
+-- Name: idx_workflow_sessions_user; Type: INDEX; Schema: stays; Owner: postgres
 --
 
 CREATE INDEX idx_workflow_sessions_user ON stays.workflow_sessions USING btree (user_id, status);
 
 
 --
--- Name: booking_locks booking_locks_guest_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: booking_locks booking_locks_guest_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.booking_locks
@@ -1782,7 +1898,7 @@ ALTER TABLE ONLY stays.booking_locks
 
 
 --
--- Name: booking_locks booking_locks_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: booking_locks booking_locks_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.booking_locks
@@ -1790,7 +1906,7 @@ ALTER TABLE ONLY stays.booking_locks
 
 
 --
--- Name: bookings bookings_amends_booking_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: bookings bookings_amends_booking_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.bookings
@@ -1798,7 +1914,7 @@ ALTER TABLE ONLY stays.bookings
 
 
 --
--- Name: bookings bookings_guest_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: bookings bookings_guest_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.bookings
@@ -1806,7 +1922,7 @@ ALTER TABLE ONLY stays.bookings
 
 
 --
--- Name: bookings bookings_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: bookings bookings_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.bookings
@@ -1814,7 +1930,7 @@ ALTER TABLE ONLY stays.bookings
 
 
 --
--- Name: bookings bookings_session_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: bookings bookings_session_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.bookings
@@ -1822,7 +1938,7 @@ ALTER TABLE ONLY stays.bookings
 
 
 --
--- Name: cohost_invites cohost_invites_host_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: cohost_invites cohost_invites_host_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.cohost_invites
@@ -1830,7 +1946,7 @@ ALTER TABLE ONLY stays.cohost_invites
 
 
 --
--- Name: cohost_invites cohost_invites_invitee_user_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: cohost_invites cohost_invites_invitee_user_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.cohost_invites
@@ -1838,7 +1954,7 @@ ALTER TABLE ONLY stays.cohost_invites
 
 
 --
--- Name: cohost_invites cohost_invites_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: cohost_invites cohost_invites_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.cohost_invites
@@ -1846,7 +1962,7 @@ ALTER TABLE ONLY stays.cohost_invites
 
 
 --
--- Name: gift_cards gift_cards_user_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: gift_cards gift_cards_user_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.gift_cards
@@ -1854,7 +1970,7 @@ ALTER TABLE ONLY stays.gift_cards
 
 
 --
--- Name: guest_reviews guest_reviews_booking_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: guest_reviews guest_reviews_booking_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.guest_reviews
@@ -1862,7 +1978,7 @@ ALTER TABLE ONLY stays.guest_reviews
 
 
 --
--- Name: guest_reviews guest_reviews_guest_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: guest_reviews guest_reviews_guest_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.guest_reviews
@@ -1870,7 +1986,7 @@ ALTER TABLE ONLY stays.guest_reviews
 
 
 --
--- Name: guest_reviews guest_reviews_host_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: guest_reviews guest_reviews_host_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.guest_reviews
@@ -1878,7 +1994,7 @@ ALTER TABLE ONLY stays.guest_reviews
 
 
 --
--- Name: guest_reviews guest_reviews_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: guest_reviews guest_reviews_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.guest_reviews
@@ -1886,7 +2002,7 @@ ALTER TABLE ONLY stays.guest_reviews
 
 
 --
--- Name: listing_calendar_days listing_calendar_days_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: listing_calendar_days listing_calendar_days_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listing_calendar_days
@@ -1894,7 +2010,7 @@ ALTER TABLE ONLY stays.listing_calendar_days
 
 
 --
--- Name: listing_members listing_members_invite_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: listing_members listing_members_invite_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listing_members
@@ -1902,7 +2018,7 @@ ALTER TABLE ONLY stays.listing_members
 
 
 --
--- Name: listing_members listing_members_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: listing_members listing_members_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listing_members
@@ -1910,7 +2026,7 @@ ALTER TABLE ONLY stays.listing_members
 
 
 --
--- Name: listing_members listing_members_user_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: listing_members listing_members_user_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listing_members
@@ -1918,7 +2034,7 @@ ALTER TABLE ONLY stays.listing_members
 
 
 --
--- Name: listing_sessions listing_sessions_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: listing_sessions listing_sessions_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listing_sessions
@@ -1926,7 +2042,7 @@ ALTER TABLE ONLY stays.listing_sessions
 
 
 --
--- Name: listing_views listing_views_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: listing_views listing_views_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listing_views
@@ -1934,7 +2050,7 @@ ALTER TABLE ONLY stays.listing_views
 
 
 --
--- Name: listing_views listing_views_viewer_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: listing_views listing_views_viewer_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listing_views
@@ -1942,7 +2058,7 @@ ALTER TABLE ONLY stays.listing_views
 
 
 --
--- Name: listings listings_host_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: listings listings_host_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.listings
@@ -1950,7 +2066,7 @@ ALTER TABLE ONLY stays.listings
 
 
 --
--- Name: message_typing message_typing_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: message_typing message_typing_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.message_typing
@@ -1958,7 +2074,7 @@ ALTER TABLE ONLY stays.message_typing
 
 
 --
--- Name: message_typing message_typing_peer_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: message_typing message_typing_peer_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.message_typing
@@ -1966,7 +2082,7 @@ ALTER TABLE ONLY stays.message_typing
 
 
 --
--- Name: message_typing message_typing_user_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: message_typing message_typing_user_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.message_typing
@@ -1974,7 +2090,7 @@ ALTER TABLE ONLY stays.message_typing
 
 
 --
--- Name: messages messages_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: messages messages_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.messages
@@ -1982,7 +2098,7 @@ ALTER TABLE ONLY stays.messages
 
 
 --
--- Name: messages messages_recipient_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: messages messages_recipient_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.messages
@@ -1990,7 +2106,7 @@ ALTER TABLE ONLY stays.messages
 
 
 --
--- Name: messages messages_sender_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: messages messages_sender_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.messages
@@ -1998,7 +2114,7 @@ ALTER TABLE ONLY stays.messages
 
 
 --
--- Name: notifications notifications_user_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: notifications notifications_user_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.notifications
@@ -2006,7 +2122,7 @@ ALTER TABLE ONLY stays.notifications
 
 
 --
--- Name: payments payments_booking_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: payments payments_booking_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.payments
@@ -2014,7 +2130,7 @@ ALTER TABLE ONLY stays.payments
 
 
 --
--- Name: payouts payouts_booking_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: payouts payouts_booking_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.payouts
@@ -2022,7 +2138,7 @@ ALTER TABLE ONLY stays.payouts
 
 
 --
--- Name: payouts payouts_host_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: payouts payouts_host_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.payouts
@@ -2030,7 +2146,7 @@ ALTER TABLE ONLY stays.payouts
 
 
 --
--- Name: payouts payouts_payment_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: payouts payouts_payment_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.payouts
@@ -2038,7 +2154,7 @@ ALTER TABLE ONLY stays.payouts
 
 
 --
--- Name: preapprovals preapprovals_guest_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: preapprovals preapprovals_guest_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.preapprovals
@@ -2046,7 +2162,7 @@ ALTER TABLE ONLY stays.preapprovals
 
 
 --
--- Name: preapprovals preapprovals_host_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: preapprovals preapprovals_host_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.preapprovals
@@ -2054,7 +2170,7 @@ ALTER TABLE ONLY stays.preapprovals
 
 
 --
--- Name: preapprovals preapprovals_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: preapprovals preapprovals_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.preapprovals
@@ -2062,7 +2178,7 @@ ALTER TABLE ONLY stays.preapprovals
 
 
 --
--- Name: preapprovals preapprovals_lock_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: preapprovals preapprovals_lock_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.preapprovals
@@ -2070,7 +2186,7 @@ ALTER TABLE ONLY stays.preapprovals
 
 
 --
--- Name: refunds refunds_booking_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: refunds refunds_booking_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.refunds
@@ -2078,7 +2194,7 @@ ALTER TABLE ONLY stays.refunds
 
 
 --
--- Name: refunds refunds_payment_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: refunds refunds_payment_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.refunds
@@ -2086,7 +2202,7 @@ ALTER TABLE ONLY stays.refunds
 
 
 --
--- Name: reviews reviews_booking_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: reviews reviews_booking_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.reviews
@@ -2094,7 +2210,7 @@ ALTER TABLE ONLY stays.reviews
 
 
 --
--- Name: reviews reviews_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: reviews reviews_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.reviews
@@ -2102,7 +2218,7 @@ ALTER TABLE ONLY stays.reviews
 
 
 --
--- Name: reviews reviews_reviewer_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: reviews reviews_reviewer_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.reviews
@@ -2110,7 +2226,7 @@ ALTER TABLE ONLY stays.reviews
 
 
 --
--- Name: wishlist_collection_items wishlist_collection_items_collection_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: wishlist_collection_items wishlist_collection_items_collection_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.wishlist_collection_items
@@ -2118,7 +2234,7 @@ ALTER TABLE ONLY stays.wishlist_collection_items
 
 
 --
--- Name: wishlist_collection_items wishlist_collection_items_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: wishlist_collection_items wishlist_collection_items_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.wishlist_collection_items
@@ -2126,7 +2242,7 @@ ALTER TABLE ONLY stays.wishlist_collection_items
 
 
 --
--- Name: wishlist_collections wishlist_collections_user_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: wishlist_collections wishlist_collections_user_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.wishlist_collections
@@ -2134,7 +2250,7 @@ ALTER TABLE ONLY stays.wishlist_collections
 
 
 --
--- Name: workflow_sessions workflow_sessions_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: workflow_sessions workflow_sessions_listing_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.workflow_sessions
@@ -2142,7 +2258,7 @@ ALTER TABLE ONLY stays.workflow_sessions
 
 
 --
--- Name: workflow_sessions workflow_sessions_user_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: -
+-- Name: workflow_sessions workflow_sessions_user_id_fkey; Type: FK CONSTRAINT; Schema: stays; Owner: postgres
 --
 
 ALTER TABLE ONLY stays.workflow_sessions
@@ -2153,5 +2269,5 @@ ALTER TABLE ONLY stays.workflow_sessions
 -- PostgreSQL database dump complete
 --
 
-\unrestrict VtvyMnYoHFkWEdXFeeZFMe0C5JuGNlQHAa7y7gVdsylCuMWFcOfIFJ5iG15nDrV
+\unrestrict 9NAPOgViBaygViBSViNdxuI31f0QPWuMDfVVE7rnRAg5sTe3EpcFLZd7fuB8A3e
 

@@ -50,7 +50,7 @@ export function GuestMenu() {
             {m.nav.login}
           </Link>
           <div className="zw-user-menu__divider" />
-          <Link to="/host/new-listing" className="zw-user-menu__item" role="menuitem" onClick={() => setOpen(false)}>
+          <Link to="/host/become" className="zw-user-menu__item" role="menuitem" onClick={() => setOpen(false)}>
             {m.nav.becomeHost}
           </Link>
           <Link to="/help" className="zw-user-menu__item" role="menuitem" onClick={() => setOpen(false)}>

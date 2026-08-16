@@ -1,21 +1,17 @@
-import type { OfferingType, WizardStep } from './types';
+import type { EnvironmentType, OfferingType, WizardStep } from './types';
 
+/** Iranian home listing flow: intro + 5 steps. */
 export const HOME_WIZARD_STEPS: WizardStep[] = [
-  'offering',
-  'property',
-  'placement',
-  'location',
-  'basics',
-  'amenities',
-  'photos',
-  'title',
-  'description',
+  'intro',
+  'place',
+  'capacity',
+  'content',
   'pricing',
-  'availability',
   'review',
 ];
 
 export const EXPERIENCE_WIZARD_STEPS: WizardStep[] = [
+  'intro',
   'offering',
   'category',
   'activity',
@@ -27,6 +23,7 @@ export const EXPERIENCE_WIZARD_STEPS: WizardStep[] = [
 ];
 
 export const SERVICE_WIZARD_STEPS: WizardStep[] = [
+  'intro',
   'offering',
   'category',
   'activity',
@@ -37,6 +34,13 @@ export const SERVICE_WIZARD_STEPS: WizardStep[] = [
   'review',
 ];
 
+/** First server-driven step after the client-only intro gate (home). */
+export const WIZARD_FIRST_SERVER_STEP: WizardStep = 'place';
+
+/** Optional onboarding video; empty → poster + play overlay fallback. */
+export const INTRO_VIDEO_SRC = '';
+export const INTRO_VIDEO_POSTER = '/brand/sabat-hero-art.png';
+
 export function getWizardSteps(offering: OfferingType | ''): WizardStep[] {
   if (offering === 'experience') return EXPERIENCE_WIZARD_STEPS;
   if (offering === 'service') return SERVICE_WIZARD_STEPS;
@@ -44,83 +48,124 @@ export function getWizardSteps(offering: OfferingType | ''): WizardStep[] {
 }
 
 export const STEP_LABELS: Record<WizardStep, string> = {
+  intro: 'آشنایی',
   offering: 'نوع پیشنهاد',
   category: 'دسته‌بندی',
   activity: 'فعالیت',
+  place: 'نوع و موقعیت',
+  capacity: 'ظرفیت و امکانات',
+  content: 'عکس و متن',
+  pricing: 'قیمت و قوانین',
+  review: 'بازبینی',
+  notes: 'توضیحات بیشتر',
+  photos: 'عکس‌ها',
+  location: 'موقعیت',
   property: 'نوع ملک',
   placement: 'نوع اقامت',
-  details: 'جزئیات ملک',
-  location: 'موقعیت',
   basics: 'ظرفیت',
-  notes: 'توضیحات بیشتر',
   amenities: 'امکانات',
-  photos: 'عکس‌ها',
   title: 'عنوان',
   description: 'توضیحات',
-  pricing: 'قیمت',
   availability: 'دسترس‌پذیری',
-  review: 'بازبینی',
+  details: 'جزئیات ملک',
 };
 
 export const STEP_HEADINGS: Record<WizardStep, string> = {
+  intro: 'شرایط ثبت اقامتگاه',
   offering: 'چه چیزی می‌خواهی ارائه دهی؟',
   category: 'چه نوع تجربه یا خدمتی است؟',
   activity: 'مهمان‌ها دقیقاً چه کاری انجام می‌دهند؟',
+  place: 'نوع اقامتگاه، بافت منطقه و موقعیت',
+  capacity: 'ظرفیت و امکانات محلی',
+  content: 'عکس‌ها، عنوان و توضیحات',
+  pricing: 'قیمت‌گذاری و قوانین ایرانی',
+  review: 'بازبینی و انتشار',
+  notes: 'چیز دیگری هست که مهمان بداند؟',
+  photos: 'عکس‌های جذاب اضافه کن',
+  location: 'این اقامتگاه کجاست؟',
   property: 'کدام یک ملک تو را بهتر توصیف می‌کند؟',
   placement: 'مهمان چه فضایی در اختیار دارد؟',
-  details: 'مهمان‌ها چه فضایی در اختیار دارند؟',
-  location: 'این اقامتگاه کجاست؟',
   basics: 'ظرفیت و تخت‌ها را مشخص کن',
-  notes: 'چیز دیگری هست که مهمان بداند؟',
   amenities: 'امکانات محل‌ات را مشخص کن',
-  photos: 'عکس‌های جذاب اضافه کن',
   title: 'عنوانی کوتاه و جذاب انتخاب کن',
   description: 'دربارهٔ اقامتگاهت بنویس',
-  pricing: 'قیمت پایه را تنظیم کن',
   availability: 'دسترس‌پذیری و قوانین رزرو',
-  review: 'پیش از انتشار، یک‌بار دیگر ببین',
+  details: 'مهمان‌ها چه فضایی در اختیار دارند؟',
 };
 
 export const STEP_LEADS: Record<WizardStep, string> = {
+  intro: 'قبل از شروع، چند نکتهٔ مهم دربارهٔ ثبت اقامتگاه در ساباط را بخوان.',
   offering:
     'از اینجا شروع می‌کنیم. نوع پیشنهادت را انتخاب کن تا مراحل بعدی متناسب با آن نمایش داده شوند.',
   category: 'دسته‌ای را انتخاب کن که بهتر از همه توصیف‌کنندهٔ پیشنهادت باشد.',
   activity: 'جزئیات فعالیت را مشخص کن تا مهمان بداند دقیقاً چه تجربه‌ای در انتظارش است.',
+  place: 'نوع ملک، فضای مهمان، بافت منطقه و موقعیت روی نقشه را مشخص کن.',
+  capacity: 'تعداد مهمان و امکانات پرکاربرد اقامتگاه‌های ایران را انتخاب کن.',
+  content: 'حداقل ۳ عکس واضح، عنوان تا ۴۵ نویسه و یک توضیح یکپارچه لازم است.',
+  pricing: 'قیمت پایه، نرخ آخر هفته (پنج‌شنبه و جمعه) و قوانین محلی را تنظیم کن.',
+  review: 'خلاصه را ببین؛ اگر درست است، اقامتگاه را منتشر کن.',
+  notes: 'نکته‌های کاربردی را بنویس تا مهمان قبل از رزرو خیالش راحت باشد.',
+  photos: 'حداقل ۳ عکس واضح لازم است. اولین عکس، تصویر جلد می‌شود.',
+  location: 'آدرس را وارد کن و موقعیت دقیق را روی نقشه تنظیم کن.',
   property: 'نوع ملک را انتخاب کن تا مهمان‌ها بدانند چه انتظاری داشته باشند.',
   placement: 'مشخص کن مهمان کل واحد را دارد یا فقط یک اتاق.',
-  details: 'ظرفیت و نوع فضا را مشخص کن تا مهمان‌ها انتخاب آگاهانه‌تری داشته باشند.',
-  location: 'آدرس را وارد کن و موقعیت دقیق را روی نقشه تنظیم کن.',
   basics: 'تعداد مهمان، اتاق خواب، تخت و حمام را مشخص کن.',
-  notes: 'نکته‌های کاربردی را بنویس تا مهمان قبل از رزرو خیالش راحت باشد.',
   amenities: 'امکانات مهم را علامت بزن؛ مهمان‌ها بر اساس همین‌ها فیلتر می‌کنند.',
-  photos: 'حداقل ۵ عکس واضح لازم است. اولین عکس، تصویر جلد می‌شود.',
-  title: 'عنوان کوتاه و واضح — حداکثر ۳۲ نویسه.',
-  description: 'فضا، دسترسی مهمان و نکات دیگر را توضیح بده.',
-  pricing: 'قیمت پایه و درآمد تقریبی پس از کمیسیون را ببین.',
+  title: 'عنوان کوتاه و واضح — حداکثر ۴۵ نویسه.',
+  description: 'فضا و نکات مهم را در یک متن توضیح بده.',
   availability: 'حداقل/حداکثر شب، رزرو آنی و سیاست لغو را تنظیم کن.',
-  review: 'این همان چیزی است که مهمان‌ها می‌بینند. اگر همه‌چیز درست است، منتشر کن.',
+  details: 'ظرفیت و نوع فضا را مشخص کن تا مهمان‌ها انتخاب آگاهانه‌تری داشته باشند.',
 };
+
+export const INTRO_BULLETS = [
+  'اطلاعات و تصاویر اقامتگاه باید واقعی باشد. درج موارد غیر واقعی ممکن است به لغو رزرو و بازگشت وجه مهمان منجر شود.',
+  'اگر مراحل ثبت اقامتگاه را تا انتها کامل نکردید، نگران نباشید! اطلاعات شما ذخیره شده و می‌توانید بعداً از همین مرحله ادامه دهید.',
+  'بارگذاری سند ملک یا اجاره‌نامه یا اذن بهره‌برداری و تصاویر باکیفیت از اقامتگاه الزامی است.',
+] as const;
 
 export const STORAGE_KEY = 'stays_host_wizard_v1';
 
 export const DEFAULT_PHOTO =
   'https://upload.wikimedia.org/wikipedia/commons/thumb/8/87/2018-09-26_Iran%2C_Tehran%2C_Azadi_Tower_%281%29.jpg/1280px-2018-09-26_Iran%2C_Tehran%2C_Azadi_Tower_%281%29.jpg';
 
-export const TITLE_MAX_LENGTH = 32;
+export const TITLE_MAX_LENGTH = 45;
 
-export const PHOTOS_MIN_COUNT = 5;
+export const PHOTOS_MIN_COUNT = 3;
+
+export const ENVIRONMENT_TYPES: Array<{ value: Exclude<EnvironmentType, ''>; label: string }> = [
+  { value: 'jungle', label: 'جنگلی' },
+  { value: 'coastal', label: 'ساحلی' },
+  { value: 'mountain', label: 'کوهستانی' },
+  { value: 'desert', label: 'کویری' },
+  { value: 'village', label: 'روستایی' },
+  { value: 'urban', label: 'شهری' },
+];
+
+/** Localized amenity grid for Iranian stays (Step 2). */
+export const IRANIAN_AMENITY_OPTIONS = [
+  { key: 'heating', label: 'گرمایش' },
+  { key: 'ac', label: 'سرمایش' },
+  { key: 'parking', label: 'پارکینگ' },
+  { key: 'barbecue', label: 'منقل / کباب‌پز' },
+  { key: 'iranian_wc', label: 'سرویس ایرانی' },
+  { key: 'western_wc', label: 'سرویس فرنگی' },
+  { key: 'pool', label: 'استخر' },
+] as const;
+
+export const LOCAL_POLICY_OPTIONS = [
+  { value: 'allowed' as const, label: 'مجاز' },
+  { value: 'not_allowed' as const, label: 'غیرمجاز' },
+  { value: 'with_approval' as const, label: 'با هماهنگی میزبان' },
+];
 
 export const POPULAR_AMENITY_KEYS = [
-  'wifi',
-  'kitchen',
-  'ac',
-  'washer',
-  'parking',
-  'workspace',
-  'tv',
   'heating',
+  'ac',
+  'parking',
+  'barbecue',
+  'iranian_wc',
+  'western_wc',
   'pool',
-  'breakfast',
 ] as const;
 
 export const PROPERTY_TYPES = [
@@ -157,7 +202,7 @@ export const CANCELLATION_POLICIES = [
   },
 ] as const;
 
-/** @deprecated use amenityCatalog */
+/** @deprecated use IRANIAN_AMENITY_OPTIONS */
 export const AMENITY_KEYS = POPULAR_AMENITY_KEYS;
 
 export const CITY_COORDS: Record<string, { lat: number; lng: number }> = {
@@ -185,4 +230,4 @@ export const CITY_COORDS: Record<string, { lat: number; lng: number }> = {
   'بندر عباس': { lat: 27.1865, lng: 56.2808 },
 };
 
-export const HOST_SERVICE_FEE_PCT = 0.03;
+export const HOST_SERVICE_FEE_PCT = 0.12;

@@ -102,7 +102,7 @@ function QuickFilterPortal({
   'aria-label'?: string;
   onClose: () => void;
   children: ReactNode;
-  panelRef: RefObject<HTMLDivElement | null>;
+  panelRef: RefObject<HTMLDivElement>;
   centered?: boolean;
   maxWidth?: number;
 }) {

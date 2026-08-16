@@ -19,19 +19,15 @@ function profileActivityOk(form: HostWizardForm): boolean {
   return !!p.activity_preset;
 }
 
-function combinedDescription(form: HostWizardForm): string {
-  return [form.description_space, form.description_access, form.description_other, form.description]
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .join('\n\n');
-}
-
 export function validateStep(step: WizardStep, form: HostWizardForm): ValidationResult {
   const offering = form.offering_type || 'home';
   const isExperience = offering === 'experience';
   const isService = offering === 'service';
 
   switch (step) {
+    case 'intro':
+      return { ok: true };
+
     case 'offering':
       if (!form.offering_type) return { ok: false, message: 'نوع پیشنهاد را انتخاب کن.', field: 'offering_type' };
       return { ok: true };
@@ -56,42 +52,52 @@ export function validateStep(step: WizardStep, form: HostWizardForm): Validation
       }
       return { ok: true };
 
+    case 'place':
     case 'property':
-    case 'details':
-      if (!form.property_type) return { ok: false, message: 'نوع ملک را انتخاب کن.', field: 'property_type' };
-      return { ok: true };
-
     case 'placement':
-      if (!form.room_type) return { ok: false, message: 'نوع فضای مهمان را انتخاب کن.', field: 'room_type' };
-      return { ok: true };
-
-    case 'location':
+    case 'details':
+    case 'location': {
+      const isPlaceStep = step === 'place' || offering === 'home';
+      if (isPlaceStep) {
+        if (!form.property_type) return { ok: false, message: 'نوع ملک را انتخاب کن.', field: 'property_type' };
+        if (!form.room_type) return { ok: false, message: 'نوع فضای مهمان را انتخاب کن.', field: 'room_type' };
+        if (!form.environment_type) {
+          return { ok: false, message: 'بافت منطقه را انتخاب کن.', field: 'environment_type' };
+        }
+      }
+      if (!form.province.trim()) {
+        return { ok: false, message: 'استان را انتخاب کن.', field: 'province' };
+      }
       if (!form.city.trim()) return { ok: false, message: 'شهر الزامی است.', field: 'city' };
-      if (!form.address.trim()) return { ok: false, message: 'آدرس یا محل ملاقات الزامی است.', field: 'address' };
+      if (!form.address.trim()) return { ok: false, message: 'آدرس الزامی است.', field: 'address' };
       if (form.latitude == null || form.longitude == null) {
         return { ok: false, message: 'موقعیت را روی نقشه مشخص کن.', field: 'map' };
       }
       return { ok: true };
+    }
 
+    case 'capacity':
     case 'basics':
+    case 'amenities': {
       if (!form.max_guests || form.max_guests < 1) {
         return { ok: false, message: 'حداقل یک مهمان لازم است.', field: 'max_guests' };
       }
       if (form.bedrooms < 0) return { ok: false, message: 'تعداد اتاق خواب را مشخص کن.', field: 'bedrooms' };
       if (!form.beds || form.beds < 1) return { ok: false, message: 'حداقل یک تخت لازم است.', field: 'beds' };
       if (!form.baths || form.baths < 1) return { ok: false, message: 'حداقل یک حمام لازم است.', field: 'baths' };
+      if ((step === 'capacity' || step === 'amenities' || offering === 'home') && form.amenities.length === 0) {
+        return { ok: false, message: 'حداقل یک امکان را انتخاب کن.', field: 'amenities' };
+      }
       return { ok: true };
+    }
 
     case 'notes':
       return { ok: true };
 
-    case 'amenities':
-      if (form.amenities.length === 0) {
-        return { ok: false, message: 'حداقل یک امکان را انتخاب کن.', field: 'amenities' };
-      }
-      return { ok: true };
-
+    case 'content':
     case 'photos':
+    case 'title':
+    case 'description': {
       if (form.photos.length === 0) {
         return { ok: false, message: 'حداقل یک عکس اضافه کن.', field: 'photos' };
       }
@@ -102,26 +108,25 @@ export function validateStep(step: WizardStep, form: HostWizardForm): Validation
           field: 'photos',
         };
       }
-      return { ok: true };
-
-    case 'title':
-      if (!form.title.trim()) return { ok: false, message: 'عنوان آگهی را وارد کن.', field: 'title' };
-      if (form.title.trim().length > TITLE_MAX_LENGTH) {
-        return { ok: false, message: `عنوان حداکثر ${TITLE_MAX_LENGTH} نویسه باشد.`, field: 'title' };
+      // Unified content step (home) requires title + description together.
+      if (step === 'content' || (offering === 'home' && (step === 'title' || step === 'description' || step === 'photos'))) {
+        if (!form.title.trim()) return { ok: false, message: 'عنوان آگهی را وارد کن.', field: 'title' };
+        if (form.title.trim().length > TITLE_MAX_LENGTH) {
+          return { ok: false, message: `عنوان حداکثر ${TITLE_MAX_LENGTH} نویسه باشد.`, field: 'title' };
+        }
+        if (!form.description.trim()) {
+          return { ok: false, message: 'توضیحات اقامتگاه را بنویس.', field: 'description' };
+        }
       }
       return { ok: true };
-
-    case 'description':
-      if (!combinedDescription(form)) {
-        return { ok: false, message: 'حداقل یک بخش توضیحات را پر کن.', field: 'description' };
-      }
-      return { ok: true };
+    }
 
     case 'pricing':
+    case 'availability': {
       if (!form.price_per_night || form.price_per_night < 1) {
         return {
           ok: false,
-          message: isExperience ? 'قیمت هر نفر را وارد کن.' : 'قیمت را وارد کن.',
+          message: isExperience ? 'قیمت هر نفر را وارد کن.' : 'قیمت پایه هر شب را وارد کن.',
           field: 'price_per_night',
         };
       }
@@ -131,19 +136,19 @@ export function validateStep(step: WizardStep, form: HostWizardForm): Validation
       if (isExperience && !form.session_starts_at) {
         return { ok: false, message: 'حداقل یک جلسهٔ آینده (تاریخ و ساعت) اضافه کن.', field: 'session_starts_at' };
       }
+      if (offering === 'home') {
+        if (form.weekend_price != null && form.weekend_price < 1) {
+          return { ok: false, message: 'قیمت آخر هفته باید معتبر باشد.', field: 'weekend_price' };
+        }
+        if (!form.party_policy) {
+          return { ok: false, message: 'سیاست برگزاری مهمانی را انتخاب کن.', field: 'party_policy' };
+        }
+        if (!form.pets_policy) {
+          return { ok: false, message: 'سیاست حیوان خانگی را انتخاب کن.', field: 'pets_policy' };
+        }
+      }
       return { ok: true };
-
-    case 'availability':
-      if (!form.cancellation_policy) {
-        return { ok: false, message: 'سیاست لغو را انتخاب کن.', field: 'cancellation_policy' };
-      }
-      if (!form.min_nights || form.min_nights < 1) {
-        return { ok: false, message: 'حداقل شب اقامت را مشخص کن.', field: 'min_nights' };
-      }
-      if (!form.max_nights || form.max_nights < form.min_nights) {
-        return { ok: false, message: 'حداکثر شب باید بیشتر یا مساوی حداقل باشد.', field: 'max_nights' };
-      }
-      return { ok: true };
+    }
 
     case 'review':
       return { ok: true };
@@ -247,10 +252,12 @@ export function buildDescription(form: HostWizardForm): string {
     if (act) parts.push(`فعالیت: ${act}`);
   }
 
-  if (form.description_space.trim()) parts.push(form.description_space.trim());
-  if (form.description_access.trim()) parts.push(form.description_access.trim());
-  if (form.description_other.trim()) parts.push(form.description_other.trim());
   if (form.description.trim()) parts.push(form.description.trim());
+  else {
+    if (form.description_space.trim()) parts.push(form.description_space.trim());
+    if (form.description_access.trim()) parts.push(form.description_access.trim());
+    if (form.description_other.trim()) parts.push(form.description_other.trim());
+  }
   if (p.extra_notes.trim()) parts.push(p.extra_notes.trim());
 
   return parts.join('\n\n');

@@ -1,0 +1,134 @@
+%%{init: {'theme': 'base'}}%%
+%% Domain 01 — users, listings, sessions, views, workflows (schema.sql)
+erDiagram
+    users ||--o{ listings : "host_id CASCADE"
+    listings ||--o{ listing_sessions : "listing_id CASCADE"
+    listings ||--o{ listing_views : "listing_id CASCADE"
+    users |o--o{ listing_views : "viewer_id SET NULL"
+    users ||--o{ workflow_sessions : "user_id CASCADE"
+    listings |o--o{ workflow_sessions : "listing_id SET NULL"
+
+    users {
+        int id PK
+        varchar email UK
+        varchar password_hash
+        varchar full_name
+        text avatar_url
+        boolean is_host
+        boolean is_admin
+        boolean email_verified
+        boolean phone_verified
+        boolean identity_verified
+        varchar phone
+        varchar username
+        jsonb notification_prefs
+        varchar refer_code
+        int refer_success_count
+        varchar preferred_first_name
+        text residential_address
+        text mailing_address
+        varchar emergency_contact_name
+        varchar emergency_contact_phone
+        boolean show_read_receipts
+        timestamptz deactivated_at
+        jsonb profile_prompts
+        text profile_intro
+        jsonb travel_stamps
+        varchar stripe_account_id
+        varchar stripe_onboarding_status
+        timestamptz created_at
+    }
+
+    listings {
+        int id PK
+        int host_id FK
+        varchar title
+        text description
+        varchar property_type
+        varchar room_type
+        varchar city
+        varchar country
+        text address
+        float latitude
+        float longitude
+        int price_per_night
+        int cleaning_fee
+        int max_guests
+        int bedrooms
+        int beds
+        int baths
+        jsonb amenities
+        jsonb photos
+        boolean is_active
+        varchar listing_status
+        boolean instant_book
+        boolean instant_book_selective
+        jsonb instant_book_dates
+        varchar cancellation_policy
+        jsonb blocked_dates
+        date available_from
+        varchar offering_type
+        varchar pricing_model
+        jsonb service_area
+        jsonb service_types
+        int duration_minutes
+        jsonb offering_profile
+        jsonb price_overrides
+        int minimum_stay
+        int maximum_stay
+        int advance_notice_days
+        boolean allow_same_day_booking
+        int booking_window_days
+        int weekend_price
+        boolean smart_pricing
+        int smart_pricing_min
+        int smart_pricing_max
+        int preparation_time_days
+        text ical_import_url
+        varchar ical_export_token
+        timestamptz ical_last_synced_at
+        jsonb ical_blocked_dates
+        jsonb pricing_discounts
+        boolean require_verified_guest
+        time check_in_time
+        time check_out_time
+        text access_instructions
+        numeric avg_rating
+        int review_count
+        jsonb category_averages
+        int view_count
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    listing_sessions {
+        int id PK
+        int listing_id FK
+        timestamptz starts_at
+        timestamptz ends_at
+        int capacity
+        int spots_booked
+        varchar label
+        varchar status
+        timestamptz created_at
+    }
+
+    listing_views {
+        bigint id PK
+        int listing_id FK
+        int viewer_id FK
+        varchar source
+        timestamptz created_at
+    }
+
+    workflow_sessions {
+        uuid workflow_id PK
+        int user_id FK
+        varchar type
+        varchar current_step
+        varchar status
+        jsonb data
+        int listing_id FK
+        timestamptz created_at
+        timestamptz updated_at
+    }

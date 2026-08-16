@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { staysApi } from '../api/client';
 import { STAYS_NOTIFICATIONS_CHANGED } from '../constants/events';
 import { useAuth } from '../context/AuthContext';
@@ -100,9 +100,10 @@ function Section({
 }
 
 export function ProfileDropdown() {
-  const { user, logout, isHostMode } = useAuth();
-  const { m } = useI18n();
+  const { user, logout, isHostMode, setViewMode } = useAuth();
+  const { m, locale } = useI18n();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [visible, setVisible] = useState(false);
   const [entered, setEntered] = useState(false);
@@ -205,10 +206,10 @@ export function ProfileDropdown() {
   const hostItems: MenuItemDef[] = isHost
     ? [
         {
-          to: '/host/listings',
+          to: '/host/today',
           label: 'داشبورد میزبان',
           icon: IconHousePlus,
-          active: isActive('/host/listings'),
+          active: isActive('/host/today') || isActive('/host/listings'),
         },
         {
           to: '/host/reservations',
@@ -218,10 +219,10 @@ export function ProfileDropdown() {
           active: isActive('/host/reservations'),
         },
         {
-          to: '/host/new-listing?demo=1',
+          to: '/host/become',
           label: m.nav.listPlace,
           icon: IconHousePlus,
-          active: isActive('/host/new-listing'),
+          active: isActive('/host/become'),
         },
       ]
     : [];
@@ -332,6 +333,41 @@ export function ProfileDropdown() {
               {hostItems.map((item) => (
                 <MenuItem key={item.to} {...item} onClick={close} />
               ))}
+              <button
+                type="button"
+                className="profile-dropdown__item"
+                role="menuitem"
+                onClick={() => {
+                  close();
+                  void setViewMode('guest').then(() => navigate('/'));
+                }}
+              >
+                <span className="profile-dropdown__item-icon" aria-hidden>
+                  <IconLuggage size={18} />
+                </span>
+                <span className="profile-dropdown__item-label">
+                  {locale === 'fa' ? 'تغییر به حالت مسافر' : 'Switch to traveling'}
+                </span>
+              </button>
+            </Section>
+          ) : user.is_host ? (
+            <Section title="میزبانی">
+              <button
+                type="button"
+                className="profile-dropdown__item"
+                role="menuitem"
+                onClick={() => {
+                  close();
+                  void setViewMode('host').then(() => navigate('/host/today'));
+                }}
+              >
+                <span className="profile-dropdown__item-icon" aria-hidden>
+                  <IconHousePlus size={18} />
+                </span>
+                <span className="profile-dropdown__item-label">
+                  {locale === 'fa' ? 'تغییر به حالت میزبان' : 'Switch to hosting'}
+                </span>
+              </button>
             </Section>
           ) : (
             <div className="profile-dropdown__host-card">
@@ -343,7 +379,7 @@ export function ProfileDropdown() {
               </div>
               <p>از فضای خود درآمد کسب کن و مهمان‌های جدید بپذیر.</p>
               <Link
-                to="/host/new-listing?demo=1"
+                to="/host/become"
                 className="profile-dropdown__host-card-cta"
                 role="menuitem"
                 onClick={close}

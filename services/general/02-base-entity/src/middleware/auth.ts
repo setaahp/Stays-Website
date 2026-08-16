@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express'
 import jwt from 'jsonwebtoken'
+import { verifiedGatewayUserFromHeaders } from '@integrated-systems/gateway-internal-auth'
 import { pool } from '../db/index.js'
 
 const JWT_SECRET = process.env.JWT_SECRET || 'medu-app-secret-key-change-in-production'
@@ -52,50 +53,22 @@ export function generateToken(payload: UserPayload): string {
 }
 
 /**
- * احراز هویت: اول هدرهای X-User-Id و X-User-Roles از Gateway (session) را چک می‌کند؛
- * در غیر این صورت توکن Bearer را بررسی می‌کند.
+ * احراز هویت: فقط assertion امضاشدهٔ Gateway (X-Gateway-Sig + X-User-*).
+ * هدرهای خام بدون امضا پذیرفته نمی‌شوند.
  */
 export function verifyToken(req: AuthRequest, res: Response, next: NextFunction) {
-  const xUserId = req.headers['x-user-id']
-  if (xUserId != null && xUserId !== '') {
-    // const userId = parseInt(String(xUserId), 10)
-    // if (!Number.isNaN(userId)) {
-    const userId = Array.isArray(xUserId) ? String(xUserId[0] ?? '') : String(xUserId);
-    if (userId) {
-      const rolesHeader = req.headers['x-user-roles']
-      const roles = typeof rolesHeader === 'string'
-        ? rolesHeader.split(',').map((r) => r.trim()).filter(Boolean)
-        : []
-      req.user = { userId, roles }
-      return next()
-    }
+  const verified = verifiedGatewayUserFromHeaders(
+    req.headers as Record<string, string | string[] | undefined>,
+  )
+  if (verified) {
+    req.user = { userId: verified.id, roles: verified.roles }
+    return next()
   }
 
-  // If Gateway session headers are missing, deny explicitly (avoid hanging requests).
   return res.status(401).json({
     ok: false,
-    message: 'احراز هویت نشده. هدرهای Gateway (X-User-Id/X-User-Roles) ارسال نشده‌اند.',
+    message: 'احراز هویت نشده. درخواست باید از Gateway با assertion معتبر باشد.',
   })
-
-  // const authHeader = req.headers.authorization
-  // if (!authHeader || !authHeader.startsWith('Bearer ')) {
-  //   return res.status(401).json({
-  //     ok: false,
-  //     message: 'احراز هویت نشده. وارد شوید یا توکن ارسال کنید.',
-  //   })
-  // }
-
-  // const token = authHeader.split(' ')[1]
-  // try {
-  //   const decoded = jwt.verify(token, JWT_SECRET) as UserPayload
-  //   req.user = decoded
-  //   next()
-  // } catch {
-  //   return res.status(401).json({
-  //     ok: false,
-  //     message: 'توکن نامعتبر یا منقضی شده',
-  //   })
-  // }
 }
 
 export function requireLevel(...allowedLevels: ('school' | 'district' | 'province' | 'hq')[]) {
@@ -173,17 +146,19 @@ export async function getUserWithRole(natcode: string): Promise<UserPayload | nu
 
 export async function verifyPassword(natcode: string, password: string): Promise<boolean> {
   const bcrypt = await import('bcryptjs')
+  const { passwordsMatchAntiEnum } = await import('@integrated-systems/auth-guards')
 
   const result = await pool.query(
     'SELECT password_hash FROM entity.persons WHERE natcode = $1',
     [natcode]
   )
 
-  if (result.rows.length === 0 || !result.rows[0].password_hash) {
-    return false
-  }
+  const storedHash =
+    result.rows.length > 0 && result.rows[0].password_hash
+      ? String(result.rows[0].password_hash)
+      : null
 
-  return bcrypt.default.compare(password, result.rows[0].password_hash)
+  return passwordsMatchAntiEnum(bcrypt.default, password, storedHash)
 }
 
 export async function getAllUserRoles(userRandId: string): Promise<Array<{

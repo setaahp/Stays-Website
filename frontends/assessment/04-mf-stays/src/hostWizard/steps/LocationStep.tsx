@@ -1,13 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { CITY_COORDS } from '../constants';
+import { citiesForProvince, IRAN_PROVINCES, provinceForCity } from '../iranLocations';
 import type { HostWizardForm } from '../types';
-import {
-  geocodePlacesDebounced,
-  reverseGeocodeCity,
-  type GeocodingResult,
-} from '../../utils/mapboxGeocoding';
+import { reverseGeocodeCity } from '../../utils/mapboxGeocoding';
 
 type Props = {
   form: HostWizardForm;
@@ -15,14 +12,14 @@ type Props = {
   error?: string | null;
 };
 
-const TILE_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+const TILE_URL = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
 
 export function LocationStep({ form, onChange, error }: Props) {
   const mapEl = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
-  const [suggestions, setSuggestions] = useState<GeocodingResult[]>([]);
-  const [query, setQuery] = useState(form.address || form.city);
+
+  const cities = useMemo(() => citiesForProvince(form.province), [form.province]);
 
   useEffect(() => {
     if (form.latitude != null && form.longitude != null) return;
@@ -30,11 +27,6 @@ export function LocationStep({ form, onChange, error }: Props) {
     const coords = CITY_COORDS[city];
     if (coords) onChange({ latitude: coords.lat, longitude: coords.lng });
   }, [form.city, form.latitude, form.longitude, onChange]);
-
-  useEffect(() => {
-    const cancel = geocodePlacesDebounced(query, setSuggestions);
-    return cancel;
-  }, [query]);
 
   const lat = form.latitude ?? 35.6892;
   const lng = form.longitude ?? 51.389;
@@ -62,24 +54,27 @@ export function LocationStep({ form, onChange, error }: Props) {
         iconAnchor: [14, 36],
       });
 
+      const applyCoords = (nextLat: number, nextLng: number) => {
+        onChange({
+          latitude: Number(nextLat.toFixed(5)),
+          longitude: Number(nextLng.toFixed(5)),
+        });
+        void reverseGeocodeCity(nextLat, nextLng).then((city) => {
+          if (!city) return;
+          const province = provinceForCity(city);
+          onChange(province ? { city, province } : { city });
+        });
+      };
+
       const marker = L.marker([lat, lng], { draggable: true, icon }).addTo(map);
       marker.on('dragend', () => {
         const pos = marker.getLatLng();
-        onChange({
-          latitude: Number(pos.lat.toFixed(5)),
-          longitude: Number(pos.lng.toFixed(5)),
-        });
-        void reverseGeocodeCity(pos.lat, pos.lng).then((city) => {
-          if (city) onChange({ city });
-        });
+        applyCoords(pos.lat, pos.lng);
       });
 
       map.on('click', (e: L.LeafletMouseEvent) => {
         marker.setLatLng(e.latlng);
-        onChange({
-          latitude: Number(e.latlng.lat.toFixed(5)),
-          longitude: Number(e.latlng.lng.toFixed(5)),
-        });
+        applyCoords(e.latlng.lat, e.latlng.lng);
       });
 
       mapRef.current = map;
@@ -99,80 +94,152 @@ export function LocationStep({ form, onChange, error }: Props) {
     };
   }, []);
 
-  const pickSuggestion = (s: GeocodingResult) => {
-    setQuery(s.name);
-    setSuggestions([]);
-    const coords = CITY_COORDS[s.city] ?? CITY_COORDS[s.name];
+  const selectProvince = (province: string) => {
+    const nextCities = citiesForProvince(province);
+    const keepCity = nextCities.includes(form.city) ? form.city : '';
+    const coords = keepCity ? CITY_COORDS[keepCity] : undefined;
     onChange({
-      city: s.city || s.name,
-      address: s.subtext ? `${s.name}, ${s.subtext}` : s.name,
-      latitude: s.latitude ?? coords?.lat ?? null,
-      longitude: s.longitude ?? coords?.lng ?? null,
+      province,
+      city: keepCity,
+      neighborhood: keepCity ? form.neighborhood : '',
+      ...(coords ? { latitude: coords.lat, longitude: coords.lng } : {}),
     });
   };
 
+  const selectCity = (city: string) => {
+    const coords = CITY_COORDS[city];
+    onChange({
+      city,
+      ...(coords ? { latitude: coords.lat, longitude: coords.lng } : {}),
+    });
+  };
+
+  const provinceInvalid = Boolean(error && (error.includes('استان') || error.includes('province')));
+  const cityInvalid = Boolean(error && error.includes('شهر'));
+  const addressInvalid = Boolean(error && error.includes('آدرس'));
+
   return (
     <div className="host-wizard-stack">
-      <label className="field host-wizard-autocomplete">
-        آدرس
-        <input
-          className={`input${error ? ' is-invalid' : ''}`}
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            onChange({ address: e.target.value });
-          }}
-          placeholder="خیابان، محله، شهر…"
-          autoComplete="off"
-        />
-        {suggestions.length > 0 && (
-          <ul className="host-wizard-autocomplete__list" role="listbox">
-            {suggestions.map((s) => (
-              <li key={s.id}>
-                <button type="button" onClick={() => pickSuggestion(s)}>
-                  <strong>{s.name}</strong>
-                  <span className="muted">{s.subtext}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </label>
-
-      <div className="host-wizard-location-grid">
+      <div className="host-wizard-address-form">
         <label className="field">
-          شهر
+          استان <span className="host-wizard-req">*</span>
+          <select
+            className={`input${provinceInvalid ? ' is-invalid' : ''}`}
+            value={form.province}
+            onChange={(e) => selectProvince(e.target.value)}
+            required
+          >
+            <option value="">انتخاب استان</option>
+            {IRAN_PROVINCES.map((p) => (
+              <option key={p.id} value={p.name}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="field">
+          شهر <span className="host-wizard-req">*</span>
+          <select
+            className={`input${cityInvalid ? ' is-invalid' : ''}`}
+            value={form.city}
+            onChange={(e) => selectCity(e.target.value)}
+            disabled={!form.province}
+            required
+          >
+            <option value="">{form.province ? 'انتخاب شهر' : 'ابتدا استان را انتخاب کن'}</option>
+            {cities.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="field">
+          محله
           <input
             className="input"
-            value={form.city}
-            onChange={(e) => onChange({ city: e.target.value })}
-            onBlur={() => {
-              const coords = CITY_COORDS[form.city.trim()];
-              if (coords) onChange({ latitude: coords.lat, longitude: coords.lng });
-            }}
-            placeholder="تهران"
+            value={form.neighborhood}
+            onChange={(e) => onChange({ neighborhood: e.target.value })}
+            placeholder="مثلاً ونک، جنت‌آباد، سعادت‌آباد…"
+            autoComplete="address-level3"
+          />
+          <span className="muted host-wizard-field-hint">
+            فهرست سلسله‌مراتبی محله هنوز در پروژه نیست — فعلاً به‌صورت متن آزاد.
+          </span>
+        </label>
+
+        <label className="field">
+          آدرس <span className="host-wizard-req">*</span>
+          <input
+            className={`input${addressInvalid ? ' is-invalid' : ''}`}
+            value={form.address}
+            onChange={(e) => onChange({ address: e.target.value })}
+            placeholder="خیابان، کوچه…"
+            autoComplete="street-address"
             required
           />
         </label>
+
+        <div className="host-wizard-location-grid">
+          <label className="field">
+            پلاک
+            <input
+              className="input"
+              value={form.plaque}
+              onChange={(e) => onChange({ plaque: e.target.value })}
+              placeholder="مثلاً ۱۲"
+              inputMode="numeric"
+            />
+          </label>
+          <label className="field">
+            واحد
+            <input
+              className="input"
+              value={form.unit}
+              onChange={(e) => onChange({ unit: e.target.value })}
+              placeholder="مثلاً ۳"
+            />
+          </label>
+        </div>
+
         <label className="field">
-          کشور
+          تلفن ثابت
           <input
             className="input"
-            value={form.country}
-            onChange={(e) => onChange({ country: e.target.value })}
+            value={form.landline_phone}
+            onChange={(e) => onChange({ landline_phone: e.target.value })}
+            placeholder="021xxxxxxxx"
+            inputMode="tel"
+            autoComplete="tel-national"
+          />
+        </label>
+
+        <label className="field">
+          کدپستی
+          <input
+            className="input"
+            value={form.postal_code}
+            onChange={(e) => onChange({ postal_code: e.target.value })}
+            placeholder="۱۰ رقم"
+            inputMode="numeric"
+            autoComplete="postal-code"
+            maxLength={10}
           />
         </label>
       </div>
 
       <div className="host-wizard-map">
         <p className="muted host-wizard-map__hint">
-          پین را بکش تا موقعیت دقیق تنظیم شود. قبل از رزرو، محدوده تقریبی به مهمان نشان داده می‌شود.
+          پین را بکش یا روی نقشه بزن تا موقعیت دقیق تنظیم شود. قبل از رزرو، محدوده تقریبی به مهمان نشان داده
+          می‌شود.
         </p>
         <div ref={mapEl} className="host-wizard-map__leaflet" />
         <p className="muted host-wizard-map__coords">
           {form.latitude != null && form.longitude != null
             ? `${form.latitude.toFixed(4)}, ${form.longitude.toFixed(4)}`
-            : 'آدرس را جستجو کن یا روی نقشه بزن'}
+            : 'استان و شهر را انتخاب کن یا روی نقشه بزن'}
         </p>
       </div>
 

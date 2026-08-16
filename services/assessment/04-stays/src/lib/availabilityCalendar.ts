@@ -3,21 +3,17 @@
  * Occupied nights are always [check_in, check_out) — checkout day is never blocked by that booking.
  */
 
-/** Confirmed / paid inventory — calendar red (checkout day never occupied). */
+/** Confirmed inventory — calendar red (checkout day never occupied). */
 export const CONFIRMED_CALENDAR_STATUSES = [
   'confirmed',
   'checked_in',
   'checked_out',
-  'paid',
-  'in_stay',
 ] as const;
 
 /** Pending host approval — calendar yellow (lock only if platform setting). */
 export const PENDING_CALENDAR_STATUSES = [
   'waiting_for_host_approval',
   'request_submitted',
-  'pending',
-  'pending_approval',
 ] as const;
 
 /** Waiting for guest payment after host approval — calendar orange; always locks. */
@@ -36,7 +32,7 @@ export function asDateStr(value: unknown): string {
   return String(value).slice(0, 10);
 }
 
-/** Manual host blocks ∪ last iCal import blocks. */
+/** Merge blocked night lists (manual ∪ iCal) from calendar source of truth. */
 export function mergeListingBlockedDates(listing: {
   blocked_dates?: unknown;
   ical_blocked_dates?: unknown;

@@ -4,11 +4,14 @@ export type PayoutRow = {
   id: number;
   host_id: number;
   amount: number;
+  currency: string;
   stripe_transfer_id: string | null;
   status: string;
   scheduled_for: string | null;
   paid_at: string | null;
   created_at: string;
+  booking_id: number | null;
+  payment_id: number | null;
 };
 
 /**
@@ -19,11 +22,12 @@ export async function upsertPayoutFromTransfer(input: {
   hostId: number;
   amount: number;
   stripeTransferId: string;
-  /** Unix seconds from Stripe transfer.created */
   createdUnix?: number | null;
   status?: string;
+  bookingId?: number | null;
+  paymentId?: number | null;
 }): Promise<PayoutRow | null> {
-  const amount = Math.max(0, Math.floor(input.amount));
+  const amount = Math.max(1, Math.floor(input.amount));
   const statusRaw = (input.status || 'paid').toLowerCase();
   const status = statusRaw === 'succeeded' ? 'paid' : statusRaw;
   const when =
@@ -41,27 +45,49 @@ export async function upsertPayoutFromTransfer(input: {
        SET amount = $2,
            status = $3,
            paid_at = COALESCE(paid_at, $4::timestamptz),
-           scheduled_for = COALESCE(scheduled_for, $5::timestamptz)
+           scheduled_for = COALESCE(scheduled_for, $5::timestamptz),
+           booking_id = COALESCE(booking_id, $6),
+           payment_id = COALESCE(payment_id, $7),
+           currency = 'IRR'
        WHERE stripe_transfer_id = $1
        RETURNING *`,
-      [input.stripeTransferId, amount, status, paidAt, when.toISOString()],
+      [
+        input.stripeTransferId,
+        amount,
+        status,
+        paidAt,
+        when.toISOString(),
+        input.bookingId ?? null,
+        input.paymentId ?? null,
+      ],
     );
     return (updated.rows[0] as PayoutRow) ?? null;
   }
 
   const inserted = await pool.query(
     `INSERT INTO stays.payouts (
-       host_id, amount, stripe_transfer_id, status, scheduled_for, paid_at
-     ) VALUES ($1, $2, $3, $4, $5, $6)
+       host_id, amount, currency, stripe_transfer_id, status, scheduled_for, paid_at,
+       booking_id, payment_id
+     ) VALUES ($1, $2, 'IRR', $3, $4, $5, $6, $7, $8)
      RETURNING *`,
-    [input.hostId, amount, input.stripeTransferId, status, when.toISOString(), paidAt],
+    [
+      input.hostId,
+      amount,
+      input.stripeTransferId,
+      status,
+      when.toISOString(),
+      paidAt,
+      input.bookingId ?? null,
+      input.paymentId ?? null,
+    ],
   );
   return (inserted.rows[0] as PayoutRow) ?? null;
 }
 
 export async function listHostPayouts(hostId: number): Promise<PayoutRow[]> {
   const rows = await pool.query(
-    `SELECT id, host_id, amount, stripe_transfer_id, status, scheduled_for, paid_at, created_at
+    `SELECT id, host_id, amount, currency, stripe_transfer_id, status, scheduled_for, paid_at,
+            created_at, booking_id, payment_id
      FROM stays.payouts
      WHERE host_id = $1
      ORDER BY COALESCE(paid_at, scheduled_for, created_at) DESC, id DESC`,

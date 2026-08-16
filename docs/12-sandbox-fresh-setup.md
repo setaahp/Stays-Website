@@ -77,10 +77,11 @@ IR2O2OsbxPrOsbxRgOsbxSch      → هنرستان (local_id=12502310, stagetype_i
 
 | دیتابیس | محتوا |
 |---------|--------|
-| `flow_orchestrator` | workspace، فلو کارورزی، فرم‌های مراحل |
+| `flow_orchestrator` | workspace، فلو کارورزی، فلوهای Stays (`03`…`21`)، فرم‌ها و قوانین |
 | `sso_runtime` | اپ‌ها، نقش‌ها، بخش‌های mf-iam/internship، api_access_rules، gateway_apis |
 | `base_entity_runtime` | سازمان/شخص دمو، UPRO |
 | `internship` | اسکیما؛ CSV رشته‌ها در اولین اجرای سرویس |
+| `stays_assessment` | اسکیمای Stays از `services/assessment/04-stays/database/schema.sql` |
 
 ## بازگشت به PostgreSQL 5432
 

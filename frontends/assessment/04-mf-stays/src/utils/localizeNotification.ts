@@ -104,6 +104,11 @@ export function localizeNotification(n: StaysNotification): { title: string; bod
           : `اقامت در «${listing}» چطور بود؟ نظرت به مهمان‌های دیگر کمک می‌کند.`,
       };
     }
+    case 'review_host_reply':
+      return {
+        title: 'میزبان به نظرت پاسخ داد',
+        body: n.body?.trim() || `میزبان زیر نظر تو برای «${listing}» پاسخ عمومی گذاشت.`,
+      };
     default:
       break;
   }

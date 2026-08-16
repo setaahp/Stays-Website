@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { staysApi, type ListingReviewCategories, type ReviewEligibility } from '../api/client';
 import { useI18n } from '../i18n/LocaleContext';
+import { StarPicker } from './StarPicker';
 
 const CATEGORY_KEYS: Array<keyof ListingReviewCategories> = [
   'cleanliness',
@@ -26,36 +27,6 @@ function avgCats(cats: ListingReviewCategories): number {
   const vals = CATEGORY_KEYS.map((k) => cats[k]).filter((n) => n >= 1);
   if (!vals.length) return 5;
   return Math.max(1, Math.min(5, Math.round(vals.reduce((a, b) => a + b, 0) / vals.length)));
-}
-
-function StarPicker({
-  value,
-  onChange,
-  disabled,
-  label,
-}: {
-  value: number;
-  onChange: (n: number) => void;
-  disabled?: boolean;
-  label: string;
-}) {
-  return (
-    <div className="zw-guest-review__stars" role="group" aria-label={label}>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <button
-          key={n}
-          type="button"
-          className={`zw-guest-review__star${value >= n ? ' is-on' : ''}`}
-          aria-label={`${n}`}
-          aria-pressed={value >= n}
-          disabled={disabled}
-          onClick={() => onChange(n)}
-        >
-          ★
-        </button>
-      ))}
-    </div>
-  );
 }
 
 type Props = {

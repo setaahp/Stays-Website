@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react'
+import { ssoLoginHref } from '../utils/loginUrl'
 
 export interface UserRole {
   branch: string
@@ -51,7 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
-    window.location.href = '/login'
+    window.location.href = ssoLoginHref()
   }, [])
 
   return (

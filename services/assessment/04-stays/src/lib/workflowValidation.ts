@@ -7,9 +7,20 @@ export type WizardFormData = {
     activity_preset?: string;
     activity_custom?: string;
     extra_notes?: string;
+    environment_type?: string;
+    requires_marriage_certificate?: boolean;
+    party_policy?: string;
+    pets_policy?: string;
+    province?: string;
+    neighborhood?: string;
+    plaque?: string;
+    unit?: string;
+    landline_phone?: string;
+    postal_code?: string;
   };
   property_type?: string;
   room_type?: string;
+  environment_type?: string;
   title?: string;
   description?: string;
   description_space?: string;
@@ -18,6 +29,12 @@ export type WizardFormData = {
   city?: string;
   country?: string;
   address?: string;
+  province?: string;
+  neighborhood?: string;
+  plaque?: string;
+  unit?: string;
+  landline_phone?: string;
+  postal_code?: string;
   latitude?: number | null;
   longitude?: number | null;
   amenities?: string[];
@@ -34,10 +51,16 @@ export type WizardFormData = {
   smart_pricing_max?: number;
   min_nights?: number;
   max_nights?: number;
+  check_in_time?: string;
+  check_out_time?: string;
+  access_instructions?: string;
   instant_book?: boolean;
   cancellation_policy?: string;
   available_from?: string;
   blocked_dates?: string[];
+  requires_marriage_certificate?: boolean;
+  party_policy?: string;
+  pets_policy?: string;
   session_starts_at?: string;
   session_capacity?: number;
 };
@@ -99,27 +122,45 @@ export function validateStepData(
         );
       }
       return;
+    case 'place':
     case 'property':
-    case 'details':
-      if (!data.property_type) {
-        throw new WorkflowValidationError('Select a property type.', 'STEP_DATA');
-      }
-      return;
     case 'placement':
-      if (!data.room_type) {
-        throw new WorkflowValidationError('Select how much of the place guests will have.', 'STEP_DATA');
+    case 'details':
+    case 'location': {
+      if (type === 'home') {
+        if (!data.property_type) {
+          throw new WorkflowValidationError('Select a property type.', 'STEP_DATA');
+        }
+        if (!data.room_type) {
+          throw new WorkflowValidationError('Select how much of the place guests will have.', 'STEP_DATA');
+        }
+        const env = data.environment_type || data.offering_profile?.environment_type;
+        if (!env) {
+          throw new WorkflowValidationError('Select the area environment type.', 'STEP_DATA');
+        }
+        const province = data.province || data.offering_profile?.province;
+        if (!province?.trim()) {
+          throw new WorkflowValidationError('Select a province.', 'STEP_DATA');
+        }
       }
-      return;
-    case 'location':
       if (!data.city?.trim()) throw new WorkflowValidationError('City is required.', 'STEP_DATA');
       if (!data.address?.trim()) {
         throw new WorkflowValidationError('Address or meeting point is required.', 'STEP_DATA');
+      }
+      if (type !== 'home') {
+        const province = data.province || data.offering_profile?.province;
+        if (!province?.trim()) {
+          throw new WorkflowValidationError('Select a province.', 'STEP_DATA');
+        }
       }
       if (data.latitude == null || data.longitude == null) {
         throw new WorkflowValidationError('Set your location on the map.', 'STEP_DATA');
       }
       return;
+    }
+    case 'capacity':
     case 'basics':
+    case 'amenities': {
       if (!data.max_guests || data.max_guests < 1) {
         throw new WorkflowValidationError('Set at least 1 guest.', 'STEP_DATA');
       }
@@ -132,36 +173,38 @@ export function validateStepData(
       if (!data.baths || data.baths < 1) {
         throw new WorkflowValidationError('Set at least 1 bathroom.', 'STEP_DATA');
       }
-      return;
-    case 'notes':
-      return;
-    case 'amenities':
       if (!data.amenities?.length) {
         throw new WorkflowValidationError('Select at least one amenity.', 'STEP_DATA');
       }
       return;
+    }
+    case 'notes':
+      return;
+    case 'content':
     case 'photos':
+    case 'title':
+    case 'description': {
       if (!data.photos?.length) {
         throw new WorkflowValidationError('Add at least one photo.', 'STEP_DATA');
       }
-      if (type === 'home' && data.photos.length < 5) {
-        throw new WorkflowValidationError('Add at least 5 photos.', 'STEP_DATA');
+      if (type === 'home' && data.photos.length < 3) {
+        throw new WorkflowValidationError('Add at least 3 photos.', 'STEP_DATA');
+      }
+      if (type === 'home' && (step === 'content' || step === 'photos' || step === 'title' || step === 'description')) {
+        if (!data.title?.trim()) {
+          throw new WorkflowValidationError('Enter a listing title.', 'STEP_DATA');
+        }
+        if (data.title.trim().length > 45) {
+          throw new WorkflowValidationError('Title must be 45 characters or fewer.', 'STEP_DATA');
+        }
+        if (!hasDescriptionContent(data)) {
+          throw new WorkflowValidationError('Add a description for your listing.', 'STEP_DATA');
+        }
       }
       return;
-    case 'title':
-      if (!data.title?.trim()) {
-        throw new WorkflowValidationError('Enter a listing title.', 'STEP_DATA');
-      }
-      if (data.title.trim().length > 32) {
-        throw new WorkflowValidationError('Title must be 32 characters or fewer.', 'STEP_DATA');
-      }
-      return;
-    case 'description':
-      if (!hasDescriptionContent(data)) {
-        throw new WorkflowValidationError('Add a description for your listing.', 'STEP_DATA');
-      }
-      return;
+    }
     case 'pricing':
+    case 'availability': {
       if (!data.price_per_night || data.price_per_night < 1) {
         throw new WorkflowValidationError(
           type === 'experience' ? 'Set a price per person.' : 'Set a price.',
@@ -174,18 +217,18 @@ export function validateStepData(
       if (type === 'experience' && !data.session_starts_at) {
         throw new WorkflowValidationError('Add at least one upcoming session (date & time).', 'STEP_DATA');
       }
+      if (type === 'home') {
+        const party = data.party_policy || data.offering_profile?.party_policy;
+        const pets = data.pets_policy || data.offering_profile?.pets_policy;
+        if (!party) {
+          throw new WorkflowValidationError('Select a party policy.', 'STEP_DATA');
+        }
+        if (!pets) {
+          throw new WorkflowValidationError('Select a pets policy.', 'STEP_DATA');
+        }
+      }
       return;
-    case 'availability':
-      if (!data.cancellation_policy) {
-        throw new WorkflowValidationError('Select a cancellation policy.', 'STEP_DATA');
-      }
-      if (!data.min_nights || data.min_nights < 1) {
-        throw new WorkflowValidationError('Set minimum nights.', 'STEP_DATA');
-      }
-      if (!data.max_nights || data.max_nights < data.min_nights) {
-        throw new WorkflowValidationError('Maximum nights must be at least minimum nights.', 'STEP_DATA');
-      }
-      return;
+    }
     case 'review':
       return;
     default:

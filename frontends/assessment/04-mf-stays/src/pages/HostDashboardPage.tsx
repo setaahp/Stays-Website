@@ -1,21 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { staysApi, type Booking, type Listing } from '../api/client';
-import { HostNav } from '../components/HostNav';
+import { DashCollapsible } from '../components/DashCollapsible';
 import { HostAnalyticsPanel } from '../components/HostAnalyticsPanel';
+import { ListingEditModal } from '../components/ListingEditModal';
 import { EmptyState, ErrorState, LoadingSkeleton } from '../components/PageState';
+import { SEARCH_BAR_MORPH_TRANSITION } from '../components/SearchBar';
 import { useToast } from '../components/Toast';
+import { IconEllipsis } from '../design-system/icons';
 import { useAuth } from '../context/AuthContext';
+import { usePersistedOpen } from '../hooks/usePersistedOpen';
 import { useI18n } from '../i18n/LocaleContext';
 import { bookingStatusLabel, bookingStatusTone } from '../utils/bookingStatusLabel';
 import { formatJalaliRange } from '../utils/jalaali';
 
-const HOST_FEE_RATE = 0.12;
+const LS_RECENT = 'zw-dash-collapse:recent-bookings';
 
-function isDemoAdmin(email?: string | null): boolean {
-  const e = (email || '').toLowerCase();
-  return e.includes('admin') || e === 'host@test.stays.sandbox' || e === 'host@stays.demo';
-}
+const HOST_FEE_RATE = 0.12;
 
 function isAwaitingApproval(status: string): boolean {
   return (
@@ -46,6 +48,140 @@ function guestInitial(name?: string): string {
   return t.charAt(0);
 }
 
+function ListingActionsMenu({
+  listing,
+  status,
+  onEdit,
+  onUnpublish,
+  onRepublish,
+  onDelete,
+}: {
+  listing: Listing;
+  status: string;
+  onEdit: () => void;
+  onUnpublish: () => void;
+  onRepublish: () => void;
+  onDelete: () => void;
+}) {
+  const { m } = useI18n();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const reduceMotion = useReducedMotion();
+  const transition = reduceMotion ? { duration: 0 } : SEARCH_BAR_MORPH_TRANSITION;
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return (
+    <div className="zw-dash__listing-menu" ref={rootRef}>
+      <button
+        type="button"
+        className="zw-dash__listing-menu-btn"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={m.hostListings.moreActions}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <IconEllipsis size={18} />
+      </button>
+      <AnimatePresence>
+        {open ? (
+          <motion.ul
+            key="menu"
+            className="zw-dash__listing-menu-panel"
+            role="menu"
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={transition}
+          >
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  onEdit();
+                }}
+              >
+                {m.hostListings.editListing}
+              </button>
+            </li>
+            <li role="none">
+              <Link role="menuitem" to={`/listing/${listing.id}`} onClick={() => setOpen(false)}>
+                {m.hostDash.view}
+              </Link>
+            </li>
+            <li role="none">
+              <Link
+                role="menuitem"
+                to={`/host/listings/${listing.id}/calendar`}
+                onClick={() => setOpen(false)}
+              >
+                {m.hostDash.calendar}
+              </Link>
+            </li>
+            {status === 'published' && (
+              <li role="none">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpen(false);
+                    onUnpublish();
+                  }}
+                >
+                  {m.hostListings.unpublish}
+                </button>
+              </li>
+            )}
+            {status === 'unpublished' && (
+              <li role="none">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpen(false);
+                    onRepublish();
+                  }}
+                >
+                  {m.hostListings.republish}
+                </button>
+              </li>
+            )}
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                className="is-danger"
+                onClick={() => {
+                  setOpen(false);
+                  onDelete();
+                }}
+              >
+                {m.hostListings.delete}
+              </button>
+            </li>
+          </motion.ul>
+        ) : null}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 function ListingsSection({
   listings,
   drafts,
@@ -54,6 +190,7 @@ function ListingsSection({
   isAdmin,
   onReload,
   onPlatformToggle,
+  onListingUpdated,
 }: {
   listings: Listing[];
   drafts: Listing[];
@@ -62,28 +199,13 @@ function ListingsSection({
   isAdmin: boolean;
   onReload: () => void;
   onPlatformToggle: () => void;
+  onListingUpdated: (listing: Listing) => void;
 }) {
   const { m } = useI18n();
   const { showToast } = useToast();
-  const [editId, setEditId] = useState<number | null>(null);
-  const [editTitle, setEditTitle] = useState('');
-  const [editPrice, setEditPrice] = useState('');
+  const [editing, setEditing] = useState<Listing | null>(null);
   const [replyId, setReplyId] = useState<number | null>(null);
   const [replyText, setReplyText] = useState('');
-
-  async function saveEdit(id: number) {
-    try {
-      await staysApi.updateListing(id, {
-        title: editTitle,
-        price_per_night: Number(editPrice) || undefined,
-      });
-      setEditId(null);
-      showToast('آگهی ذخیره شد', 'success');
-      onReload();
-    } catch (e) {
-      showToast(e instanceof Error ? e.message : 'خطا', 'error');
-    }
-  }
 
   async function sendReply(id: number) {
     if (!replyText.trim()) return;
@@ -149,7 +271,7 @@ function ListingsSection({
           <h2>{m.hostDash.listingsSection}</h2>
           <p className="zw-dash__section-lead">{m.hostListings.publicHint}</p>
         </div>
-        <Link to="/host/new-listing?demo=1" className="btn btn-primary btn-sm">
+        <Link to="/host/become" className="btn btn-primary btn-sm">
           + {m.nav.listPlace}
         </Link>
       </div>
@@ -166,14 +288,26 @@ function ListingsSection({
         <div className="zw-dash__drafts">
           <h3 className="zw-dash__subhead">{m.hostDash.drafts}</h3>
           <ul className="zw-dash__draft-list">
-            {drafts.map((l) => (
-              <li key={l.id}>
-                <Link to={`/host/new-listing?step=offering&draftId=${l.id}`} className="zw-dash__draft-link">
-                  <span className="zw-dash__draft-badge">پیش‌نویس</span>
-                  <span>{l.title || m.hostDash.untitledDraft}</span>
-                </Link>
-              </li>
-            ))}
+            {drafts.map((l) => {
+              const photo = l.photos?.[0];
+              return (
+                <li key={l.id}>
+                  <Link
+                    to={`/host/new-listing?step=offering&draftId=${l.id}`}
+                    className="zw-dash__draft-card"
+                  >
+                    <span className="zw-dash__draft-card-media" aria-hidden>
+                      {photo ? <img src={photo} alt="" /> : <span className="zw-dash__listing-ph" />}
+                      <span className="zw-dash__draft-badge">پیش‌نویس</span>
+                    </span>
+                    <span className="zw-dash__draft-card-body">
+                      <strong>{l.title || m.hostDash.untitledDraft}</strong>
+                      <span className="muted">{l.city || m.hostListings.statusDraft}</span>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
@@ -181,7 +315,7 @@ function ListingsSection({
       {listings.length === 0 ? (
         <div className="zw-dash__empty-soft">
           <p className="muted">{m.hostDash.noListings}</p>
-          <Link to="/host/new-listing?demo=1" className="btn btn-outline btn-sm">
+          <Link to="/host/become" className="btn btn-outline btn-sm">
             {m.nav.listPlace}
           </Link>
         </div>
@@ -198,110 +332,63 @@ function ListingsSection({
                   : m.hostListings.statusPublished;
             return (
               <li key={l.id} className="zw-dash__listing-card">
-                {editId === l.id ? (
-                  <div className="zw-dash__edit">
-                    <input className="input" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
-                    <input className="input" value={editPrice} onChange={(e) => setEditPrice(e.target.value)} />
-                    <div className="zw-dash__edit-actions">
-                      <button type="button" className="btn btn-primary btn-sm" onClick={() => void saveEdit(l.id)}>
-                        {m.hostDash.save}
-                      </button>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditId(null)}>
-                        {m.hostDash.cancel}
-                      </button>
+                <div className="zw-dash__listing-media">
+                  {photo ? <img src={photo} alt="" /> : <span className="zw-dash__listing-ph" />}
+                  <ListingActionsMenu
+                    listing={l}
+                    status={status}
+                    onEdit={() => setEditing(l)}
+                    onUnpublish={() => void unpublishListing(l.id)}
+                    onRepublish={() => void republishListing(l.id)}
+                    onDelete={() => void deleteListing(l.id)}
+                  />
+                </div>
+                <div className="zw-dash__listing-body">
+                  <strong className="zw-dash__listing-title">{l.title}</strong>
+                  <p className="zw-dash__listing-meta muted">
+                    {statusLabel} · {l.city} · {Number(l.price_per_night).toLocaleString('fa-IR')} تومان/شب
+                  </p>
+                  <div className="zw-instant-book">
+                    <span className="zw-instant-book__label muted">{m.instantBook.title}</span>
+                    <div className="zw-instant-book__options">
+                      <label className={`zw-instant-book__chip${l.instant_book ? ' is-on' : ''}`}>
+                        <input
+                          type="radio"
+                          name={`instant-${l.id}`}
+                          checked={!!l.instant_book}
+                          disabled={!platformInstant}
+                          onChange={() => void setListingInstantBook(l.id, true)}
+                        />
+                        {m.instantBook.on}
+                      </label>
+                      <label className={`zw-instant-book__chip${!l.instant_book ? ' is-on' : ''}`}>
+                        <input
+                          type="radio"
+                          name={`instant-${l.id}`}
+                          checked={!l.instant_book}
+                          disabled={!platformInstant}
+                          onChange={() => void setListingInstantBook(l.id, false)}
+                        />
+                        {m.instantBook.off}
+                      </label>
                     </div>
                   </div>
-                ) : (
-                  <>
-                    <div className="zw-dash__listing-media" aria-hidden>
-                      {photo ? <img src={photo} alt="" /> : <span className="zw-dash__listing-ph" />}
-                    </div>
-                    <div className="zw-dash__listing-body">
-                      <div className="zw-dash__listing-top">
-                        <div>
-                          <strong>{l.title}</strong>
-                          <p className="muted">
-                            {statusLabel} · {l.city} · {Number(l.price_per_night).toLocaleString('fa-IR')} تومان/شب
-                          </p>
-                        </div>
-                        <div className="zw-dash__listing-actions">
-                          <button
-                            type="button"
-                            className="btn btn-outline btn-sm"
-                            onClick={() => {
-                              setEditId(l.id);
-                              setEditTitle(l.title);
-                              setEditPrice(String(l.price_per_night));
-                            }}
-                          >
-                            {m.hostDash.edit}
-                          </button>
-                          <Link to={`/listing/${l.id}`} className="btn btn-ghost btn-sm">
-                            {m.hostDash.view}
-                          </Link>
-                          <Link to={`/host/listings/${l.id}/calendar`} className="btn btn-ghost btn-sm">
-                            {m.hostDash.calendar}
-                          </Link>
-                          {status === 'published' && (
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => void unpublishListing(l.id)}
-                            >
-                              {m.hostListings.unpublish}
-                            </button>
-                          )}
-                          {status === 'unpublished' && (
-                            <button
-                              type="button"
-                              className="btn btn-outline btn-sm"
-                              onClick={() => void republishListing(l.id)}
-                            >
-                              {m.hostListings.republish}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => void deleteListing(l.id)}
-                          >
-                            {m.hostListings.delete}
-                          </button>
-                        </div>
-                      </div>
-                      <div className="zw-instant-book">
-                        <span className="muted">{m.instantBook.title}</span>
-                        <div className="zw-instant-book__options">
-                          <label className={`zw-instant-book__chip${l.instant_book ? ' is-on' : ''}`}>
-                            <input
-                              type="radio"
-                              name={`instant-${l.id}`}
-                              checked={!!l.instant_book}
-                              disabled={!platformInstant}
-                              onChange={() => void setListingInstantBook(l.id, true)}
-                            />
-                            {m.instantBook.on}
-                          </label>
-                          <label className={`zw-instant-book__chip${!l.instant_book ? ' is-on' : ''}`}>
-                            <input
-                              type="radio"
-                              name={`instant-${l.id}`}
-                              checked={!l.instant_book}
-                              disabled={!platformInstant}
-                              onChange={() => void setListingInstantBook(l.id, false)}
-                            />
-                            {m.instantBook.off}
-                          </label>
-                        </div>
-                      </div>
-                    </div>
-                  </>
-                )}
+                </div>
               </li>
             );
           })}
         </ul>
       )}
+
+      <ListingEditModal
+        open={editing != null}
+        listing={editing}
+        onClose={() => setEditing(null)}
+        onSaved={(updated) => {
+          onListingUpdated(updated);
+          setEditing((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev));
+        }}
+      />
 
       <h3 className="zw-dash__subhead">{m.hostDash.reviewsSection}</h3>
       {reviews.length === 0 ? (
@@ -393,9 +480,11 @@ function ListingsSection({
 
 export function HostDashboardPage() {
   const { user } = useAuth();
-  const { m } = useI18n();
+  const { m, locale } = useI18n();
+  const { pathname } = useLocation();
   const { showToast } = useToast();
   const listingsRef = useRef<HTMLDivElement>(null);
+  const listingsFocused = pathname === '/host/listings' || pathname === '/host/listings/';
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -406,7 +495,7 @@ export function HostDashboardPage() {
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [platformInstant, setPlatformInstant] = useState(true);
 
-  const isAdmin = isDemoAdmin(user?.email);
+  const isAdmin = Boolean(user?.is_admin);
 
   const reload = () => {
     if (!user) return;
@@ -437,6 +526,14 @@ export function HostDashboardPage() {
   useEffect(() => {
     reload();
   }, [user]);
+
+  useEffect(() => {
+    if (!listingsFocused || loading) return;
+    const id = window.setTimeout(() => {
+      listingsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+    return () => window.clearTimeout(id);
+  }, [listingsFocused, loading]);
 
   const stats = useMemo(() => {
     const pending = bookings.filter((b) => isAwaitingApproval(b.status)).length;
@@ -470,6 +567,7 @@ export function HostDashboardPage() {
 
   const firstListingId = listings[0]?.id;
   const statusDict = m.profile.status as Record<string, string>;
+  const [recentOpen, toggleRecent] = usePersistedOpen(LS_RECENT, false);
 
   if (!user) {
     return (
@@ -481,12 +579,14 @@ export function HostDashboardPage() {
 
   return (
     <div className="container page zw-dash">
-      <HostNav />
-
       <header className="zw-dash__hero">
         <p className="zw-dash__eyebrow">میزبانی</p>
-        <h1>{m.hostDash.title}</h1>
-        <p className="zw-dash__subtitle">{m.hostDash.subtitle}</p>
+        <h1>{listingsFocused ? m.hostDash.listingsSection : locale === 'fa' ? 'امروز' : m.hostDash.title}</h1>
+        <p className="zw-dash__subtitle">
+          {listingsFocused
+            ? m.hostListings.publicHint
+            : m.hostDash.subtitle}
+        </p>
       </header>
 
       {loading && <LoadingSkeleton rows={4} />}
@@ -499,11 +599,11 @@ export function HostDashboardPage() {
               <span className="zw-dash__card-label">{m.hostDash.pendingRequests}</span>
               <strong>{stats.pending.toLocaleString('fa-IR')}</strong>
             </Link>
-            <div className="zw-dash__card">
+            <Link to="/host/reservations" className="zw-dash__card">
               <span className="zw-dash__card-label">{m.hostDash.checkInsToday}</span>
               <strong>{stats.checkInsToday.toLocaleString('fa-IR')}</strong>
-            </div>
-            <Link to="/messages" className="zw-dash__card">
+            </Link>
+            <Link to="/host/messages" className="zw-dash__card">
               <span className="zw-dash__card-label">{m.hostDash.unreadMessages}</span>
               <strong>{stats.unreadMessages.toLocaleString('fa-IR')}</strong>
             </Link>
@@ -515,7 +615,7 @@ export function HostDashboardPage() {
 
           <div className="zw-dash__actions">
             {firstListingId ? (
-              <Link to={`/host/listings/${firstListingId}/calendar`} className="zw-dash__action">
+              <Link to="/host/calendar" className="zw-dash__action">
                 {m.hostDash.actionCalendar}
               </Link>
             ) : (
@@ -523,18 +623,8 @@ export function HostDashboardPage() {
                 {m.hostDash.actionCalendar}
               </button>
             )}
-            <button
-              type="button"
-              className="zw-dash__action"
-              onClick={() => listingsRef.current?.scrollIntoView({ behavior: 'smooth' })}
-            >
+            <Link to="/host/listings" className="zw-dash__action">
               {m.hostDash.actionListings}
-            </button>
-            <Link to="/messages" className="zw-dash__action">
-              {m.hostDash.actionMessages}
-            </Link>
-            <Link to="/host/earnings" className="zw-dash__action">
-              {m.hostDash.actionEarnings}
             </Link>
             <Link to="/host/reservations" className="zw-dash__action zw-dash__action--primary">
               {m.nav.reservations}
@@ -543,16 +633,18 @@ export function HostDashboardPage() {
 
           <HostAnalyticsPanel />
 
-          <section className="zw-dash__section">
-            <div className="zw-dash__section-head">
-              <div>
-                <h2>{m.hostDash.recentBookings}</h2>
-                <p className="zw-dash__section-lead">آخرین درخواست‌ها و اقامت‌ها</p>
-              </div>
+          <DashCollapsible
+            id="zw-dash-recent"
+            title={m.hostDash.recentBookings}
+            lead="آخرین درخواست‌ها و اقامت‌ها"
+            open={recentOpen}
+            onToggle={toggleRecent}
+            trailing={
               <Link to="/host/reservations" className="zw-dash__section-link">
                 مشاهده همه
               </Link>
-            </div>
+            }
+          >
             {recent.length === 0 ? (
               <EmptyState title={m.hostDash.noBookings} message={m.hostDash.noBookingsHint} />
             ) : (
@@ -587,7 +679,7 @@ export function HostDashboardPage() {
                 })}
               </ul>
             )}
-          </section>
+          </DashCollapsible>
 
           <div ref={listingsRef}>
             <ListingsSection
@@ -597,6 +689,9 @@ export function HostDashboardPage() {
               platformInstant={platformInstant}
               isAdmin={isAdmin}
               onReload={reload}
+              onListingUpdated={(updated) => {
+                setListings((prev) => prev.map((l) => (l.id === updated.id ? { ...l, ...updated } : l)));
+              }}
               onPlatformToggle={() => {
                 if (!isAdmin) return;
                 staysApi

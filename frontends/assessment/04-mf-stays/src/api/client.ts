@@ -1169,6 +1169,8 @@ export const staysApi = {
     }),
   payBooking: (id: number) =>
     api<{ ok: boolean; data: Booking }>(`/api/v1/stays/bookings/${id}/pay`, { method: 'POST', body: '{}' }),
+  completeBooking: (id: number) =>
+    api<{ ok: boolean; data: Booking }>(`/api/v1/stays/bookings/${id}/complete`, { method: 'POST', body: '{}' }),
   cancelPreview: (id: number) =>
     api<{ ok: boolean } & CancelPreview>(`/api/v1/stays/bookings/${id}/cancel/preview`, {
       method: 'POST',

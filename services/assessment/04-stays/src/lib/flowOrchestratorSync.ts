@@ -16,19 +16,22 @@ const SUBJECT_TYPE = 'stays.workflow';
 
 const STEP_TO_NODE: Record<WorkflowType, Partial<Record<WorkflowStep, string>>> = {
   home: {
-    offering: 'pick_offering',
-    property: 'home_details',
-    details: 'home_details',
-    placement: 'home_placement',
-    location: 'home_location',
-    basics: 'home_basics',
-    amenities: 'home_amenities',
-    photos: 'home_photos',
-    title: 'home_title',
-    description: 'home_description',
+    place: 'home_place',
+    property: 'home_place',
+    placement: 'home_place',
+    details: 'home_place',
+    location: 'home_place',
+    capacity: 'home_capacity',
+    basics: 'home_capacity',
+    amenities: 'home_capacity',
+    content: 'home_content',
+    photos: 'home_content',
+    title: 'home_content',
+    description: 'home_content',
     pricing: 'home_pricing',
-    availability: 'home_availability',
+    availability: 'home_pricing',
     review: 'home_review',
+    offering: 'home_place',
   },
   experience: {
     offering: 'pick_offering',
@@ -55,9 +58,9 @@ const STEP_TO_NODE: Record<WorkflowType, Partial<Record<WorkflowStep, string>>> 
 export function mapWorkflowStepToFlowNode(
   type: WorkflowType,
   step: WorkflowStep,
-  status: 'Draft' | 'Completed',
+  status: 'draft' | 'completed',
 ): string {
-  if (status === 'Completed') return 'end_published';
+  if (status === 'completed') return 'end_published';
   return STEP_TO_NODE[type][step] ?? step;
 }
 
@@ -94,7 +97,7 @@ function toProcessInput(session: WorkflowSessionRow, event: FlowMonitorSyncEvent
     session.current_step,
     session.status,
   );
-  const instanceStatus = session.status === 'Completed' ? 'COMPLETED' as const : 'ACTIVE' as const;
+  const instanceStatus = session.status === 'completed' ? 'COMPLETED' as const : 'ACTIVE' as const;
   return {
     flow: STAYS_FLOWS.HOST_BECOME,
     subjectType: SUBJECT_TYPE,

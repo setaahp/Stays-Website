@@ -72,8 +72,16 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
         );
       } catch (err) {
         const code = err && typeof err === 'object' && 'code' in err ? String((err as { code: string }).code) : '';
-        if (code === 'NOT_FOUND') {
-          console.warn(`[stripe webhook] no booking for PaymentIntent ${pi.id}`);
+        if (
+          code === 'NOT_FOUND' ||
+          code === 'AMOUNT_MISMATCH' ||
+          code === 'CURRENCY_MISMATCH' ||
+          code === 'PAYMENT_INTENT_INVALID'
+        ) {
+          console.error(
+            `[stripe webhook] refusing to confirm PaymentIntent ${pi.id}: ${code}`,
+            err instanceof Error ? err.message : err,
+          );
         } else {
           throw err;
         }
@@ -129,12 +137,46 @@ export async function stripeWebhookHandler(req: Request, res: Response): Promise
             `[stripe webhook] transfer.created no host for account=${destinationId} transfer=${transfer.id}`,
           );
         } else {
+          const meta = (transfer.metadata ?? {}) as Record<string, string>;
+          const bookingIdMeta = meta.booking_id ? Number(meta.booking_id) : null;
+          let paymentId: number | null = null;
+          let bookingId: number | null =
+            bookingIdMeta && Number.isFinite(bookingIdMeta) ? bookingIdMeta : null;
+          const sourceTx = transfer.source_transaction;
+          const chargeId =
+            typeof sourceTx === 'string'
+              ? sourceTx
+              : sourceTx && typeof sourceTx === 'object'
+                ? (sourceTx as { id?: string }).id
+                : null;
+          if (chargeId) {
+            try {
+              const charge = await stripe.charges.retrieve(chargeId);
+              const piRaw = charge.payment_intent;
+              const piId =
+                typeof piRaw === 'string' ? piRaw : piRaw && typeof piRaw === 'object' ? piRaw.id : null;
+              if (piId) {
+                const pay = await pool.query(
+                  `SELECT id, booking_id FROM stays.payments WHERE provider_payment_id = $1 LIMIT 1`,
+                  [piId],
+                );
+                if (pay.rows[0]) {
+                  paymentId = Number(pay.rows[0].id);
+                  bookingId = bookingId ?? Number(pay.rows[0].booking_id);
+                }
+              }
+            } catch (err) {
+              console.warn('[stripe webhook] could not resolve payment for transfer', transfer.id, err);
+            }
+          }
           const payout = await upsertPayoutFromTransfer({
             hostId: Number(host.id),
             amount: Number(transfer.amount ?? 0),
             stripeTransferId: transfer.id,
             createdUnix: transfer.created,
             status: 'paid',
+            bookingId,
+            paymentId,
           });
           console.log(
             `[stripe webhook] transfer.created → payout=${payout?.id} host=${host.id} amount=${transfer.amount}`,

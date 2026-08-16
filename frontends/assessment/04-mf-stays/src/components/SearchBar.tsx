@@ -361,21 +361,29 @@ export function SearchBar({
     ? m.search.collapsedPillGuests
     : formatWhoLabel(counts) || m.search.addGuests;
 
-  return (
+  const formClassName = [
+    'search-bar',
+    'zw-search',
+    compact ? 'search-bar--compact' : '',
+    stuck && !scrollLinked ? 'search-bar--stuck' : '',
+    large ? 'search-bar--large' : '',
+    scrollLinked ? 'search-bar--scroll-linked' : '',
+    segmentExpanded ? 'search-bar--expanded' : 'search-bar--idle',
+    collapsed ? 'search-bar--collapsed' : '',
+    homePillSummary ? 'search-bar--pill-summary' : '',
+    picking ? 'search-bar--collapsed-picking' : '',
+    focusClass,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const form = (
     <motion.form
       ref={barRef}
       onSubmit={submit}
       layout={!scrollLinked}
       layoutId={scrollLinked ? undefined : layoutId}
-      style={
-        scrollLinked
-          ? {
-              scale: scrollScale,
-              maxWidth: scrollMaxWidth,
-              opacity: 1,
-            }
-          : undefined
-      }
+      style={scrollLinked ? { width: '100%', maxWidth: '100%' } : undefined}
       animate={
         scrollLinked
           ? { opacity: 1 }
@@ -393,21 +401,7 @@ export function SearchBar({
       onClick={(e) => {
         if (pillSummaryMode && e.target === e.currentTarget) expandBar();
       }}
-      className={[
-        'search-bar',
-        'zw-search',
-        compact ? 'search-bar--compact' : '',
-        stuck && !scrollLinked ? 'search-bar--stuck' : '',
-        large ? 'search-bar--large' : '',
-        scrollLinked ? 'search-bar--scroll-linked' : '',
-        segmentExpanded ? 'search-bar--expanded' : 'search-bar--idle',
-        collapsed ? 'search-bar--collapsed' : '',
-        homePillSummary ? 'search-bar--pill-summary' : '',
-        picking ? 'search-bar--collapsed-picking' : '',
-        focusClass,
-      ]
-        .filter(Boolean)
-        .join(' ')}
+      className={formClassName}
     >
       <div className="search-bar__segments">
         <div
@@ -612,4 +606,17 @@ export function SearchBar({
       </button>
     </motion.form>
   );
+
+  if (scrollLinked) {
+    return (
+      <motion.div
+        className="search-bar-scale-wrap"
+        style={{ scale: scrollScale, maxWidth: scrollMaxWidth, opacity: 1 }}
+      >
+        {form}
+      </motion.div>
+    );
+  }
+
+  return form;
 }

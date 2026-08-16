@@ -7,6 +7,7 @@ import { useCurrency } from '../context/CurrencyContext';
 import { formatSummaryDates } from '../utils/searchDates';
 import { nightsBetween } from '../utils/dates';
 import { isGuestFavorite, propertyTypeLabel } from '../utils/listingDetail';
+import { WishlistHeartButton } from './WishlistHeartButton';
 
 type Props = {
   listing: Listing;
@@ -62,29 +63,6 @@ function cardNightlyPrice(
   return { nightly, original };
 }
 
-function HeartIcon({ filled }: { filled: boolean }) {
-  return (
-    <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden className="listing-card__heart-svg">
-      <path
-        className="listing-card__heart-path"
-        d="M16 28c-0.5 0-1-.2-1.4-.6C9.2 22.2 4 17.4 4 12.2 4 8.6 6.8 6 10.2 6c2 0 3.8 1 4.8 2.5C16 7 17.8 6 19.8 6 23.2 6 26 8.6 26 12.2c0 5.2-5.2 10-10.6 15.2-.4.4-.9.6-1.4.6z"
-        fill={filled ? '#FF385C' : 'transparent'}
-        stroke="#fff"
-        strokeWidth="2"
-      />
-      {!filled && (
-        <path
-          className="listing-card__heart-outline"
-          d="M16 28c-0.5 0-1-.2-1.4-.6C9.2 22.2 4 17.4 4 12.2 4 8.6 6.8 6 10.2 6c2 0 3.8 1 4.8 2.5C16 7 17.8 6 19.8 6 23.2 6 26 8.6 26 12.2c0 5.2-5.2 10-10.6 15.2-.4.4-.9.6-1.4.6z"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.75"
-        />
-      )}
-    </svg>
-  );
-}
-
 /** Skeleton matching listing card layout (1.4 spec). */
 export function ListingCardSkeleton({ compact }: { compact?: boolean }) {
   return (
@@ -123,7 +101,6 @@ export function ListingCard({
       ? listing.photos
       : ['https://images.unsplash.com/photo-1502672260266-1c1ef2d936bb?auto=format&fit=crop&w=800&q=80'];
   const [photoIndex, setPhotoIndex] = useState(0);
-  const [heartPop, setHeartPop] = useState(false);
   const [wishLocal, setWishLocal] = useState(!!listing.is_wishlisted);
   const [imgLoaded, setImgLoaded] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
@@ -207,11 +184,8 @@ export function ListingCard({
     touchStartX.current = null;
   };
 
-  const onWish = (e: MouseEvent) => {
-    stopNav(e);
+  const onWish = () => {
     if (!onToggleWishlist) return;
-    setHeartPop(true);
-    window.setTimeout(() => setHeartPop(false), 240);
     setWishLocal((v) => !v);
     onToggleWishlist(listing.id, !!listing.is_wishlisted);
   };
@@ -296,15 +270,11 @@ export function ListingCard({
       </Link>
 
       {onToggleWishlist && (
-        <button
-          type="button"
-          className={`listing-card__wish${wishLocal ? ' is-on' : ''}${heartPop ? ' is-pop' : ''}`}
+        <WishlistHeartButton
+          active={wishLocal}
+          onToggle={onWish}
           aria-label={m.card.wishlist}
-          aria-pressed={wishLocal}
-          onClick={onWish}
-        >
-          <HeartIcon filled={wishLocal} />
-        </button>
+        />
       )}
     </article>
   );

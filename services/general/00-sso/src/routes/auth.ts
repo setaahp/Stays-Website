@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcrypt';
+import { passwordsMatchAntiEnum } from '@integrated-systems/auth-guards';
 import { User, Role, PersonsContacts, FrontendAccessSection, ImpersonationLog } from '../models';
 import { ssoSequelize } from '../config/database';
 import { Op, QueryTypes, WhereOptions } from 'sequelize';
@@ -12,8 +13,16 @@ import {
   PASSWORD_LOGIN_DISABLED_MESSAGE_FA,
 } from '../lib/authConfig';
 import { enrichAppRolesWithIamTitles } from '../lib/resolveIamRoleDisplayTitle';
+import {
+  ssoLoginAccountLimiter,
+  ssoLoginIpLimiter,
+  ssoRefreshIpLimiter,
+} from '../middleware/rateLimits';
+import { establishSsoSession } from '../lib/establishSsoSession';
 
 const router = Router();
+
+const SSO_INVALID_CREDENTIALS = 'نام کاربری یا رمز عبور اشتباه است.';
 
 /**
  * اگر سشن impersonation فعال است و TTL گذشته باشد، آن را خاتمه می‌دهد و session.user
@@ -117,7 +126,7 @@ router.get('/auth-config', (_req: Request, res: Response) => {
  * بدن: { cellphone, password }
  * در صورت موفقیت session در Redis ذخیره و کوکی _lsr ارسال می‌شود.
  */
-router.post('/login', async (req: Request, res: Response) => {
+router.post('/login', ssoLoginIpLimiter, ssoLoginAccountLimiter, async (req: Request, res: Response) => {
   if (!isPasswordLoginEnabled()) {
     return res.status(403).json({
       success: false,
@@ -136,59 +145,50 @@ router.post('/login', async (req: Request, res: Response) => {
       where: { type: 'cellphone', value: cellphone, isverif: true, status: 1 },
     });
 
-    if (!personContact) {
-      return res.status(401).json({ success: false, error: 'نام کاربری یا رمز عبور اشتباه است.' });
-    }
+    const user = personContact
+      ? await User.findOne({
+          where: { persons_ucid: personContact.rand_id, status: 1 } as WhereOptions<UserAttributes>,
+          include: [{ model: Role, as: 'Roles', attributes: ['name'], through: { attributes: [] } }],
+        })
+      : null;
 
-    const user = await User.findOne({
-      where: { persons_ucid: personContact.rand_id, status: 1 } as WhereOptions<UserAttributes>,
-      include: [{ model: Role, as: 'Roles', attributes: ['name'], through: { attributes: [] } }],
-    });
-
-
-
-    if (!user) {
-      return res.status(401).json({ success: false, error: 'نام کاربری یا رمز عبور اشتباه است.' });
-    }
-
-    const match = await bcrypt.compare(password, user.password_hash);
-    if (!match) {
-      return res.status(401).json({ success: false, error: 'نام کاربری یا رمز عبور اشتباه است.' });
+    // Always bcrypt-compare so missing cellphone vs wrong password are timing-indistinguishable.
+    const passwordOk = await passwordsMatchAntiEnum(bcrypt, password, user?.password_hash);
+    if (!personContact || !user || !passwordOk) {
+      return res.status(401).json({ success: false, error: SSO_INVALID_CREDENTIALS });
     }
 
     const prRand = String(personContact.rand_id ?? '');
     if (!prRand) {
-      return res.status(401).json({ success: false, error: 'نام کاربری یا رمز عبور اشتباه است.' });
+      return res.status(401).json({ success: false, error: SSO_INVALID_CREDENTIALS });
     }
     const roles = await loadMergedRolesForPerson(prRand);
 
     const displayName = user.display_name ?? user.persons_ucid;
 
-    req.session.user = {
-      row_id: user.id,
-      id: user.persons_ucid,
-      contact: { [personContact.type as 'cellphone' || 'email']: personContact.value ?? '' },
-      username: user.persons_ucid,
-      displayName,
-      roles,
-    };
-
-
-    return req.session.save((err) => {
-      if (err) {
-        console.error('Session save error:', err);
-        return res.status(500).json({ success: false, error: 'خطای سرور.' });
-      }
-      return res.status(201).json({
-        success: true,
-        user: {
-          id: user.persons_ucid,
-          contact: { type: personContact.type, value: personContact.value },
-          username: user.persons_ucid,
-          displayName,
-          roles,
-        },
+    try {
+      await establishSsoSession(req, {
+        row_id: user.id,
+        id: user.persons_ucid,
+        contact: { [personContact.type as 'cellphone' || 'email']: personContact.value ?? '' },
+        username: user.persons_ucid,
+        displayName,
+        roles,
       });
+    } catch (err) {
+      console.error('Session save error:', err);
+      return res.status(500).json({ success: false, error: 'خطای سرور.' });
+    }
+
+    return res.status(201).json({
+      success: true,
+      user: {
+        id: user.persons_ucid,
+        contact: { type: personContact.type, value: personContact.value },
+        username: user.persons_ucid,
+        displayName,
+        roles,
+      },
     });
   } catch (err) {
     console.error('Login error:', err);
@@ -200,7 +200,7 @@ router.post('/login', async (req: Request, res: Response) => {
  * POST /api/v1/sso/refresh
  * اگر session معتبر باشد فقط موفقیت برمی‌گرداند (session در Redis تمدید می‌شود).
  */
-router.post('/refresh', (req: Request, res: Response) => {
+router.post('/refresh', ssoRefreshIpLimiter, (req: Request, res: Response) => {
   if (req.session?.user) {
     return res.status(200).json({ success: true });
   }

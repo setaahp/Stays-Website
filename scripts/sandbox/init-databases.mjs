@@ -9,7 +9,13 @@ import {
   ensureDatabase,
 } from './lib.mjs';
 
-const DBS = ['sso_runtime', 'base_entity_runtime', 'flow_orchestrator', 'internship'];
+const DBS = [
+  'sso_runtime',
+  'base_entity_runtime',
+  'flow_orchestrator',
+  'internship',
+  'stays_assessment',
+];
 
 const cfg = loadSandboxConfig();
 
@@ -18,6 +24,10 @@ const SCHEMA_FILES = [
   ['base_entity_runtime', 'databases/base_entity_runtime-schema.sql'],
   ['flow_orchestrator', 'databases/flow_orchestrator-schema.sql'],
   ['internship', 'databases/internship-schema.sql'],
+  // منبع حقیقت اسکیمای Stays — همان فایل‌های سرویس (idempotent ALTERها)
+  ['stays_assessment', 'services/assessment/04-stays/database/schema.sql'],
+  ['stays_assessment', 'services/assessment/04-stays/database/reforms_v1.sql'],
+  ['stays_assessment', 'services/assessment/04-stays/database/reforms_v2_iran.sql'],
 ];
 
 async function main() {

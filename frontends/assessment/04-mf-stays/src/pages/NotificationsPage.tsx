@@ -13,7 +13,10 @@ type NotifTab = 'all' | 'bookings' | 'messages' | 'payments' | 'calendar';
 function matchesTab(type: string, tab: NotifTab): boolean {
   if (tab === 'all') return true;
   const t = type.toLowerCase();
-  if (tab === 'bookings') return t.startsWith('booking');
+  // Reviews stay under bookings — no extra tab for a rare event.
+  if (tab === 'bookings') {
+    return t.startsWith('booking') || t.startsWith('review') || t === 'leave_review';
+  }
   if (tab === 'messages') return t.startsWith('message');
   if (tab === 'payments') return t.startsWith('payment');
   if (tab === 'calendar') return t.startsWith('calendar');
@@ -66,6 +69,14 @@ export function NotificationsPage() {
       q.set('listing', String(listingId));
       if (senderId) q.set('guest', String(senderId));
       navigate(`/messages?${q.toString()}`);
+      return;
+    }
+    if (n.type === 'review_host_reply' && listingId) {
+      const reviewId = Number(n.payload?.review_id || 0);
+      const path = reviewId
+        ? `/listing/${listingId}?review=${reviewId}#review-${reviewId}`
+        : `/listing/${listingId}#reviews`;
+      navigate(path);
       return;
     }
     const bookingId = Number(n.payload?.booking_id || 0);

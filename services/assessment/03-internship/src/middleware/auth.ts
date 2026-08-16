@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { verifiedGatewayUserFromHeaders } from '@integrated-systems/gateway-internal-auth';
 import { orgPathFromRoleNotation, orgPathTier } from '../lib/orgPath.js';
 
 export interface AuthenticatedRequest extends Request {
@@ -78,25 +79,26 @@ function inferLevelFromActiveRole(
 }
 
 /**
- * هویت از هدرهای Gateway (X-User-Id / X-User-Roles / X-Active-Role).
+ * هویت فقط با assertion امضاشدهٔ Gateway (X-Gateway-Sig).
+ * هدرهای خام X-User-* بدون امضا رد می‌شوند.
  */
 export function userFromGatewayHeaders(req: AuthenticatedRequest, res: Response, next: NextFunction) {
-  const userId = req.headers['x-user-id'] as string | undefined;
-  const roleHeader = req.headers['x-user-roles'] as string | undefined;
-  if (!userId) {
-    return res.status(401).json({ ok: false, message: 'درخواست باید از Gateway ارسال شود.' });
+  const verified = verifiedGatewayUserFromHeaders(
+    req.headers as Record<string, string | string[] | undefined>,
+  );
+  if (!verified) {
+    return res.status(401).json({
+      ok: false,
+      message: 'درخواست باید از Gateway با assertion معتبر ارسال شود.',
+    });
   }
 
-  const roles = (roleHeader || '')
-    .split(',')
-    .map((r) => r.trim())
-    .filter(Boolean);
-
+  const roles = verified.roles;
   const activeRole = pickEffectiveRole(req, roles);
   const orgPath = activeRole.includes('@') ? [orgPathFromRoleNotation(activeRole)] : undefined;
 
   req.user = {
-    id: String(userId),
+    id: verified.id,
     roles,
     activeRole: activeRole || null,
     role: {

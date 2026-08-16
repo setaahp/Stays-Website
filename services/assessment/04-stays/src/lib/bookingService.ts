@@ -118,7 +118,7 @@ export async function emitHostBookingRequestNotification(bookingId: number): Pro
   const instantBook =
     Boolean(b.instant_book) ||
     status === 'waiting_for_payment' ||
-    (status === 'confirmed' && String(b.host_response_status ?? '').toLowerCase() === 'accepted');
+    status === 'confirmed';
   await notifyHostBookingRequest({
     hostId: Number(b.host_id),
     bookingId: Number(b.id),

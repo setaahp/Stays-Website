@@ -1,4 +1,7 @@
 -- Assessment stays (Airbnb-like) — standalone DB
+-- Source of truth for stays_assessment. Applied on service boot and by sandbox:init-db.
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
 CREATE SCHEMA IF NOT EXISTS stays;
 
 CREATE TABLE IF NOT EXISTS stays.users (
@@ -63,12 +66,7 @@ CREATE TABLE IF NOT EXISTS stays.reviews (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS stays.wishlists (
-  user_id INTEGER NOT NULL REFERENCES stays.users(id) ON DELETE CASCADE,
-  listing_id INTEGER NOT NULL REFERENCES stays.listings(id) ON DELETE CASCADE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (user_id, listing_id)
-);
+-- Legacy stays.wishlists removed — use wishlist_collections + items (see reforms_v1.sql)
 
 CREATE TABLE IF NOT EXISTS stays.wishlist_collections (
   id SERIAL PRIMARY KEY,
@@ -109,9 +107,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON stays.users (LOWER(usern
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS listing_status VARCHAR(20) NOT NULL DEFAULT 'published';
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS instant_book BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS instant_book_selective BOOLEAN NOT NULL DEFAULT false;
-ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS instant_book_dates JSONB NOT NULL DEFAULT '[]'::jsonb;
+-- instant_book_dates / blocked_dates moved to listing_calendar_days (reforms_v1.sql)
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS cancellation_policy VARCHAR(20) NOT NULL DEFAULT 'moderate';
-ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS blocked_dates JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS available_from DATE;
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS offering_type VARCHAR(40) NOT NULL DEFAULT 'home';
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS pricing_model VARCHAR(20) NOT NULL DEFAULT 'per_night';
@@ -142,14 +139,7 @@ ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS service_type TEXT;
 ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS qr_token VARCHAR(64);
 
 ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS message_to_host TEXT NOT NULL DEFAULT '';
-ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS refund_amount INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS host_response_status VARCHAR(20) NOT NULL DEFAULT 'pending';
-
-DO $$ BEGIN
-  ALTER TABLE stays.bookings ADD CONSTRAINT bookings_host_response_chk
-    CHECK (host_response_status IN ('pending', 'accepted', 'rejected'));
-EXCEPTION WHEN duplicate_object THEN NULL;
-END $$;
+-- refund_amount / host_response_status removed — see payments/refunds + FSM status (reforms_v1.sql)
 
 ALTER TABLE stays.reviews ADD COLUMN IF NOT EXISTS rating_host SMALLINT CHECK (rating_host IS NULL OR rating_host BETWEEN 1 AND 5);
 ALTER TABLE stays.reviews ADD COLUMN IF NOT EXISTS host_reply TEXT NOT NULL DEFAULT '';
@@ -250,10 +240,6 @@ CREATE TABLE IF NOT EXISTS stays.workflow_sessions (
 CREATE INDEX IF NOT EXISTS idx_workflow_sessions_user ON stays.workflow_sessions(user_id, status);
 CREATE INDEX IF NOT EXISTS idx_workflow_sessions_listing ON stays.workflow_sessions(listing_id);
 
--- Keep DEFAULT aligned with lowercase CHECK (legacy DEFAULT was 'Draft').
-ALTER TABLE stays.workflow_sessions
-  ALTER COLUMN status SET DEFAULT 'draft';
-
 -- Maps Stays domain subjects → flow_orchestrator.flow_instances.id
 CREATE TABLE IF NOT EXISTS stays.flow_process_registry (
   flow_instance_id UUID PRIMARY KEY,
@@ -285,7 +271,7 @@ CREATE INDEX IF NOT EXISTS idx_notifications_user ON stays.notifications(user_id
 CREATE INDEX IF NOT EXISTS idx_notifications_booking ON stays.notifications((payload->>'booking_id'));
 
 -- Airbnb-parity extensions (assessment)
-ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS price_overrides JSONB NOT NULL DEFAULT '{}'::jsonb;
+-- price_overrides moved to listing_calendar_days.price_override (reforms_v1.sql)
 
 -- Per-listing stay / booking-window rules (NULL = inherit platform booking_rules)
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS minimum_stay INTEGER;
@@ -307,8 +293,7 @@ ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS preparation_time_days INTEGE
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS ical_import_url TEXT;
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS ical_export_token VARCHAR(64);
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS ical_last_synced_at TIMESTAMPTZ;
--- Nights currently blocked by the last successful external iCal pull (replaced on each sync)
-ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS ical_blocked_dates JSONB NOT NULL DEFAULT '[]'::jsonb;
+-- ical_blocked_dates moved to listing_calendar_days.availability = blocked_ical
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_listings_ical_export_token
   ON stays.listings (ical_export_token) WHERE ical_export_token IS NOT NULL;
@@ -318,6 +303,11 @@ ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS pricing_discounts JSONB;
 
 -- Host may require guests to have verified email + phone before booking
 ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS require_verified_guest BOOLEAN NOT NULL DEFAULT false;
+
+-- Listing-specific check-in / check-out clock times + guest access instructions
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS check_in_time TIME NOT NULL DEFAULT '15:00';
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS check_out_time TIME NOT NULL DEFAULT '11:00';
+ALTER TABLE stays.listings ADD COLUMN IF NOT EXISTS access_instructions TEXT NOT NULL DEFAULT '';
 
 ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS notification_prefs JSONB NOT NULL DEFAULT '{"email":true,"sms":false,"in_app":true}'::jsonb;
 ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS refer_code VARCHAR(40);
@@ -397,7 +387,7 @@ ON CONFLICT (key) DO NOTHING;
 ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS booking_mode VARCHAR(32);
 ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS approval_deadline TIMESTAMPTZ;
 ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS payment_deadline TIMESTAMPTZ;
-ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;
+-- paid_at moved to stays.payments.captured_at (reforms_v1.sql)
 ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS cancelled_by VARCHAR(16);
 
 -- Trip change (amend dates) — child request rows point at the original booking
@@ -406,21 +396,10 @@ ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS change_kind VARCHAR(32);
 CREATE INDEX IF NOT EXISTS idx_bookings_amends
   ON stays.bookings (amends_booking_id) WHERE amends_booking_id IS NOT NULL;
 
--- Migrate legacy statuses → FSM (idempotent)
+-- Migrate legacy statuses → FSM (idempotent); money/host_response handled in reforms_v1.sql
 UPDATE stays.bookings SET status = 'waiting_for_host_approval'
 WHERE status IN ('pending', 'pending_approval');
-
-UPDATE stays.bookings
-SET status = 'waiting_for_payment',
-    booking_mode = COALESCE(booking_mode, 'request_to_book')
-WHERE status = 'confirmed'
-  AND COALESCE(host_response_status, 'accepted') = 'accepted'
-  AND paid_at IS NULL;
-
--- paid → confirmed (paid_at backfill)
-UPDATE stays.bookings SET paid_at = COALESCE(paid_at, created_at), status = 'confirmed'
-WHERE status = 'paid';
-
+UPDATE stays.bookings SET status = 'confirmed' WHERE status = 'paid';
 UPDATE stays.bookings SET status = 'checked_in' WHERE status = 'in_stay';
 UPDATE stays.bookings SET status = 'declined_by_host' WHERE status = 'rejected';
 UPDATE stays.bookings SET status = 'cancelled_by_guest', cancelled_by = COALESCE(cancelled_by, 'guest')
@@ -535,8 +514,6 @@ CREATE INDEX IF NOT EXISTS idx_listing_views_listing_created
   ON stays.listing_views(listing_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_listing_views_created ON stays.listing_views(created_at);
 CREATE INDEX IF NOT EXISTS idx_bookings_source ON stays.bookings(booking_source);
-CREATE INDEX IF NOT EXISTS idx_bookings_paid_at ON stays.bookings(paid_at)
-  WHERE paid_at IS NOT NULL;
 
 -- ── Stripe Connect (host payouts) ──
 ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS stripe_account_id VARCHAR(255);
@@ -545,22 +522,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_users_stripe_account_id
   ON stays.users (stripe_account_id)
   WHERE stripe_account_id IS NOT NULL;
 
--- ── Stripe PaymentIntents on bookings ──
-ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS payment_intent_id VARCHAR(255);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_payment_intent_id
-  ON stays.bookings (payment_intent_id)
-  WHERE payment_intent_id IS NOT NULL;
-
-ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS stripe_refund_id VARCHAR(255);
-ALTER TABLE stays.bookings ADD COLUMN IF NOT EXISTS stripe_refund_status VARCHAR(40);
-CREATE INDEX IF NOT EXISTS idx_bookings_stripe_refund_id
-  ON stays.bookings (stripe_refund_id)
-  WHERE stripe_refund_id IS NOT NULL;
+-- PaymentIntent / refund columns live on stays.payments + stays.refunds (reforms_v1.sql)
 
 -- ── Stripe Connect payout ledger (destination-charge transfers) ──
 CREATE TABLE IF NOT EXISTS stays.payouts (
   id SERIAL PRIMARY KEY,
-  host_id INTEGER NOT NULL REFERENCES stays.users(id) ON DELETE CASCADE,
+  host_id INTEGER NOT NULL REFERENCES stays.users(id) ON DELETE RESTRICT,
   amount INTEGER NOT NULL,
   stripe_transfer_id VARCHAR(255),
   status VARCHAR(40) NOT NULL DEFAULT 'pending',
@@ -575,6 +542,114 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_payouts_stripe_transfer_id
 
 CREATE INDEX IF NOT EXISTS idx_payouts_host_paid
   ON stays.payouts (host_id, paid_at DESC NULLS LAST);
+
+-- ── Integrity constraints (idempotent) — prevent invalid domain values later ──
+DO $$ BEGIN
+  ALTER TABLE stays.listings ADD CONSTRAINT listings_offering_type_chk
+    CHECK (offering_type IN ('home', 'experience', 'service'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  ALTER TABLE stays.listings ADD CONSTRAINT listings_listing_status_chk
+    CHECK (listing_status IN ('draft', 'published', 'unpublished', 'deleted'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  ALTER TABLE stays.listings ADD CONSTRAINT listings_cancellation_policy_chk
+    CHECK (cancellation_policy IN ('flexible', 'moderate', 'strict'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  ALTER TABLE stays.listings ADD CONSTRAINT listings_pricing_model_chk
+    CHECK (pricing_model IN ('per_night', 'per_person', 'flat_session', 'per_session', 'fixed'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  ALTER TABLE stays.listings ADD CONSTRAINT listings_stay_bounds_chk
+    CHECK (
+      minimum_stay IS NULL
+      OR maximum_stay IS NULL
+      OR maximum_stay >= minimum_stay
+    );
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  ALTER TABLE stays.listings ADD CONSTRAINT listings_price_nonneg_chk
+    CHECK (price_per_night >= 0 AND cleaning_fee >= 0);
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  ALTER TABLE stays.bookings ADD CONSTRAINT bookings_kind_chk
+    CHECK (booking_kind IN ('stay', 'experience', 'service'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  ALTER TABLE stays.bookings ADD CONSTRAINT bookings_mode_chk
+    CHECK (
+      booking_mode IS NULL
+      OR booking_mode IN ('instant_book', 'request_to_book')
+    );
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+-- Canonical FSM only (legacy aliases migrated above / in reforms_v1.sql)
+DO $$ BEGIN
+  ALTER TABLE stays.bookings ADD CONSTRAINT bookings_status_fsm_chk
+    CHECK (status IN (
+      'draft',
+      'request_submitted',
+      'waiting_for_host_approval',
+      'waiting_for_payment',
+      'confirmed',
+      'checked_in',
+      'checked_out',
+      'completed',
+      'cancelled_by_guest',
+      'cancelled_by_host',
+      'declined_by_host',
+      'expired_approval',
+      'expired_payment',
+      'refunded'
+    ));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  ALTER TABLE stays.bookings ADD CONSTRAINT bookings_cancelled_by_chk
+    CHECK (cancelled_by IS NULL OR cancelled_by IN ('guest', 'host', 'system'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+DO $$ BEGIN
+  ALTER TABLE stays.bookings ADD CONSTRAINT bookings_money_nonneg_chk
+    CHECK (
+      nights >= 0
+      AND nightly_price >= 0
+      AND cleaning_fee >= 0
+      AND service_fee >= 0
+      AND total_price >= 0
+    );
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_listings_offering_type ON stays.listings (offering_type);
+CREATE INDEX IF NOT EXISTS idx_listings_listing_status ON stays.listings (listing_status)
+  WHERE listing_status <> 'deleted';
+CREATE INDEX IF NOT EXISTS idx_listings_instant_book ON stays.listings (instant_book)
+  WHERE instant_book = true;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_refer_code
+  ON stays.users (refer_code) WHERE refer_code IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_messages_recipient_unread
+  ON stays.messages (recipient_id, created_at DESC) WHERE read_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_bookings_guest_status
+  ON stays.bookings (guest_id, status);
 
 -- ── updated_at on users/bookings/payments/payouts (+ BEFORE UPDATE auto-touch) ──
 -- Stays had no updated_at triggers before; app often also sets updated_at = NOW().

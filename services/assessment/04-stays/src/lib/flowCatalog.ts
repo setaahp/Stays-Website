@@ -32,6 +32,7 @@ export const STAYS_FLOWS = {
   HELP_CENTER: { key: 'stays.help.center.v1', version: 1 },
   GIFT_CARDS: { key: 'stays.gift.cards.v1', version: 1 },
   GUEST_TRIPS: { key: 'stays.guest.trips.v1', version: 1 },
+  ZARINPAL_PAYMENT: { key: 'stays.payment.zarinpal.v1', version: 1 },
 } as const satisfies Record<string, FlowDef>;
 
 export function listingPublishFlow(offeringType: string): FlowDef {

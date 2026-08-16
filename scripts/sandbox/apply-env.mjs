@@ -125,6 +125,39 @@ BASE_ENTITY_INTERNAL_SECRET=${internalSecret}
 INTERNSHIP_REDIS_URL=redis://${host}:${redisPort}
 `,
   },
+  {
+    path: 'services/assessment/04-stays/.env',
+    content: `STAYS_SERVICE_PORT=4013
+STAYS_DATABASE_URL=${pgBase}/stays_assessment
+STAYS_JWT_SECRET=stays-assessment-jwt-secret-change-me
+FLOW_ORCHESTRATOR_DATABASE_URL=${pgBase}/flow_orchestrator
+FLOW_ORCHESTRATOR_WORKSPACE_KEY=ministry-of-education
+
+# Zarinpal (empty merchant → demo fallback, same idea as Stripe)
+ZARINPAL_MERCHANT_ID=
+ZARINPAL_SANDBOX=true
+ZARINPAL_CALLBACK_URL=http://localhost:4013/api/v1/stays/payments/zarinpal/callback
+
+SMS_PROVIDER=kavenegar
+SMS_API_KEY=
+SMS_SENDER_LINE=
+OTP_EXPIRY_SECONDS=120
+OTP_MAX_ATTEMPTS=5
+
+PAYOUT_MODE=manual
+PAYOUT_MIN_AMOUNT=500000
+
+SHABA_VERIFICATION_PROVIDER=
+SHABA_VERIFICATION_API_KEY=
+
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASSWORD=
+SMTP_FROM=no-reply@stays.example
+EMAIL_VERIFICATION_TOKEN_EXPIRY_HOURS=24
+`,
+  },
 ];
 
 function backupIfExists(absPath) {

@@ -43,16 +43,7 @@ export async function ensureDefaultWishlist(userId: number): Promise<number> {
   }
 }
 
+/** No-op: legacy stays.wishlists table removed (collections are source of truth). */
 export async function migrateLegacyWishlists(): Promise<void> {
-  const legacy = await pool.query<{ user_id: number; listing_id: number; created_at: Date }>(
-    `SELECT user_id, listing_id, created_at FROM stays.wishlists`,
-  );
-  for (const row of legacy.rows) {
-    const colId = await ensureDefaultWishlist(row.user_id);
-    await pool.query(
-      `INSERT INTO stays.wishlist_collection_items (collection_id, listing_id, created_at)
-       VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
-      [colId, row.listing_id, row.created_at],
-    );
-  }
+  /* wishlists table dropped in reforms_v1.sql */
 }

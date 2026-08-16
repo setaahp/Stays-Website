@@ -2,6 +2,7 @@ import { randomBytes } from 'crypto';
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
+import { adminActionLimiter } from '../middleware/rateLimits.js';
 import { acceptCohostInvite } from '../lib/listingAuth.js';
 
 const router = Router();
@@ -29,7 +30,7 @@ router.get('/platform', optionalAuth, async (_req, res) => {
   });
 });
 
-router.put('/platform', requireAuth, async (req, res) => {
+router.put('/platform', requireAuth, adminActionLimiter, async (req, res) => {
   if (!(await isAdmin(req.authUser!.id))) {
     return res.status(403).json({ ok: false, error: 'فقط ادمین می‌تواند این تنظیم را تغییر دهد' });
   }
@@ -217,6 +218,70 @@ router.post('/refer/hit', async (req, res) => {
     [code],
   );
   return res.json({ ok: true });
+});
+
+/**
+ * Grant/revoke is_admin — only an existing authenticated admin may call this.
+ * Email content is never used to decide privilege.
+ */
+router.put('/users/:id/admin', requireAuth, adminActionLimiter, async (req, res) => {
+  if (!(await isAdmin(req.authUser!.id))) {
+    return res.status(403).json({ ok: false, error: 'فقط ادمین می‌تواند نقش ادمین را تغییر دهد' });
+  }
+  const targetId = Number(req.params.id);
+  if (!Number.isFinite(targetId) || targetId <= 0) {
+    return res.status(400).json({ ok: false, error: 'شناسه کاربر نامعتبر است' });
+  }
+  const body = (req.body ?? {}) as { is_admin?: boolean; note?: string };
+  if (typeof body.is_admin !== 'boolean') {
+    return res.status(400).json({ ok: false, error: 'is_admin (boolean) لازم است' });
+  }
+  if (targetId === req.authUser!.id && body.is_admin === false) {
+    return res.status(400).json({ ok: false, error: 'نمی‌توانید دسترسی ادمین خود را حذف کنید' });
+  }
+
+  const updated = await pool.query(
+    `UPDATE stays.users SET is_admin = $2 WHERE id = $1
+     RETURNING id, email, full_name, is_host, is_admin`,
+    [targetId, body.is_admin],
+  );
+  if (!updated.rows[0]) {
+    return res.status(404).json({ ok: false, error: 'کاربر یافت نشد' });
+  }
+
+  await pool.query(
+    `INSERT INTO stays.admin_role_grants (target_user_id, actor_user_id, is_admin, note)
+     VALUES ($1, $2, $3, $4)`,
+    [targetId, req.authUser!.id, body.is_admin, body.note?.trim() || null],
+  );
+
+  // Clear pending review flag once an authenticated admin explicitly sets the role.
+  await pool.query(
+    `UPDATE stays.admin_privilege_review
+     SET reviewed_at = NOW(),
+         notes = COALESCE(notes || E'\n', '') || $2
+     WHERE user_id = $1 AND reviewed_at IS NULL`,
+    [
+      targetId,
+      `reviewed via PUT /extras/users/${targetId}/admin by user ${req.authUser!.id}`,
+    ],
+  );
+
+  return res.json({ ok: true, data: updated.rows[0] });
+});
+
+/** List users flagged for admin-privilege review (admin only). Does not change access. */
+router.get('/admin/privilege-review', requireAuth, async (req, res) => {
+  if (!(await isAdmin(req.authUser!.id))) {
+    return res.status(403).json({ ok: false, error: 'Forbidden' });
+  }
+  const rows = await pool.query(
+    `SELECT user_id, email, is_admin, is_host, reason, flagged_at, reviewed_at, notes
+     FROM stays.admin_privilege_review
+     ORDER BY reviewed_at NULLS FIRST, flagged_at DESC
+     LIMIT 200`,
+  );
+  return res.json({ ok: true, data: rows.rows });
 });
 
 export default router;

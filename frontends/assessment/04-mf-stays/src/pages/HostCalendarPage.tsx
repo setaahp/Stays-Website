@@ -8,11 +8,12 @@ import {
 } from '../components/AvailabilityCalendar';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
-import { IconChevronLeft } from '../design-system/icons';
+import { IconChevronLeft, IconCircleHelp } from '../design-system/icons';
 import { useI18n } from '../i18n/LocaleContext';
 import { availabilityModelFromApi, type AvailabilityModel } from '../bookingCalendar';
 import { todayJalali } from '../utils/jalaali';
-import { HostNav } from '../components/HostNav';
+
+type PageTab = 'calendar' | 'settings';
 
 function dateInRange(iso: string, checkIn: string, checkOut: string): boolean {
   return iso >= checkIn && iso < checkOut;
@@ -55,21 +56,14 @@ function daysBetweenInclusive(a: string, b: string): string[] {
   return out;
 }
 
-/** Same weekday for ~12 months ahead from anchor */
-function sameWeekdayYear(iso: string): string[] {
-  const out: string[] = [iso];
-  let cur = iso;
-  for (let i = 0; i < 52; i++) {
-    cur = addDaysIso(cur, 7);
-    out.push(cur);
-  }
-  return out;
+/** browse = focus only; select = multi-select + floating action pill */
+type EditTool = 'browse' | 'select';
+
+function isBookedStatus(status: string | undefined): boolean {
+  return status === 'confirmed' || status === 'pending' || status === 'reserved';
 }
 
-type PriceScope = 'one' | 'weekly' | 'range';
-type EditTool = 'select' | 'price' | 'block' | 'instant';
-
-/** Host calendar — Airbnb-style pricing, block drag, rules sidebar, iCal. */
+/** Host calendar — pricing, block drag, settings tab (rules + iCal). */
 export function HostCalendarPage() {
   const { id } = useParams();
   const listingId = Number(id);
@@ -95,14 +89,11 @@ export function HostCalendarPage() {
   const [error, setError] = useState<string | null>(null);
   const [nightPrice, setNightPrice] = useState('');
 
-  const [editTool, setEditTool] = useState<EditTool>('select');
+  const [editTool, setEditTool] = useState<EditTool>('browse');
+  const [pageTab, setPageTab] = useState<PageTab>('calendar');
+  const [legendOpen, setLegendOpen] = useState(false);
+  const legendRef = useRef<HTMLDivElement>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-
-  // Price popover
-  const [pricePopover, setPricePopover] = useState<{ iso: string; x: number; y: number } | null>(null);
-  const [popoverPrice, setPopoverPrice] = useState('');
-  const [priceScope, setPriceScope] = useState<PriceScope>('one');
-  const [rangeEnd, setRangeEnd] = useState('');
 
   // Booking popover
   const [bookingPopover, setBookingPopover] = useState<{
@@ -111,14 +102,16 @@ export function HostCalendarPage() {
     y: number;
   } | null>(null);
 
-  // Drag block
+  // Multi-select (Select tool) — click toggle + drag range
   const dragRef = useRef<{ active: boolean; start: string | null; end: string | null }>({
     active: false,
     start: null,
     end: null,
   });
-  const [dragDates, setDragDates] = useState<string[]>([]);
+  const [selectedDates, setSelectedDates] = useState<string[]>([]);
   const skipClickRef = useRef(false);
+  const [batchPriceOpen, setBatchPriceOpen] = useState(false);
+  const [batchPrice, setBatchPrice] = useState('');
 
   // Rules
   const [minStay, setMinStay] = useState('');
@@ -229,7 +222,30 @@ export function HostCalendarPage() {
     [m.calendar],
   );
 
-    async function persistListing(
+  useEffect(() => {
+    if (!legendOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (legendRef.current && !legendRef.current.contains(e.target as Node)) {
+        setLegendOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLegendOpen(false);
+    };
+    const prevOverflow = document.body.style.overflow;
+    if (window.matchMedia('(max-width: 720px)').matches) {
+      document.body.style.overflow = 'hidden';
+    }
+    document.addEventListener('mousedown', onDoc);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('mousedown', onDoc);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [legendOpen]);
+
+  async function persistListing(
     patch: Partial<Listing> & {
       blocked_dates?: string[];
       ical_blocked_dates?: string[];
@@ -264,60 +280,34 @@ export function HostCalendarPage() {
     }
   }
 
-  const openPricePopover = (iso: string, e?: React.PointerEvent | React.MouseEvent) => {
-    const override = priceOverrides[iso];
-    setPopoverPrice(override != null ? String(override) : nightPrice);
-    setPriceScope('one');
-    setRangeEnd('');
-    setSelectedDate(iso);
-    const x = e && 'clientX' in e ? e.clientX : window.innerWidth / 2;
-    const y = e && 'clientY' in e ? e.clientY : 200;
-    setPricePopover({ iso, x, y });
-    setBookingPopover(null);
-  };
-
-  const applyPriceScope = async () => {
-    if (!pricePopover) return;
-    const price = Number(popoverPrice);
-    if (!price || price < 1) return;
-    const anchor = pricePopover.iso;
-    let targets: string[] = [anchor];
-    if (priceScope === 'weekly') targets = sameWeekdayYear(anchor);
-    if (priceScope === 'range') {
-      if (!rangeEnd) {
-        showToast(m.calendarHost.pickRangeEnd, 'info');
-        return;
-      }
-      targets = daysBetweenInclusive(anchor, rangeEnd);
-    }
-    const next = { ...priceOverrides };
-    for (const d of targets) next[d] = price;
-    await persistListing({ price_overrides: next });
-    setPricePopover(null);
-    showToast(m.calendarHost.dayPriceSaved, 'success');
-  };
-
-  const clearPopoverPrice = async () => {
-    if (!pricePopover) return;
-    const next = { ...priceOverrides };
-    delete next[pricePopover.iso];
-    await persistListing({ price_overrides: next });
-    setPricePopover(null);
-    showToast(m.calendarHost.dayPriceCleared, 'info');
-  };
-
-  const blockDragRange = async () => {
-    if (dragDates.length === 0) return;
-    const next = [...new Set([...blocked, ...dragDates])].sort();
-    await persistListing({ blocked_dates: next });
-    setDragDates([]);
+  const clearSelection = () => {
+    setSelectedDates([]);
+    setBatchPriceOpen(false);
     dragRef.current = { active: false, start: null, end: null };
-    showToast(t(m.calendarHost.blockedRange, { count: String(dragDates.length) }), 'success');
   };
 
-  const unblockDragRange = async () => {
-    if (dragDates.length === 0) return;
-    const set = new Set(dragDates);
+  const toggleSelectMode = () => {
+    if (editTool === 'select') {
+      setEditTool('browse');
+      clearSelection();
+    } else {
+      setEditTool('select');
+      setBatchPriceOpen(false);
+    }
+  };
+
+  const blockSelectedRange = async () => {
+    if (selectedDates.length === 0) return;
+    const count = selectedDates.length;
+    const next = [...new Set([...blocked, ...selectedDates])].sort();
+    await persistListing({ blocked_dates: next });
+    clearSelection();
+    showToast(t(m.calendarHost.blockedRange, { count: String(count) }), 'success');
+  };
+
+  const unblockSelectedRange = async () => {
+    if (selectedDates.length === 0) return;
+    const set = new Set(selectedDates);
     const nextManual = blocked.filter((d) => !set.has(d));
     const nextIcal = icalBlocked.filter((d) => !set.has(d));
     await persistListing({
@@ -325,27 +315,46 @@ export function HostCalendarPage() {
       ical_blocked_dates: nextIcal,
     } as Partial<Listing> & { blocked_dates: string[]; ical_blocked_dates: string[] });
     setIcalBlocked(nextIcal);
-    setDragDates([]);
-    dragRef.current = { active: false, start: null, end: null };
+    clearSelection();
     showToast(m.calendarHost.unblocked, 'success');
   };
 
-  const clearDrag = () => {
-    setDragDates([]);
-    dragRef.current = { active: false, start: null, end: null };
+  const applyBatchPrice = async () => {
+    if (selectedDates.length === 0) return;
+    const price = Number(batchPrice);
+    if (!price || price < 1) return;
+    const next = { ...priceOverrides };
+    for (const d of selectedDates) next[d] = price;
+    await persistListing({ price_overrides: next });
+    clearSelection();
+    showToast(m.calendarHost.batchPriceSaved, 'success');
+  };
+
+  const applyInstantToSelection = async () => {
+    if (selectedDates.length === 0) return;
+    if (!instantOn) {
+      showToast(m.calendarHost.instantEnableFirst, 'info');
+      return;
+    }
+    const next = [...new Set([...instantDates, ...selectedDates])].sort();
+    const saved = await persistListing({
+      instant_book: true,
+      instant_book_selective: true,
+      instant_book_dates: next,
+    });
+    if (saved) {
+      clearSelection();
+      showToast(m.calendarHost.instantSelectionSaved, 'success');
+    }
   };
 
   const onPointerDownDay = useCallback(
     (iso: string, e: React.PointerEvent) => {
-      if (editTool !== 'block') return;
-      const status = availDays[iso];
-      if (status === 'confirmed' || status === 'pending' || status === 'reserved') {
-        return;
-      }
+      if (editTool !== 'select') return;
+      if (isBookedStatus(availDays[iso])) return;
       e.preventDefault();
       (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
       dragRef.current = { active: true, start: iso, end: iso };
-      setDragDates([iso]);
       skipClickRef.current = false;
     },
     [editTool, availDays],
@@ -353,14 +362,13 @@ export function HostCalendarPage() {
 
   const onPointerEnterDay = useCallback(
     (iso: string) => {
-      if (!dragRef.current.active || !dragRef.current.start || editTool !== 'block') return;
+      if (!dragRef.current.active || !dragRef.current.start || editTool !== 'select') return;
       dragRef.current.end = iso;
-      const range = daysBetweenInclusive(dragRef.current.start, iso).filter((d) => {
-        const s = availDays[d];
-        return s !== 'confirmed' && s !== 'pending' && s !== 'reserved';
-      });
-      if (range.length > 1) skipClickRef.current = true;
-      setDragDates(range);
+      const range = daysBetweenInclusive(dragRef.current.start, iso).filter((d) => !isBookedStatus(availDays[d]));
+      if (range.length > 1) {
+        skipClickRef.current = true;
+        setSelectedDates(range);
+      }
     },
     [editTool, availDays],
   );
@@ -382,58 +390,20 @@ export function HostCalendarPage() {
     if (status === 'confirmed' || status === 'reserved' || status === 'pending') {
       const booking = findBookingForDate(hostBookings, iso);
       if (booking) {
-        setPricePopover(null);
         setBookingPopover({ booking, x: window.innerWidth / 2, y: 220 });
         return;
       }
     }
 
-    if (editTool === 'block') {
-      if (dragDates.length > 1) return;
-      const allBlocked = new Set([...blocked, ...icalBlocked]);
-      const isBlocked = allBlocked.has(iso);
-      if (isBlocked) {
-        const nextManual = blocked.filter((d) => d !== iso);
-        const nextIcal = icalBlocked.filter((d) => d !== iso);
-        void persistListing({
-          blocked_dates: nextManual,
-          ical_blocked_dates: nextIcal,
-        } as Partial<Listing> & { blocked_dates: string[]; ical_blocked_dates: string[] }).then(() => {
-          setIcalBlocked(nextIcal);
-          showToast(m.calendarHost.unblocked, 'success');
-        });
-      } else {
-        const next = [...blocked, iso].sort();
-        void persistListing({ blocked_dates: next }).then(() => {
-          showToast(m.calendarHost.blocked, 'success');
-        });
-      }
+    if (editTool === 'select') {
+      if (isBookedStatus(status)) return;
+      setSelectedDates((prev) =>
+        prev.includes(iso) ? prev.filter((d) => d !== iso) : [...prev, iso].sort(),
+      );
       return;
     }
 
-    if (editTool === 'price' || editTool === 'select') {
-      const editable = status === 'available' || status === 'blocked' || !status;
-      if (editable) openPricePopover(iso);
-      return;
-    }
-
-    if (editTool === 'instant') {
-      if (!instantOn) {
-        showToast(m.calendarHost.instantEnableFirst, 'info');
-        return;
-      }
-      if (!instantSelective) {
-        showToast(m.calendarHost.instantSwitchToSelected, 'info');
-        return;
-      }
-      const removing = instantDates.includes(iso);
-      const next = removing ? instantDates.filter((d) => d !== iso) : [...instantDates, iso].sort();
-      void persistListing({
-        instant_book: true,
-        instant_book_selective: true,
-        instant_book_dates: next,
-      });
-    }
+    // Browse: focus only — actions live on the select-mode floating pill.
   }
 
   async function saveBookingRules() {
@@ -535,8 +505,7 @@ export function HostCalendarPage() {
 
   return (
     <div className="container page zw-host-cal">
-      <HostNav />
-      <button type="button" className="detail-back" onClick={() => nav('/host/listings')}>
+      <button type="button" className="detail-back" onClick={() => nav('/host/calendar')}>
         <span className="detail-back__icon" aria-hidden>
           <IconChevronLeft size={16} />
         </span>
@@ -550,88 +519,131 @@ export function HostCalendarPage() {
       )}
       {error && <p className="error">{error}</p>}
 
-      <div className="zw-host-cal__layout">
-        <div className="zw-host-cal__main">
+      <div className="zw-host-res__tabs zw-host-cal__page-tabs" role="tablist" aria-label={m.calendarHost.title}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={pageTab === 'calendar'}
+          className={`zw-host-res__tab${pageTab === 'calendar' ? ' is-active' : ''}`}
+          onClick={() => setPageTab('calendar')}
+        >
+          {m.calendarHost.tabCalendar}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={pageTab === 'settings'}
+          className={`zw-host-res__tab${pageTab === 'settings' ? ' is-active' : ''}`}
+          onClick={() => setPageTab('settings')}
+        >
+          {m.calendarHost.tabSettings}
+        </button>
+      </div>
+
+      {pageTab === 'calendar' && (
+        <div className="zw-host-cal__main zw-host-cal__main--wide">
           <div className="zw-host-cal__toolbar card">
-            <label className="field" style={{ margin: 0, minWidth: 140 }}>
+            <label className="field zw-host-cal__price-field">
               {m.calendarHost.basePrice}
               <input className="input" value={nightPrice} onChange={(e) => setNightPrice(e.target.value)} />
             </label>
             <button type="button" className="btn btn-outline btn-sm" disabled={saving} onClick={() => void saveBasePrice()}>
               {m.calendarHost.savePrice}
             </button>
-            <div className="zw-host-cal__tool-tabs">
-              {(
-                [
-                  ['select', m.calendarHost.toolSelect],
-                  ['price', m.calendarHost.toolPrice],
-                  ['block', m.calendarHost.toolBlock],
-                  ['instant', m.calendarHost.toolInstant],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`btn btn-sm ${editTool === id ? 'btn-primary' : 'btn-outline'}`}
-                  onClick={() => {
-                    setEditTool(id);
-                    clearDrag();
-                    setPricePopover(null);
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
+            <button
+              type="button"
+              className={`zw-host-cal__select-toggle${editTool === 'select' ? ' is-active' : ''}`}
+              aria-pressed={editTool === 'select'}
+              aria-label={m.calendarHost.toolSelect}
+              onClick={toggleSelectMode}
+            >
+              {m.calendarHost.toolSelect}
+            </button>
+          </div>
+
+          <div className="card zw-host-cal__instant-scope">
+            <div className="zw-segmented zw-segmented--fill" role="tablist" aria-label={m.calendarHost.instantTitle}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!instantOn}
+                className={`zw-segmented__item${!instantOn ? ' is-active' : ''}`}
+                disabled={saving}
+                onClick={() => void saveInstantScope(false, false)}
+              >
+                {m.calendarHost.instantOff}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={instantOn && !instantSelective}
+                className={`zw-segmented__item${instantOn && !instantSelective ? ' is-active' : ''}`}
+                disabled={saving}
+                onClick={() => void saveInstantScope(true, false)}
+              >
+                {m.calendarHost.instantAll}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={instantOn && instantSelective}
+                className={`zw-segmented__item${instantOn && instantSelective ? ' is-active' : ''}`}
+                disabled={saving}
+                onClick={() => void saveInstantScope(true, true)}
+              >
+                {m.calendarHost.instantSelected}
+              </button>
             </div>
           </div>
 
-          {editTool === 'instant' && (
-            <div className="card" style={{ padding: 14, marginBottom: 12 }}>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${!instantOn ? 'btn-primary' : 'btn-outline'}`}
-                  disabled={saving}
-                  onClick={() => void saveInstantScope(false, false)}
-                >
-                  {m.calendarHost.instantOff}
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${instantOn && !instantSelective ? 'btn-primary' : 'btn-outline'}`}
-                  disabled={saving}
-                  onClick={() => void saveInstantScope(true, false)}
-                >
-                  {m.calendarHost.instantAll}
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${instantOn && instantSelective ? 'btn-primary' : 'btn-outline'}`}
-                  disabled={saving}
-                  onClick={() => void saveInstantScope(true, true)}
-                >
-                  {m.calendarHost.instantSelected}
-                </button>
-              </div>
+          <div className="zw-host-cal__cal-head">
+            <p className="muted zw-host-cal__hint">
+              {editTool === 'select' ? m.calendarHost.hintSelect : m.calendarHost.hint}
+              {saving ? ` · ${m.calendarHost.saving}` : ''}
+            </p>
+            <div className="zw-host-cal__legend-wrap" ref={legendRef}>
+              <button
+                type="button"
+                className="zw-host-cal__legend-btn"
+                aria-expanded={legendOpen}
+                aria-controls="zw-host-cal-legend"
+                aria-label={m.calendarHost.legendTitle}
+                title={m.calendarHost.legendTitle}
+                onClick={() => setLegendOpen((o) => !o)}
+              >
+                <IconCircleHelp size={20} />
+              </button>
+              {legendOpen && (
+                <>
+                  <button
+                    type="button"
+                    className="zw-host-cal__legend-backdrop"
+                    aria-label={m.detail.closeModal}
+                    onClick={() => setLegendOpen(false)}
+                  />
+                  <div
+                    id="zw-host-cal-legend"
+                    className="zw-host-cal__legend-pop"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={m.calendarHost.legendTitle}
+                  >
+                    <strong className="zw-host-cal__legend-pop-title">{m.calendarHost.legendTitle}</strong>
+                    <ul className="zw-calendar-legend zw-calendar-legend--stack">
+                      {legend.map((item) => (
+                        <li
+                          key={item.key}
+                          className={`zw-calendar-legend__item zw-calendar-legend__item--${item.key}`}
+                        >
+                          {item.label}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </>
+              )}
             </div>
-          )}
-
-          <div className="zw-calendar-legend">
-            {legend.map((item) => (
-              <span key={item.key} className={`zw-calendar-legend__item zw-calendar-legend__item--${item.key}`}>
-                {item.label}
-              </span>
-            ))}
           </div>
-
-          <p className="muted" style={{ marginBottom: 10 }}>
-            {editTool === 'block'
-              ? m.calendarHost.hintDragBlock
-              : editTool === 'price'
-                ? m.calendarHost.hintPrice
-                : m.calendarHost.hint}
-            {saving ? ` · ${m.calendarHost.saving}` : ''}
-          </p>
 
           {listing && (
             <div
@@ -651,7 +663,7 @@ export function HostCalendarPage() {
                 showLegend={false}
                 instantDates={instantOn && instantSelective ? instantDates : []}
                 priceByDate={priceByDate}
-                dragSelectedDates={dragDates}
+                dragSelectedDates={selectedDates}
                 focusDate={selectedDate}
                 onMonthChange={(y, mo) => {
                   setCalYear(y);
@@ -665,59 +677,63 @@ export function HostCalendarPage() {
             </div>
           )}
         </div>
+      )}
 
-        <aside className="zw-host-cal__sidebar">
+      {pageTab === 'settings' && (
+        <div className="zw-host-cal__settings" role="tabpanel">
           <div className="card zw-host-cal__rules">
             <h2>{m.calendarHost.rulesTitle}</h2>
             <p className="muted">{m.calendarHost.rulesHint}</p>
-            <label className="field">
-              {m.calendarHost.minStay}
-              <input className="input" inputMode="numeric" value={minStay} onChange={(e) => setMinStay(e.target.value)} />
-            </label>
-            <label className="field">
-              {m.calendarHost.maxStay}
-              <input className="input" inputMode="numeric" value={maxStay} onChange={(e) => setMaxStay(e.target.value)} />
-            </label>
-            <label className="field">
-              {m.calendarHost.advanceNotice}
-              <input
-                className="input"
-                inputMode="numeric"
-                value={advanceNotice}
-                onChange={(e) => setAdvanceNotice(e.target.value)}
-              />
-            </label>
-            <label className="field">
-              {m.calendarHost.prepTime}
-              <input className="input" inputMode="numeric" value={prepTime} onChange={(e) => setPrepTime(e.target.value)} />
-              <span className="muted" style={{ fontSize: '0.8rem' }}>
-                {m.calendarHost.prepTimeHint}
-              </span>
-            </label>
-            <label className="field">
-              {m.calendarHost.bookingWindow}
-              <input
-                className="input"
-                inputMode="numeric"
-                value={bookingWindow}
-                onChange={(e) => setBookingWindow(e.target.value)}
-              />
-              <span className="muted" style={{ fontSize: '0.8rem' }}>
-                {m.calendarHost.bookingWindowHint}
-              </span>
-            </label>
-            <label className="field">
-              {m.calendarHost.sameDay}
-              <select
-                className="input"
-                value={sameDayMode}
-                onChange={(e) => setSameDayMode(e.target.value as 'inherit' | 'yes' | 'no')}
-              >
-                <option value="inherit">{m.calendarHost.rulesInherit}</option>
-                <option value="yes">{m.calendarHost.rulesYes}</option>
-                <option value="no">{m.calendarHost.rulesNo}</option>
-              </select>
-            </label>
+            <div className="zw-host-cal__settings-grid">
+              <label className="field">
+                {m.calendarHost.minStay}
+                <input className="input" inputMode="numeric" value={minStay} onChange={(e) => setMinStay(e.target.value)} />
+              </label>
+              <label className="field">
+                {m.calendarHost.maxStay}
+                <input className="input" inputMode="numeric" value={maxStay} onChange={(e) => setMaxStay(e.target.value)} />
+              </label>
+              <label className="field">
+                {m.calendarHost.advanceNotice}
+                <input
+                  className="input"
+                  inputMode="numeric"
+                  value={advanceNotice}
+                  onChange={(e) => setAdvanceNotice(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                {m.calendarHost.prepTime}
+                <input className="input" inputMode="numeric" value={prepTime} onChange={(e) => setPrepTime(e.target.value)} />
+                <span className="muted" style={{ fontSize: '0.8rem' }}>
+                  {m.calendarHost.prepTimeHint}
+                </span>
+              </label>
+              <label className="field">
+                {m.calendarHost.bookingWindow}
+                <input
+                  className="input"
+                  inputMode="numeric"
+                  value={bookingWindow}
+                  onChange={(e) => setBookingWindow(e.target.value)}
+                />
+                <span className="muted" style={{ fontSize: '0.8rem' }}>
+                  {m.calendarHost.bookingWindowHint}
+                </span>
+              </label>
+              <label className="field">
+                {m.calendarHost.sameDay}
+                <select
+                  className="input"
+                  value={sameDayMode}
+                  onChange={(e) => setSameDayMode(e.target.value as 'inherit' | 'yes' | 'no')}
+                >
+                  <option value="inherit">{m.calendarHost.rulesInherit}</option>
+                  <option value="yes">{m.calendarHost.rulesYes}</option>
+                  <option value="no">{m.calendarHost.rulesNo}</option>
+                </select>
+              </label>
+            </div>
             <label className="field" style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
               <input
                 type="checkbox"
@@ -785,84 +801,59 @@ export function HostCalendarPage() {
               </div>
             )}
           </div>
-        </aside>
-      </div>
-
-      {dragDates.length > 0 && editTool === 'block' && (
-        <div className="zw-host-cal-fab" role="toolbar">
-          <span className="zw-host-cal-fab__count">
-            {t(m.calendarHost.fabSelected, { count: String(dragDates.length) })}
-          </span>
-          <button type="button" className="btn btn-primary btn-sm" disabled={saving} onClick={() => void blockDragRange()}>
-            {m.calendarHost.fabBlock}
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" disabled={saving} onClick={() => void unblockDragRange()}>
-            {m.calendarHost.fabUnblock}
-          </button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={clearDrag}>
-            {m.calendarHost.fabCancel}
-          </button>
         </div>
       )}
 
-      {pricePopover && (
-        <div className="zw-host-cal-popover-backdrop" onClick={() => setPricePopover(null)}>
-          <div
-            className="zw-host-cal-popover"
-            style={{
-              left: Math.min(Math.max(12, pricePopover.x - 140), window.innerWidth - 300),
-              top: Math.min(pricePopover.y + 12, window.innerHeight - 320),
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <strong>{pricePopover.iso}</strong>
-            <label className="field">
-              {m.calendarHost.dayPriceLabel}
+      {selectedDates.length > 0 && editTool === 'select' && pageTab === 'calendar' && (
+        <div className="zw-host-cal-fab" role="toolbar">
+          <span className="zw-host-cal-fab__count">
+            {t(m.calendarHost.fabSelected, { count: String(selectedDates.length) })}
+          </span>
+          {batchPriceOpen ? (
+            <div className="zw-host-cal-fab__batch">
               <input
                 className="input"
                 inputMode="numeric"
-                value={popoverPrice}
-                onChange={(e) => setPopoverPrice(e.target.value)}
+                value={batchPrice}
+                onChange={(e) => setBatchPrice(e.target.value)}
+                placeholder={m.calendarHost.dayPriceLabel}
+                aria-label={m.calendarHost.batchPriceTitle}
                 autoFocus
               />
-            </label>
-            <fieldset className="zw-host-cal-popover__scope">
-              <legend>{m.calendarHost.applyTo}</legend>
-              {(
-                [
-                  ['one', m.calendarHost.scopeOne],
-                  ['weekly', m.calendarHost.scopeWeekly],
-                  ['range', m.calendarHost.scopeRange],
-                ] as const
-              ).map(([id, label]) => (
-                <label key={id}>
-                  <input
-                    type="radio"
-                    name="price-scope"
-                    checked={priceScope === id}
-                    onChange={() => setPriceScope(id)}
-                  />
-                  {label}
-                </label>
-              ))}
-            </fieldset>
-            {priceScope === 'range' && (
-              <label className="field">
-                {m.calendarHost.rangeEnd}
-                <input className="input" type="date" value={rangeEnd} onChange={(e) => setRangeEnd(e.target.value)} />
-              </label>
-            )}
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" className="btn btn-primary btn-sm" disabled={saving} onClick={() => void applyPriceScope()}>
-                {m.calendarHost.setDayPrice}
+              <button type="button" className="btn btn-primary btn-sm" disabled={saving} onClick={() => void applyBatchPrice()}>
+                {m.calendarHost.applyBatchPrice}
               </button>
-              {priceOverrides[pricePopover.iso] != null && (
-                <button type="button" className="btn btn-ghost btn-sm" disabled={saving} onClick={() => void clearPopoverPrice()}>
-                  {m.calendarHost.clearDayPrice}
-                </button>
-              )}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBatchPriceOpen(false)}>
+                {m.calendarHost.fabCancel}
+              </button>
             </div>
-          </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                disabled={saving}
+                onClick={() => {
+                  setBatchPrice(nightPrice);
+                  setBatchPriceOpen(true);
+                }}
+              >
+                {m.calendarHost.fabBulkPrice}
+              </button>
+              <button type="button" className="btn btn-primary btn-sm" disabled={saving} onClick={() => void blockSelectedRange()}>
+                {m.calendarHost.fabBlock}
+              </button>
+              <button type="button" className="btn btn-outline btn-sm" disabled={saving} onClick={() => void unblockSelectedRange()}>
+                {m.calendarHost.fabUnblock}
+              </button>
+              <button type="button" className="btn btn-outline btn-sm" disabled={saving} onClick={() => void applyInstantToSelection()}>
+                {m.calendarHost.fabInstant}
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={clearSelection}>
+                {m.calendarHost.fabCancel}
+              </button>
+            </>
+          )}
         </div>
       )}
 

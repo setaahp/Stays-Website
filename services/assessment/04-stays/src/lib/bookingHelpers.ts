@@ -13,40 +13,24 @@ import {
   normalizeState,
 } from '../bookingEngine/states.js';
 
-/** @deprecated Use PENDING_APPROVAL_STATES + WaitingForPayment + Confirmed… */
+/** Pending + active booking statuses (canonical FSM only). */
 export const ACTIVE_BOOKING_STATUSES = [
   ...PENDING_APPROVAL_STATES,
   BookingState.WaitingForPayment,
   BookingState.Confirmed,
   BookingState.CheckedIn,
-  // legacy
-  'pending',
-  'pending_approval',
-  'paid',
-  'in_stay',
 ] as const;
 
 /**
  * Statuses that exclusively hold calendar inventory (always).
  * Pending approval holds only when lock_pending_bookings is enabled
- * (see getInventoryHoldStatuses).
+ * (see getInventoryHoldStatuses). DB EXCLUDE covers always-hold states.
  */
-export const INVENTORY_HOLD_STATUSES = [
-  ...ACTIVE_INVENTORY_STATES,
-  // legacy paid / in_stay / confirmed unpaid mapped at read time
-  'paid',
-  'in_stay',
-] as const;
+export const INVENTORY_HOLD_STATUSES = [...ACTIVE_INVENTORY_STATES] as const;
 
-export const PENDING_REQUEST_STATUSES = [
-  ...PENDING_APPROVAL_STATES,
-  'pending',
-  'pending_approval',
-] as const;
+export const PENDING_REQUEST_STATUSES = [...PENDING_APPROVAL_STATES] as const;
 
-export const BLOCKING_STATUSES = [...ACTIVE_BOOKING_STATUSES, BookingState.Completed, 'completed'] as const;
-
-export type HostResponseStatus = 'pending' | 'accepted' | 'rejected';
+export const BLOCKING_STATUSES = [...ACTIVE_BOOKING_STATUSES, BookingState.Completed] as const;
 
 export function isAwaitingHostApproval(status: string): boolean {
   return isPendingApprovalState(status);
@@ -88,12 +72,11 @@ function pad2(n: number): string {
 export function asIsoDate(value: string | Date): string {
   if (value instanceof Date) {
     if (Number.isNaN(value.getTime())) return '';
-    // node-pg DATE → JS Date at UTC midnight for that calendar day
     return `${value.getUTCFullYear()}-${pad2(value.getUTCMonth() + 1)}-${pad2(value.getUTCDate())}`;
   }
   const s = String(value).trim();
   const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
-  if (m) return m[1];
+  if (m) return m[1]!;
   const d = new Date(s);
   if (Number.isNaN(d.getTime())) return '';
   return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
@@ -103,7 +86,7 @@ export function asIsoDate(value: string | Date): string {
 export function addCalendarDays(isoDate: string, days: number): string {
   const base = asIsoDate(isoDate);
   const [y, m, d] = base.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
+  const dt = new Date(Date.UTC(y!, m! - 1, d!));
   dt.setUTCDate(dt.getUTCDate() + days);
   return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
 }
@@ -114,7 +97,7 @@ function todayLocalIso(now = new Date()): string {
 
 function policyLeadDays(policy: string): number {
   const p = (policy || 'moderate').toLowerCase();
-  return CANCELLATION_LEAD_DAYS[p] ?? CANCELLATION_LEAD_DAYS.moderate;
+  return CANCELLATION_LEAD_DAYS[p] ?? CANCELLATION_LEAD_DAYS.moderate!;
 }
 
 /**
@@ -217,13 +200,17 @@ export function trailingAvgNightly(
     const d = new Date(fromDate);
     d.setDate(d.getDate() + i);
     const iso = d.toISOString().slice(0, 10);
-    const nightly = overrides[iso] != null && Number(overrides[iso]) > 0 ? Number(overrides[iso]) : basePrice;
+    const nightly =
+      overrides[iso] != null && Number(overrides[iso]) > 0 ? Number(overrides[iso]) : basePrice;
     sum += nightly;
   }
   return days > 0 ? sum / days : basePrice;
 }
 
-export function moderateMessage(body: string, bookingConfirmed: boolean): {
+export function moderateMessage(
+  body: string,
+  bookingConfirmed: boolean,
+): {
   ok: boolean;
   body: string;
   blockedReason?: string;
@@ -241,3 +228,13 @@ export function moderateMessage(body: string, bookingConfirmed: boolean): {
   }
   return { ok: true, body };
 }
+
+export {
+  ACTIVE_INVENTORY_STATES,
+  PENDING_APPROVAL_STATES,
+  BookingState,
+  normalizeState,
+  isTerminalState,
+  isPendingApprovalState,
+  alwaysLocksInventory,
+};

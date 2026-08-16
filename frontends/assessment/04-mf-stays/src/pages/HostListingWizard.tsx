@@ -1,28 +1,33 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { EXPERIENCE_CATALOG, SERVICE_CATALOG } from '../hostWizard/catalogs';
 import { HostWizardShell } from '../hostWizard/HostWizardShell';
 import { ActivityStep } from '../hostWizard/steps/ActivityStep';
-import { AmenitiesStep } from '../hostWizard/steps/AmenitiesStep';
-import { AvailabilityStep } from '../hostWizard/steps/AvailabilityStep';
-import { BasicsStep } from '../hostWizard/steps/BasicsStep';
+import { CapacityAmenitiesStep } from '../hostWizard/steps/CapacityAmenitiesStep';
 import { CategoryStep } from '../hostWizard/steps/CategoryStep';
-import { DescriptionStep } from '../hostWizard/steps/DescriptionStep';
+import { ContentStep } from '../hostWizard/steps/ContentStep';
+import { IntroStep } from '../hostWizard/steps/IntroStep';
 import { LocationStep } from '../hostWizard/steps/LocationStep';
 import { NotesStep } from '../hostWizard/steps/NotesStep';
 import { OfferingTypeStep } from '../hostWizard/steps/OfferingTypeStep';
 import { PhotosStep } from '../hostWizard/steps/PhotosStep';
-import { PlacementStep } from '../hostWizard/steps/PlacementStep';
+import { PlaceStep } from '../hostWizard/steps/PlaceStep';
+import { PricingPoliciesStep } from '../hostWizard/steps/PricingPoliciesStep';
 import { PricingStep } from '../hostWizard/steps/PricingStep';
-import { PropertyTypeStep } from '../hostWizard/steps/PropertyTypeStep';
 import { ReviewStep } from '../hostWizard/steps/ReviewStep';
-import { TitleStep } from '../hostWizard/steps/TitleStep';
 import { useHostWizard } from '../hostWizard/useHostWizard';
 import { validateStep } from '../hostWizard/validation';
 
 export function HostListingWizard() {
   const { user } = useAuth();
   const wizard = useHostWizard(user?.id);
+
+  useEffect(() => {
+    if (wizard.step !== 'intro') return;
+    document.body.classList.add('host-wizard-open');
+    return () => document.body.classList.remove('host-wizard-open');
+  }, [wizard.step]);
 
   if (!user) {
     return (
@@ -41,10 +46,22 @@ export function HostListingWizard() {
   }
 
   const { step, form, patchForm } = wizard;
+
+  if (step === 'intro') {
+    return (
+      <IntroStep
+        busy={wizard.saving}
+        onConfirm={() => void wizard.onNext()}
+        onClose={() => void wizard.onBack()}
+      />
+    );
+  }
+
   const offering = form.offering_type;
   const profile = form.offering_profile;
   const stepError = validateStep(step, form);
   const fieldError = stepError.ok ? null : stepError.message;
+  const isHome = !offering || offering === 'home';
 
   let stepContent;
   switch (step) {
@@ -100,18 +117,23 @@ export function HostListingWizard() {
         />
       );
       break;
+    case 'place':
     case 'property':
-    case 'details':
-      stepContent = <PropertyTypeStep form={form} onChange={patchForm} error={fieldError} />;
-      break;
     case 'placement':
-      stepContent = <PlacementStep form={form} onChange={patchForm} error={fieldError} />;
+    case 'details':
+      stepContent = <PlaceStep form={form} onChange={patchForm} error={fieldError} />;
       break;
     case 'location':
-      stepContent = <LocationStep form={form} onChange={patchForm} error={fieldError} />;
+      stepContent = isHome ? (
+        <PlaceStep form={form} onChange={patchForm} error={fieldError} />
+      ) : (
+        <LocationStep form={form} onChange={patchForm} error={fieldError} />
+      );
       break;
+    case 'capacity':
     case 'basics':
-      stepContent = <BasicsStep form={form} onChange={patchForm} error={fieldError} />;
+    case 'amenities':
+      stepContent = <CapacityAmenitiesStep form={form} onChange={patchForm} error={fieldError} />;
       break;
     case 'notes':
       stepContent = (
@@ -122,30 +144,24 @@ export function HostListingWizard() {
         />
       );
       break;
-    case 'amenities':
-      stepContent = <AmenitiesStep form={form} onChange={patchForm} error={fieldError} />;
+    case 'content':
+    case 'title':
+    case 'description':
+      stepContent = <ContentStep form={form} onChange={patchForm} error={fieldError} />;
       break;
     case 'photos':
-      stepContent = <PhotosStep form={form} onChange={patchForm} error={fieldError} />;
-      break;
-    case 'title':
-      stepContent = <TitleStep form={form} onChange={patchForm} error={fieldError} />;
-      break;
-    case 'description':
-      stepContent = <DescriptionStep form={form} onChange={patchForm} error={fieldError} />;
+      stepContent = isHome ? (
+        <ContentStep form={form} onChange={patchForm} error={fieldError} />
+      ) : (
+        <PhotosStep form={form} onChange={patchForm} error={fieldError} />
+      );
       break;
     case 'pricing':
-      stepContent = <PricingStep form={form} onChange={patchForm} error={fieldError} />;
-      break;
     case 'availability':
-      stepContent = (
-        <AvailabilityStep
-          form={form}
-          draftId={wizard.draftId}
-          onChange={patchForm}
-          saveDraft={() => wizard.saveDraft()}
-          error={fieldError}
-        />
+      stepContent = isHome ? (
+        <PricingPoliciesStep form={form} onChange={patchForm} error={fieldError} />
+      ) : (
+        <PricingStep form={form} onChange={patchForm} error={fieldError} />
       );
       break;
     case 'review':

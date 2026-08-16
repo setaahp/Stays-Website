@@ -4,7 +4,6 @@ import { RequireHost } from '../components/RequireHost';
 import { EmptyState, LoadingSkeleton } from '../components/PageState';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/LocaleContext';
-import { HostNav } from '../components/HostNav';
 import { formatJalaliShort } from '../utils/jalaali';
 
 function formatToman(n: number): string {
@@ -117,8 +116,6 @@ function EarningsInner() {
 
   return (
     <div className="container page zw-earnings-page">
-      <HostNav />
-
       <header className="zw-earnings-page__hero">
         <p className="zw-earnings-page__eyebrow">{m.earnings.eyebrow}</p>
         <h1>{m.earnings.title}</h1>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { staysApi, type GuestReviewCategories, type ReviewEligibility } from '../api/client';
 import { useI18n } from '../i18n/LocaleContext';
+import { StarPicker } from './StarPicker';
 
 const CATEGORY_KEYS: Array<keyof GuestReviewCategories> = [
   'cleanliness',
@@ -14,36 +15,6 @@ function defaultCats(n = 0): GuestReviewCategories {
     communication: n,
     respect_house_rules: n,
   };
-}
-
-function StarPicker({
-  value,
-  onChange,
-  disabled,
-  label,
-}: {
-  value: number;
-  onChange: (n: number) => void;
-  disabled?: boolean;
-  label: string;
-}) {
-  return (
-    <div className="zw-guest-review__stars" role="group" aria-label={label}>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <button
-          key={n}
-          type="button"
-          className={`zw-guest-review__star${value >= n ? ' is-on' : ''}`}
-          aria-label={`${n}`}
-          aria-pressed={value >= n}
-          disabled={disabled}
-          onClick={() => onChange(n)}
-        >
-          ★
-        </button>
-      ))}
-    </div>
-  );
 }
 
 type Props = {

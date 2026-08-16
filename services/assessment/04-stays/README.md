@@ -74,4 +74,4 @@ Password for all: **`stays-demo`**
 | POST | `/api/v1/stays/bookings/:id/cancel` | Cancel booking |
 | GET | `/api/v1/stays/bookings/mine?as=guest\|host` | Trips / host reservations |
 
-See also: [FLOWS.md](./FLOWS.md) · [FORMS.md](./FORMS.md)
+See also: [BECOME_HOST.md](./BECOME_HOST.md) · [FLOWS.md](./FLOWS.md) · [FORMS.md](./FORMS.md) · [RULES.md](./RULES.md)

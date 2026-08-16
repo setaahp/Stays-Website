@@ -1,9 +1,10 @@
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { CurrencyProvider } from './context/CurrencyContext';
 import { LocaleProvider } from './i18n/LocaleContext';
 import { EmailVerificationBanner } from './components/EmailVerificationBanner';
 import { Header } from './components/Header';
+import { HostNav } from './components/HostNav';
 import { Footer } from './components/Footer';
 import { RequireHost } from './components/RequireHost';
 import { HomePage } from './pages/HomePage';
@@ -21,11 +22,13 @@ import { WishlistCollectionPage } from './pages/WishlistCollectionPage';
 import { SharedWishlistPage } from './pages/SharedWishlistPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ProfileEditPage } from './pages/ProfileEditPage';
-import { HostNewListingPage, HostReservationsPage } from './pages/HostPages';
+import { HostReservationsPage } from './pages/HostPages';
 import { HostDashboardPage } from './pages/HostDashboardPage';
+import { HostTodayPage } from './pages/HostTodayPage';
 import { GuestBookingDetailPage, HostBookingDetailPage } from './pages/BookingDetailPage';
 import { ToastProvider } from './components/Toast';
 import { HostCalendarPage } from './pages/HostCalendarPage';
+import { HostCalendarHubPage } from './pages/HostCalendarHubPage';
 import { HostProfilePage } from './pages/HostProfilePage';
 import { HostEarningsPage } from './pages/HostEarningsPage';
 import { MessagesPage } from './pages/MessagesPage';
@@ -41,21 +44,41 @@ import {
 } from './pages/AccountPages';
 import { HelpPage, GiftCardsPage, CohostPage, ReferHostPage } from './pages/AirbnbExtrasPages';
 import { FeaturePlaceholderPage } from './pages/FeaturePlaceholderPage';
-import { BecomeHostPage } from './pages/BecomeHostPage';
+import {
+  BecomeExperienceHostPage,
+  BecomeHostChooser,
+  BecomeServiceHostPage,
+  BecomeStayHostPage,
+  HostNewListingPage,
+} from './pages/BecomeHostPage';
+import { BecomeHostShell } from './becomeHost/BecomeHostShell';
+
+/** UI route is singular `/listing/:id`; plural `/listings/:id` is a common miss (matches API path). */
+function RedirectPluralListing({ photos = false }: { photos?: boolean }) {
+  const { id } = useParams();
+  return <Navigate to={photos ? `/listing/${id}/photos` : `/listing/${id}`} replace />;
+}
 
 function AppShell() {
   const { pathname } = useLocation();
+  const { isHostMode } = useAuth();
   const isHome = pathname === '/';
+  const hideChrome =
+    pathname.startsWith('/host/become') || pathname.startsWith('/host/new-listing');
+  const showHostNav = isHostMode && !hideChrome;
 
   return (
     <SearchFiltersProvider>
-      <Header />
-      <EmailVerificationBanner />
+      {!hideChrome && <Header />}
+      {showHostNav && <HostNav />}
+      {!hideChrome && <EmailVerificationBanner />}
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/search" element={<SearchPage />} />
         <Route path="/listing/:id" element={<DetailErrorBoundary><ListingDetailPage /></DetailErrorBoundary>} />
         <Route path="/listing/:id/photos" element={<ListingPhotoTourPage />} />
+        <Route path="/listings/:id" element={<RedirectPluralListing />} />
+        <Route path="/listings/:id/photos" element={<RedirectPluralListing photos />} />
         <Route path="/checkout" element={<CheckoutPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
@@ -88,8 +111,40 @@ function AppShell() {
         <Route path="/gift-cards" element={<GiftCardsPage />} />
         <Route path="/host/refer" element={<ReferHostPage />} />
         <Route path="/host/cohost" element={<CohostPage />} />
-        <Route path="/host/become" element={<BecomeHostPage />} />
+        <Route path="/host/become" element={<BecomeHostShell />}>
+          <Route index element={<BecomeHostChooser />} />
+          <Route path="stay" element={<BecomeStayHostPage />} />
+          <Route path="experience" element={<BecomeExperienceHostPage />} />
+          <Route path="service" element={<BecomeServiceHostPage />} />
+        </Route>
+        <Route path="/become-a-host" element={<Navigate to="/host/become" replace />} />
+        <Route path="/become-a-host/experience" element={<Navigate to="/host/become/experience" replace />} />
+        <Route path="/become-a-host/service" element={<Navigate to="/host/become/service" replace />} />
         <Route path="/host/new-listing" element={<HostNewListingPage />} />
+        <Route
+          path="/host/today"
+          element={
+            <RequireHost>
+              <HostTodayPage />
+            </RequireHost>
+          }
+        />
+        <Route
+          path="/host/calendar"
+          element={
+            <RequireHost>
+              <HostCalendarHubPage />
+            </RequireHost>
+          }
+        />
+        <Route
+          path="/host/messages"
+          element={
+            <RequireHost>
+              <MessagesPage />
+            </RequireHost>
+          }
+        />
         <Route
           path="/host/listings"
           element={
@@ -127,7 +182,7 @@ function AppShell() {
         <Route path="/host/:id" element={<HostProfilePage />} />
         <Route path="*" element={<FeaturePlaceholderPage />} />
       </Routes>
-      {!isHome && <Footer />}
+      {!isHome && !hideChrome && <Footer />}
     </SearchFiltersProvider>
   );
 }

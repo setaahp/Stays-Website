@@ -6,22 +6,38 @@
 
 import {
   Bath,
+  BedDouble,
   Bell,
   BookOpen,
+  Box,
   Briefcase,
+  BadgeCheck,
   Brush,
+  Building,
   Building2,
   Cake,
+  CalendarCheck,
+  CalendarDays,
   Camera,
+  Car,
+  Castle,
   ChefHat,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   CircleDot,
   CircleHelp,
   Check,
+  ClipboardList,
   Clock,
+  Coffee,
+  Coins,
   Compass,
+  Droplet,
   Droplets,
+  Dumbbell,
+  Ellipsis,
   Eye,
   Fence,
   Filter,
@@ -33,39 +49,64 @@ import {
   Grid3x3,
   Hammer,
   Heart,
+  HeartHandshake,
+  HeartPulse,
   Home,
   HousePlus,
+  Image as ImageIcon,
   KeyRound,
+  Landmark,
   Languages,
   LayoutGrid,
   LandPlot,
   Lightbulb,
+  List,
   LogOut,
   Luggage,
   MapPin,
   Map as MapIcon,
+  Maximize2,
   Menu,
   MessageCircle,
+  Minus,
   Mountain,
   Music,
   Palette,
   PartyPopper,
   PawPrint,
   Plane,
+  Plus,
+  RefreshCw,
+  Scissors,
   Settings,
+  Ship,
+  Shirt,
+  ShoppingBag,
+  Soup,
   Sparkles,
   SprayCan,
   Star,
   Sun,
   Tag,
+  Tent,
   TreePalm,
+  TreePine,
   Trees,
+  Truck,
+  Tv,
   Umbrella,
+  Upload,
   User,
   Users,
   UtensilsCrossed,
+  Warehouse,
   Waves,
+  Wifi,
+  Wind,
+  Wine,
   Wrench,
+  X,
+  Zap,
   type LucideIcon,
   type LucideProps,
 } from 'lucide-react';
@@ -147,22 +188,69 @@ export const IconBell = createIcon(Bell, 'IconBell');
 export const IconMessage = createIcon(MessageCircle, 'IconMessage');
 export const IconChevronLeft = createIcon(ChevronLeft, 'IconChevronLeft');
 export const IconChevronRight = createIcon(ChevronRight, 'IconChevronRight');
+export const IconChevronDown = createIcon(ChevronDown, 'IconChevronDown');
+export const IconChevronUp = createIcon(ChevronUp, 'IconChevronUp');
+export const IconEllipsis = createIcon(Ellipsis, 'IconEllipsis');
 export const IconHeart = createIcon(Heart, 'IconHeart');
 export const IconStar = createIcon(Star, 'IconStar');
 export const IconMap = createIcon(MapIcon, 'IconMap');
 export const IconMapPin = createIcon(MapPin, 'IconMapPin');
+export const IconCalendarDays = createIcon(CalendarDays, 'IconCalendarDays');
+export const IconBadgeCheck = createIcon(BadgeCheck, 'IconBadgeCheck');
 export const IconCheck = createIcon(Check, 'IconCheck');
 export const IconKey = createIcon(KeyRound, 'IconKey');
 export const IconTag = createIcon(Tag, 'IconTag');
 export const IconSpray = createIcon(SprayCan, 'IconSpray');
 export const IconGrid = createIcon(LayoutGrid, 'IconGrid');
 export const IconHome = createIcon(Home, 'IconHome');
+export const IconMaximize2 = createIcon(Maximize2, 'IconMaximize2');
+export const IconPlus = createIcon(Plus, 'IconPlus');
+export const IconMinus = createIcon(Minus, 'IconMinus');
 export const IconLuggage = createIcon(Luggage, 'IconLuggage');
 export const IconSettings = createIcon(Settings, 'IconSettings');
 export const IconLanguages = createIcon(Languages, 'IconLanguages');
 export const IconCircleHelp = createIcon(CircleHelp, 'IconCircleHelp');
 export const IconHousePlus = createIcon(HousePlus, 'IconHousePlus');
 export const IconLogOut = createIcon(LogOut, 'IconLogOut');
+export const IconUpload = createIcon(Upload, 'IconUpload');
+export const IconX = createIcon(X, 'IconX');
+export const IconWifi = createIcon(Wifi, 'IconWifi');
+export const IconCar = createIcon(Car, 'IconCar');
+export const IconWind = createIcon(Wind, 'IconWind');
+export const IconTv = createIcon(Tv, 'IconTv');
+export const IconFlame = createIcon(Flame, 'IconFlame');
+export const IconBed = createIcon(BedDouble, 'IconBed');
+export const IconBuilding = createIcon(Building, 'IconBuilding');
+export const IconLandmark = createIcon(Landmark, 'IconLandmark');
+export const IconTent = createIcon(Tent, 'IconTent');
+export const IconWarehouse = createIcon(Warehouse, 'IconWarehouse');
+export const IconWaves = createIcon(Waves, 'IconWaves');
+export const IconTrees = createIcon(Trees, 'IconTrees');
+export const IconUtensils = createIcon(UtensilsCrossed, 'IconUtensils');
+export const IconDumbbell = createIcon(Dumbbell, 'IconDumbbell');
+export const IconImage = createIcon(ImageIcon, 'IconImage');
+export const IconShoppingBag = createIcon(ShoppingBag, 'IconShoppingBag');
+export const IconHeartPulse = createIcon(HeartPulse, 'IconHeartPulse');
+export const IconWine = createIcon(Wine, 'IconWine');
+export const IconCoins = createIcon(Coins, 'IconCoins');
+export const IconClipboardList = createIcon(ClipboardList, 'IconClipboardList');
+export const IconChefHat = createIcon(ChefHat, 'IconChefHat');
+export const IconPalette = createIcon(Palette, 'IconPalette');
+export const IconShip = createIcon(Ship, 'IconShip');
+export const IconCastle = createIcon(Castle, 'IconCastle');
+export const IconBox = createIcon(Box, 'IconBox');
+export const IconTreePine = createIcon(TreePine, 'IconTreePine');
+export const IconCoffee = createIcon(Coffee, 'IconCoffee');
+export const IconTruck = createIcon(Truck, 'IconTruck');
+export const IconDroplet = createIcon(Droplet, 'IconDroplet');
+export const IconShirt = createIcon(Shirt, 'IconShirt');
+export const IconRefreshCw = createIcon(RefreshCw, 'IconRefreshCw');
+export const IconCalendarCheck = createIcon(CalendarCheck, 'IconCalendarCheck');
+export const IconZap = createIcon(Zap, 'IconZap');
+export const IconScissors = createIcon(Scissors, 'IconScissors');
+export const IconHeartHandshake = createIcon(HeartHandshake, 'IconHeartHandshake');
+export const IconSoup = createIcon(Soup, 'IconSoup');
+export const IconList = createIcon(List, 'IconList');
 
 /* —— Offering tabs —— */
 export const IconExperiences = createIcon(Sparkles, 'IconExperiences');
@@ -233,6 +321,8 @@ export const Icons = {
   filter: IconFilter,
   chevronLeft: IconChevronLeft,
   chevronRight: IconChevronRight,
+  chevronDown: IconChevronDown,
+  ellipsis: IconEllipsis,
   heart: IconHeart,
   star: IconStar,
   map: IconMap,

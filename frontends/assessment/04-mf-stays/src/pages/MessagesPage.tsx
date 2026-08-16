@@ -656,7 +656,7 @@ export function MessagesPage() {
                   </p>
                   <Link
                     className="btn btn-primary btn-sm"
-                    to={`/listings/${listingId}?check_in=${preapproval.check_in}&check_out=${preapproval.check_out}&guests=${preapproval.guests}`}
+                    to={`/listing/${listingId}?check_in=${preapproval.check_in}&check_out=${preapproval.check_out}&guests=${preapproval.guests}`}
                   >
                     {m.inquiry.preapproveBookCta}
                   </Link>

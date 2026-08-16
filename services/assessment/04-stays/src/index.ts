@@ -110,7 +110,7 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
 async function start() {
   await ensureDatabaseReady();
   await seedDemoData();
-  const { processBookingTimeouts } = await import('./bookingEngine/actions.js');
+  const { processBookingTimeouts, processStayLifecycleSweep } = await import('./bookingEngine/actions.js');
   const { processMessageReminders } = await import('./lib/messageService.js');
   const { processReviewReveals, processStayCompletionForReviews } = await import('./lib/reviewService.js');
   const { expirePreapprovals } = await import('./lib/preapprovalService.js');
@@ -122,6 +122,15 @@ async function start() {
         }
       })
       .catch((err) => console.warn('[bookingEngine] timeout sweep failed:', err));
+    void processStayLifecycleSweep()
+      .then((r) => {
+        if (r.checkedIn || r.completed) {
+          console.log(
+            `[bookingEngine] stay-lifecycle checked_in=${r.checkedIn} completed=${r.completed}`,
+          );
+        }
+      })
+      .catch((err) => console.warn('[bookingEngine] stay-lifecycle sweep failed:', err));
     void expirePreapprovals()
       .then((n) => {
         if (n) console.log(`[preapprovals] expired ${n}`);

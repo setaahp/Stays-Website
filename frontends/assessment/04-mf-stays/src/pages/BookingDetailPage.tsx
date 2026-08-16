@@ -7,15 +7,14 @@ import {
 } from '../utils/bookingStatusLabel';
 import { formatJalaliDateTime, formatJalaliShort } from '../utils/jalaali';
 import { localizeBookingProcessSteps } from '../utils/localizeBookingProcess';
-import { BookingLifecycleActions } from '../components/BookingLifecycleActions';
 import { DemoPaymentModal } from '../components/DemoPaymentModal';
 import { GuestReviewForm } from '../components/GuestReviewForm';
 import { HostReviewGuestForm } from '../components/HostReviewGuestForm';
+import { SelfCheckInCard } from '../components/SelfCheckInCard';
 import { TripChangeRequest } from '../components/TripChangeRequest';
 import { EmptyState, ErrorState, LoadingSkeleton } from '../components/PageState';
 import { useToast } from '../components/Toast';
 import { ProcessTracker } from '../components/ProcessTracker';
-import { HostNav } from '../components/HostNav';
 import { CancelReservationModal } from '../components/CancelReservationModal';
 import { ListingReviewsSection } from '../components/detail/ListingReviewsSection';
 import { staysApi, type Booking, type BookingProcess, type Review } from '../api/client';
@@ -183,7 +182,6 @@ function BookingDetailInner({ mode }: Props) {
 
   return (
     <div className="container page zw-booking-detail">
-      {isHostView && <HostNav />}
       <button type="button" className="detail-back" onClick={() => nav(backTo)}>
         <span className="detail-back__icon" aria-hidden>
           <IconChevronLeft size={16} />
@@ -222,6 +220,8 @@ function BookingDetailInner({ mode }: Props) {
               <GuestReviewForm bookingId={booking.id} onDone={reload} autoFocus={focusReview} />
             </section>
           )}
+
+          {!isHostView && isGuestOnBooking && <SelfCheckInCard booking={booking} />}
 
           <div className="zw-booking-detail__grid">
             <section className="zw-booking-detail__card">
@@ -334,25 +334,6 @@ function BookingDetailInner({ mode }: Props) {
                 onSubmitted={() => {
                   showToast(m.tripChange.submitted, 'success');
                   reload();
-                }}
-              />
-            )}
-            {!terminal && isHostView && (
-              <BookingLifecycleActions
-                booking={booking}
-                role="host"
-                onUpdated={(b) => {
-                  setBooking((prev) => ({
-                    ...b,
-                    // Preserve listing-derived fields if the mutation payload omits them.
-                    host_id: b.host_id ?? prev?.host_id,
-                    listing_title: b.listing_title ?? prev?.listing_title,
-                    guest_name: b.guest_name ?? prev?.guest_name,
-                    host_name: b.host_name ?? prev?.host_name,
-                    photos: b.photos ?? prev?.photos,
-                    city: b.city ?? prev?.city,
-                  }));
-                  void staysApi.bookingProcess(b.id).then((r) => setProcess(r.data)).catch(() => {});
                 }}
               />
             )}

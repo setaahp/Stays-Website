@@ -693,8 +693,6 @@ CREATE TABLE stays.platform_settings (
 -- Seeded keys (same as boot schema): review_policy, instant_book_global,
 -- booking_engine, lock_pending_bookings, booking_rules
 
--- updated_at auto-touch (users / bookings / payments / payouts)
-
 -- ── updated_at on users/bookings/payments/payouts (+ BEFORE UPDATE auto-touch) ──
 -- Stays had no updated_at triggers before; app often also sets updated_at = NOW().
 ALTER TABLE stays.users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();

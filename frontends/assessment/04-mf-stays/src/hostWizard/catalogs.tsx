@@ -12,7 +12,7 @@ export type CatalogCategory = {
 function MIcon({ children }: { children: ReactNode }) {
   return (
     <span className="host-wizard-card__icon host-wizard-card__icon--material" aria-hidden>
-      <svg viewBox="0 0 24 24" width="40" height="40" fill="currentColor">
+      <svg viewBox="0 0 24 24" fill="currentColor">
         {children}
       </svg>
     </span>

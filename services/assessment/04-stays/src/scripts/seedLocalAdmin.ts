@@ -1,6 +1,7 @@
 /**
- * Local/dev only — set stays.users.is_admin = true for a known demo account.
- * Does NOT use email heuristics at runtime; admins are explicit DB flags.
+ * Local/dev only — set stays.users.is_admin = true for a known account by id/email lookup.
+ * Email is ONLY used to locate an existing row for this offline seed — never as a privilege rule
+ * in signup/login/runtime. Prefer: PUT /api/v1/stays/extras/users/:id/admin (authenticated admin).
  *
  * Usage:
  *   npx tsx src/scripts/seedLocalAdmin.ts

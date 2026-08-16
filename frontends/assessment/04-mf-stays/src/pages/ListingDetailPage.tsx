@@ -9,7 +9,11 @@ import {
 } from '../components/AvailabilityCalendar';
 import { BookingWidget } from '../components/BookingWidget';
 import { ExperienceBookingWidget } from '../components/ExperienceBookingWidget';
+import { ExperienceUpcomingRow } from '../components/ExperienceUpcomingRow';
+import { ExperienceHostCard } from '../components/ExperienceHostCard';
+import { ExperienceWhatYoullDo } from '../components/ExperienceWhatYoullDo';
 import { ServiceBookingWidget } from '../components/ServiceBookingWidget';
+import { useListingSessions } from '../hooks/useListingSessions';
 import { ListingGallery } from '../components/ListingGallery';
 import { type GuestCounts, totalPayingGuests } from '../components/GuestCountsPicker';
 import { useI18n } from '../i18n/LocaleContext';
@@ -37,6 +41,7 @@ import { assertNotSelfBook } from '../utils/assertNotSelfBook';
 import { ensureVerifiedGuest, currentVerifiedUser } from '../utils/ensureVerifiedGuest';
 import { ensureGalleryPhotos } from '../utils/ensureGalleryPhotos';
 import { localizeStaySelectionError } from '../utils/localizeStaySelectionError';
+import { listingInstantNightMarkers } from '../utils/instantBook';
 import { todayJalali } from '../utils/jalaali';
 import { useWishlistHeart } from '../hooks/useWishlistHeart';
 import {
@@ -102,6 +107,12 @@ export function ListingDetailPage() {
   const [datesHeld, setDatesHeld] = useState(false);
   const [nearby, setNearby] = useState<Listing[]>([]);
   const lockIdRef = useRef<number | null>(null);
+  const [expSessionId, setExpSessionId] = useState<number | null>(null);
+  const [expDatesOpenReq, setExpDatesOpenReq] = useState(0);
+
+  const expListingId =
+    listing && (listing.offering_type ?? 'home') === 'experience' ? listing.id : null;
+  const { sessions: expSessions, error: expSessionsError } = useListingSessions(expListingId);
 
   const { toggleWishlist, wishlistModal } = useWishlistHeart((id, wishlisted) => {
     setListing((prev) => (prev && prev.id === id ? { ...prev, is_wishlisted: wishlisted } : prev));
@@ -340,6 +351,7 @@ export function ListingDetailPage() {
   const isHome = offering === 'home';
   const isExperience = offering === 'experience';
   const isService = offering === 'service';
+  const instantNightMarkers = listingInstantNightMarkers(listing);
   const photos = ensureGalleryPhotos(listing.photos);
   const cityLine = `${listing.city}، ${listing.country}`;
   const host = listing.host_profile;
@@ -399,7 +411,7 @@ export function ListingDetailPage() {
         </p>
       )}
       {isExperience ? (
-        <div className="booking-sticky zw-booking-card">
+        <div className="booking-sticky zw-booking-card" id="exp-booking">
           <ExperienceBookingWidget
             listingId={listing.id}
             pricePerPerson={listing.price_per_night}
@@ -409,6 +421,12 @@ export function ListingDetailPage() {
             onBook={onBookExperience}
             booking={booking}
             error={error}
+            sessions={expSessions}
+            sessionsError={expSessionsError}
+            cancellationPolicy={listing.cancellation_policy}
+            selectedSessionId={expSessionId}
+            onSelectedSessionIdChange={setExpSessionId}
+            datesOpenRequest={expDatesOpenReq}
           />
         </div>
       ) : isService ? (
@@ -437,6 +455,7 @@ export function ListingDetailPage() {
           priceOverrides={listing.price_overrides ?? undefined}
           discounts={listing.pricing_discounts ?? undefined}
           availModel={availModel}
+          instantDates={instantNightMarkers}
           calYear={calYear}
           calMonth={calMonth}
           onMonthChange={(y, m) => {
@@ -585,6 +604,8 @@ export function ListingDetailPage() {
 
             <ListingDescription text={listing.description} />
 
+            {isExperience && <ExperienceWhatYoullDo listing={listing} />}
+
             {isHome && bedroomCards.length > 0 && <ListingSleeping bedrooms={bedroomCards} />}
 
             <ListingAmenitiesPanel amenities={listing.amenities} />
@@ -606,6 +627,7 @@ export function ListingDetailPage() {
                     model={availModel}
                     variant="guest"
                     selectable
+                    instantDates={instantNightMarkers}
                     onMonthChange={(y, mo) => {
                       setCalYear(y);
                       setCalMonth(mo);
@@ -628,12 +650,36 @@ export function ListingDetailPage() {
             )}
 
             {isExperience && (
-              <section className="detail-section">
-                <h2>زمان‌های جلسه</h2>
-                <p className="muted">
-                  موقع رزرو یک بازهٔ زمانی انتخاب کن — نشست‌های پر از فهرست پنهان می‌شوند.
-                </p>
-              </section>
+              <>
+                <section className="detail-section" id="location">
+                  <h2>{m.detail.whereWeMeet}</h2>
+                  <p className="detail-body zw-detail__loc-line">
+                    {[listing.address, listing.city, listing.country].filter(Boolean).join(' · ') || cityLine}
+                  </p>
+                  {listing.latitude != null && listing.longitude != null ? (
+                    <div className="zw-detail-map">
+                      <DetailLocationMap
+                        latitude={Number(listing.latitude)}
+                        longitude={Number(listing.longitude)}
+                        variant="meeting"
+                        markerLabel={m.detail.meetingPoint}
+                      />
+                    </div>
+                  ) : (
+                    <div className="location-blur">
+                      <div className="location-blur__map" />
+                    </div>
+                  )}
+                </section>
+
+                <ExperienceUpcomingRow
+                  sessions={expSessions}
+                  onSelect={(sessionId) => {
+                    setExpSessionId(sessionId);
+                    setExpDatesOpenReq((n) => n + 1);
+                  }}
+                />
+              </>
             )}
 
             {isService && (
@@ -655,34 +701,43 @@ export function ListingDetailPage() {
                   amenities={listing.amenities}
                 />
 
-                <section className="detail-section" id="location">
-                  <h2>{m.detail.location}</h2>
-                  <p className="muted zw-detail__loc-line">{cityLine}</p>
-                  <p className="muted zw-detail__loc-hint">{m.detail.locationHidden}</p>
-                  {listing.latitude != null && listing.longitude != null ? (
-                    <div className="zw-detail-map">
-                      <DetailLocationMap latitude={Number(listing.latitude)} longitude={Number(listing.longitude)} />
-                    </div>
-                  ) : (
-                    <div className="location-blur">
-                      <div className="location-blur__map" />
-                    </div>
-                  )}
-                  <p className="zw-detail-neighborhood">
-                    <strong>{m.detail.neighborhood}</strong>
-                    {listing.description && (
-                      <span className="detail-body">{listing.description.split('.')[0]}.</span>
-                    )}
-                  </p>
-                </section>
-
-                {host && (
-                  <ListingHostSection
+                {isExperience && host ? (
+                  <ExperienceHostCard
                     host={host}
-                    listingId={listing.id}
-                    hostId={listing.host_id}
-                    reviewCount={reviews.length}
+                    city={listing.city}
+                    recentReview={reviews.find((r) => r.comment?.trim()) ?? null}
                   />
+                ) : null}
+
+                {isService && (
+                  <>
+                    <section className="detail-section" id="location">
+                      <h2>{m.detail.location}</h2>
+                      <p className="muted zw-detail__loc-line">{cityLine}</p>
+                      <p className="muted zw-detail__loc-hint">{m.detail.locationHidden}</p>
+                      {listing.latitude != null && listing.longitude != null ? (
+                        <div className="zw-detail-map">
+                          <DetailLocationMap
+                            latitude={Number(listing.latitude)}
+                            longitude={Number(listing.longitude)}
+                          />
+                        </div>
+                      ) : (
+                        <div className="location-blur">
+                          <div className="location-blur__map" />
+                        </div>
+                      )}
+                    </section>
+
+                    {host && (
+                      <ListingHostSection
+                        host={host}
+                        listingId={listing.id}
+                        hostId={listing.host_id}
+                        reviewCount={reviews.length}
+                      />
+                    )}
+                  </>
                 )}
 
                 <ListingCancellation listing={listing} />

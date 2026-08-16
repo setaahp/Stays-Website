@@ -179,17 +179,21 @@ const LABELS: Record<string, string> = {
   wifi: 'وای‌فای',
   kitchen: 'آشپزخانه',
   washer: 'ماشین لباسشویی',
-  ac: 'کولر',
+  ac: 'سرمایش',
   parking: 'پارکینگ',
   pool: 'استخر',
   breakfast: 'صبحانه',
   beach_access: 'دسترسی به ساحل',
   workspace: 'فضای کار',
   tv: 'تلویزیون',
-  heating: 'بخاری',
+  heating: 'گرمایش',
   elevator: 'آسانسور',
   yard: 'حیاط',
   bbq: 'باربیکیو',
+  barbecue: 'منقل / کباب‌پز',
+  iranian_wc: 'سرویس ایرانی',
+  western_wc: 'سرویس فرنگی',
+  pets_allowed: 'حیوان خانگی مجاز',
 };
 
 type Props = {

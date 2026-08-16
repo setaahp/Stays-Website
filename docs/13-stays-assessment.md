@@ -17,8 +17,10 @@
 
 اسناد تکمیلی:
 
+- [BECOME_HOST.md](../services/assessment/04-stays/BECOME_HOST.md) — فلو/فرم/قوانین/فرایند میزبان شوید
 - [FLOWS.md](../services/assessment/04-stays/FLOWS.md) — کاتالوگ فلوها در Workflow Studio
 - [FORMS.md](../services/assessment/04-stays/FORMS.md) — فرم‌های مرتبط با فلو
+- [RULES.md](../services/assessment/04-stays/RULES.md) — قوانین دامنه stays
 - [README بک‌اند](../services/assessment/04-stays/README.md)
 - [README فرانت](../frontends/assessment/04-mf-stays/README.md)
 
@@ -79,8 +81,6 @@ Health: http://localhost:4013/health
 |------|--------|-----|
 | `demo_guest` | `guest@stays.demo` | مهمان |
 | `demo_host` | `host@stays.demo` | میزبان (لیستینگ‌های bulk) |
-| `host_maryam` | `host.maryam@stays.demo` | میزبان |
-| `host_reza` | `host.reza@stays.demo` | میزبان |
 
 ### اکانت‌های تست (بعد از `db:reset-test`)
 

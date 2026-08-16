@@ -25,6 +25,7 @@ import {
 } from '@mui/icons-material'
 import { useAuth } from '../context/AuthContext'
 import { workflowHref } from '../utils/workflowBase'
+import { ssoLoginHref } from '../utils/loginUrl'
 import { PanelSidebarContent, MenuItem, HeaderActions } from '@medu/shared-ui'
 import WorkflowRoleSwitcher from '../components/WorkflowRoleSwitcher'
 import WorkflowWorkspaceSwitcher from '../components/WorkflowWorkspaceSwitcher'
@@ -78,7 +79,7 @@ export default function WorkflowStudioLayout({ children }: WorkflowStudioLayoutP
 
   useEffect(() => {
     if (accessStatus === 'unauthorized') {
-      window.location.href = '/login'
+      window.location.href = ssoLoginHref()
       return
     }
     // در اجرای مستقیم روی :3020، navigate('/') صفحهٔ خالی یا خارج از base می‌سازد؛ پیام عدم دسترسی همان جا نمایش داده می‌شود.

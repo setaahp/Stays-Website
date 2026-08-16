@@ -1,7 +1,9 @@
-import { useRef, useState, type ComponentType } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type { ListingReviewCategories, Review } from '../../api/client';
 import {
   IconCheck,
+  IconChevronDown,
   IconChevronRight,
   IconMapPin,
   IconSearch,
@@ -38,6 +40,8 @@ const CATEGORY_ICONS: Record<keyof ListingReviewCategories, ComponentType<IconPr
 
 const PAGE = 6;
 
+type ReviewSort = 'relevant' | 'newest' | 'highest' | 'lowest';
+
 type Props = {
   reviews: Review[];
   avgRating?: number | null;
@@ -50,6 +54,10 @@ type ReviewCardProps = {
   review: Review;
   /** Airbnb-style host profile: relative time + optional translate stub */
   variant?: 'listing' | 'host-profile';
+  /** Deep-link from host-reply notification — expand this card */
+  focused?: boolean;
+  /** Brief visual highlight after scroll */
+  highlight?: boolean;
 };
 
 function Laurel({ flip }: { flip?: boolean }) {
@@ -115,21 +123,115 @@ function tripContextLabel(
   return fallback[Math.abs(review.id) % fallback.length] ?? null;
 }
 
-export function ReviewCard({ review, variant = 'listing' }: ReviewCardProps) {
-  const { m, locale } = useI18n();
-  const [expanded, setExpanded] = useState(false);
+function relevantScore(r: Review): number {
+  return Number(r.rating) * 20 + Math.min((r.comment?.length ?? 0), 400) / 20;
+}
+
+function sortReviews(list: Review[], sort: ReviewSort): Review[] {
+  const arr = [...list];
+  const byDate = (a: Review, b: Review) => +new Date(b.created_at) - +new Date(a.created_at);
+  switch (sort) {
+    case 'newest':
+      return arr.sort(byDate);
+    case 'highest':
+      return arr.sort((a, b) => Number(b.rating) - Number(a.rating) || byDate(a, b));
+    case 'lowest':
+      return arr.sort((a, b) => Number(a.rating) - Number(b.rating) || byDate(a, b));
+    case 'relevant':
+    default:
+      return arr.sort((a, b) => relevantScore(b) - relevantScore(a) || byDate(a, b));
+  }
+}
+
+/** Shared rating bars + 6 category icons (listing page + show-all modal). */
+function ReviewsRatingMatrix({
+  reviews,
+  hostCategories,
+  ariaLabel,
+  overallLabel,
+  catLabels,
+}: {
+  reviews: Review[];
+  hostCategories?: Partial<ListingReviewCategories> | null;
+  ariaLabel: string;
+  overallLabel: string;
+  catLabels: Record<string, string>;
+}) {
+  const dist = reviewStarDistribution(reviews);
+  const total = reviews.length;
+  const categories = reviewCategoryAverages(reviews, hostCategories);
+
+  return (
+    <div className="zw-detail-reviews-matrix" aria-label={ariaLabel}>
+      <div className="zw-detail-reviews-matrix__overall">
+        <span className="zw-detail-reviews-matrix__overall-label">{overallLabel}</span>
+        <div className="zw-detail-reviews-bars">
+          {([5, 4, 3, 2, 1] as const).map((star) => {
+            const count = dist[star];
+            const pct = total ? Math.round((count / total) * 100) : 0;
+            return (
+              <div key={star} className="zw-detail-reviews-bars__row">
+                <span>{star}</span>
+                <span className="zw-detail-reviews-bars__track">
+                  <span className="zw-detail-reviews-bars__fill" style={{ width: `${pct}%` }} />
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {CATEGORY_KEYS.map((key) => {
+        const value = categories[key];
+        const Icon = CATEGORY_ICONS[key];
+        const display = value != null ? Number(value).toFixed(1) : '—';
+        return (
+          <div key={key} className="zw-detail-reviews-matrix__cat">
+            <span className="zw-detail-reviews-matrix__cat-value">{display}</span>
+            <span className="zw-detail-reviews-matrix__cat-label">{catLabels[key] ?? key}</span>
+            <span className="zw-detail-reviews-matrix__cat-icon" aria-hidden>
+              <Icon size={28} />
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function ReviewCard({
+  review,
+  variant = 'listing',
+  focused = false,
+  highlight = false,
+}: ReviewCardProps) {
+  const { m, locale, t } = useI18n();
+  const [expanded, setExpanded] = useState(focused);
   const [translated, setTranslated] = useState(false);
   const long = review.comment.length > 180;
   const needsTranslate = variant === 'host-profile' && reviewNeedsTranslate(review.comment, locale);
   const location = review.reviewer_location?.trim();
+  const memberYear =
+    review.reviewer_member_since_year != null ? Number(review.reviewer_member_since_year) : null;
+  const memberYears =
+    memberYear != null && Number.isFinite(memberYear)
+      ? Math.max(0, new Date().getFullYear() - memberYear)
+      : null;
   const rating = Number(review.rating);
   const starCount = Math.max(0, Math.min(5, Math.round(rating)));
   const monthYear = formatReviewMonthYear(review.created_at, locale);
   const timeLabel = variant === 'host-profile' ? formatRelativeTime(review.created_at, locale) : monthYear;
   const tripContext = tripContextLabel(review, m.reviews);
 
+  useEffect(() => {
+    if (focused) setExpanded(true);
+  }, [focused]);
+
   return (
-    <article className="zw-host-review-card">
+    <article
+      id={`review-${review.id}`}
+      className={`zw-host-review-card${highlight ? ' is-focus' : ''}`}
+    >
       <div className="zw-host-review-card__top">
         <div className="zw-host-review-card__avatar" aria-hidden>
           {review.reviewer_avatar_url ? (
@@ -140,7 +242,15 @@ export function ReviewCard({ review, variant = 'listing' }: ReviewCardProps) {
         </div>
         <div className="zw-host-review-card__meta">
           <strong className="zw-host-review-card__name">{review.reviewer_name}</strong>
-          {location ? <span className="zw-host-review-card__loc muted">{location}</span> : null}
+          {memberYears != null ? (
+            <span className="zw-host-review-card__loc muted">
+              {memberYears <= 0
+                ? m.detail.reviewerNew
+                : t(m.detail.reviewerYears, { count: memberYears })}
+            </span>
+          ) : location ? (
+            <span className="zw-host-review-card__loc muted">{location}</span>
+          ) : null}
         </div>
       </div>
 
@@ -203,19 +313,84 @@ export function ListingReviewsSection({
   amenities = [],
 }: Props) {
   const { m, t } = useI18n();
+  const [searchParams] = useSearchParams();
+  const focusReviewId = Number(searchParams.get('review') || 0) || null;
   const [visible, setVisible] = useState(PAGE);
   const [modalOpen, setModalOpen] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
+  const [focusActive, setFocusActive] = useState(false);
+  const [sort, setSort] = useState<ReviewSort>('relevant');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const topicsRef = useRef<HTMLDivElement>(null);
-  const dist = reviewStarDistribution(reviews);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const scrolledRef = useRef(false);
   const total = reviews.length;
-  const categories = reviewCategoryAverages(reviews, hostCategories);
   const overall = avgRating ?? (total ? reviews.reduce((s, r) => s + Number(r.rating), 0) / total : 0);
   const catLabels = m.reviews.categories as Record<string, string>;
   const shown = reviews.slice(0, visible);
   const topicLabels = m.detail.reviewTopics as Record<string, string>;
   const amenityCatLabels = m.detail.amenityCategories as Record<string, string>;
 
+  const modalReviews = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = q
+      ? reviews.filter((r) => {
+          const hay = `${r.comment ?? ''} ${r.host_reply ?? ''} ${r.reviewer_name ?? ''}`.toLowerCase();
+          return hay.includes(q);
+        })
+      : reviews;
+    return sortReviews(filtered, sort);
+  }, [reviews, searchQuery, sort]);
+
+  // Ensure the deep-linked review is in the visible slice (no modal, no reorder).
+  useEffect(() => {
+    if (!focusReviewId || !reviews.length) return;
+    const idx = reviews.findIndex((r) => Number(r.id) === focusReviewId);
+    if (idx < 0) return;
+    setVisible((v) => Math.max(v, idx + 1));
+  }, [focusReviewId, reviews]);
+
+  // Scroll once to the card + brief highlight (lightweight; no polling / extra fetch).
+  useEffect(() => {
+    if (!focusReviewId || scrolledRef.current || !reviews.length) return;
+    const idx = reviews.findIndex((r) => Number(r.id) === focusReviewId);
+    if (idx < 0 || idx >= visible) return;
+
+    let cancelled = false;
+    let clearFocus = 0;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      const el = document.getElementById(`review-${focusReviewId}`);
+      if (!el) return;
+      scrolledRef.current = true;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setFocusActive(true);
+      clearFocus = window.setTimeout(() => {
+        if (!cancelled) setFocusActive(false);
+      }, 2600);
+    }, 80);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      window.clearTimeout(clearFocus);
+    };
+  }, [focusReviewId, reviews, visible]);
+
+  useEffect(() => {
+    if (!modalOpen) {
+      setSort('relevant');
+      setSearchOpen(false);
+      setSearchQuery('');
+      return;
+    }
+    if (searchOpen) {
+      window.setTimeout(() => searchInputRef.current?.focus(), 0);
+    }
+  }, [modalOpen, searchOpen]);
+
+  // Page-only amenity chips — not real keyword extraction; modal skips this section.
   const topics = (() => {
     const groups = groupAmenitiesForDetail(amenities);
     if (!groups.length || total === 0) return [];
@@ -232,6 +407,8 @@ export function ListingReviewsSection({
     const dir = getComputedStyle(el).direction === 'rtl' ? -1 : 1;
     el.scrollBy({ left: dir * Math.min(280, el.clientWidth * 0.7), behavior: 'smooth' });
   };
+
+  const closeModal = () => setModalOpen(false);
 
   return (
     <section className="detail-section" id="reviews">
@@ -264,40 +441,13 @@ export function ListingReviewsSection({
             </h2>
           )}
 
-          <div className="zw-detail-reviews-matrix" aria-label={m.detail.ratingBreakdown}>
-            <div className="zw-detail-reviews-matrix__overall">
-              <span className="zw-detail-reviews-matrix__overall-label">{m.detail.overallRating}</span>
-              <div className="zw-detail-reviews-bars">
-                {([5, 4, 3, 2, 1] as const).map((star) => {
-                  const count = dist[star];
-                  const pct = total ? Math.round((count / total) * 100) : 0;
-                  return (
-                    <div key={star} className="zw-detail-reviews-bars__row">
-                      <span>{star}</span>
-                      <span className="zw-detail-reviews-bars__track">
-                        <span className="zw-detail-reviews-bars__fill" style={{ width: `${pct}%` }} />
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {CATEGORY_KEYS.map((key) => {
-              const value = categories[key];
-              const Icon = CATEGORY_ICONS[key];
-              const display = value != null ? Number(value).toFixed(1) : '—';
-              return (
-                <div key={key} className="zw-detail-reviews-matrix__cat">
-                  <span className="zw-detail-reviews-matrix__cat-value">{display}</span>
-                  <span className="zw-detail-reviews-matrix__cat-label">{catLabels[key] ?? key}</span>
-                  <span className="zw-detail-reviews-matrix__cat-icon" aria-hidden>
-                    <Icon size={28} />
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+          <ReviewsRatingMatrix
+            reviews={reviews}
+            hostCategories={hostCategories}
+            ariaLabel={m.detail.ratingBreakdown}
+            overallLabel={m.detail.overallRating}
+            catLabels={catLabels}
+          />
 
           {topics.length > 0 && (
             <div className="zw-detail-review-topics">
@@ -321,9 +471,17 @@ export function ListingReviewsSection({
           )}
 
           <div className="zw-detail__reviews">
-            {shown.map((r) => (
-              <ReviewCard key={r.id} review={r} />
-            ))}
+            {shown.map((r) => {
+              const isTarget = focusReviewId != null && Number(r.id) === focusReviewId;
+              return (
+                <ReviewCard
+                  key={r.id}
+                  review={r}
+                  focused={isTarget}
+                  highlight={focusActive && isTarget}
+                />
+              );
+            })}
           </div>
 
           {visible < total && (
@@ -340,11 +498,76 @@ export function ListingReviewsSection({
         </>
       )}
 
-      <DetailModal open={modalOpen} title={m.detail.reviews} onClose={() => setModalOpen(false)} className="zw-detail-modal--reviews">
-        <div className="zw-detail__reviews zw-detail__reviews--modal">
-          {reviews.map((r) => (
-            <ReviewCard key={r.id} review={r} />
-          ))}
+      <DetailModal
+        open={modalOpen}
+        title={m.detail.reviews}
+        onClose={closeModal}
+        className="zw-detail-modal--reviews"
+      >
+        <div className="zw-reviews-modal">
+          <ReviewsRatingMatrix
+            reviews={reviews}
+            hostCategories={hostCategories}
+            ariaLabel={m.detail.ratingBreakdown}
+            overallLabel={m.detail.overallRating}
+            catLabels={catLabels}
+          />
+
+          <div className="zw-reviews-modal__toolbar">
+            <h3 className="zw-reviews-modal__count">
+              {t(m.detail.reviewsCountHeading, { count: total })}
+            </h3>
+            <div className="zw-reviews-modal__actions">
+              <label className="zw-reviews-modal__sort">
+                <span className="visually-hidden">{m.detail.reviewSortLabel}</span>
+                <select
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as ReviewSort)}
+                  aria-label={m.detail.reviewSortLabel}
+                >
+                  <option value="relevant">{m.detail.reviewSortRelevant}</option>
+                  <option value="newest">{m.detail.reviewSortNewest}</option>
+                  <option value="highest">{m.detail.reviewSortHighest}</option>
+                  <option value="lowest">{m.detail.reviewSortLowest}</option>
+                </select>
+                <IconChevronDown size={14} className="zw-reviews-modal__sort-icon" aria-hidden />
+              </label>
+              <button
+                type="button"
+                className={`zw-reviews-modal__search-btn${searchOpen ? ' is-active' : ''}`}
+                aria-label={m.detail.reviewSearch}
+                aria-pressed={searchOpen}
+                onClick={() => setSearchOpen((v) => !v)}
+              >
+                <IconSearch size={18} />
+              </button>
+            </div>
+          </div>
+
+          {searchOpen ? (
+            <div className="zw-reviews-modal__search">
+              <IconSearch size={16} aria-hidden />
+              <input
+                ref={searchInputRef}
+                type="search"
+                className="input"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={m.detail.reviewSearchPlaceholder}
+                aria-label={m.detail.reviewSearch}
+              />
+            </div>
+          ) : null}
+
+          {modalReviews.length === 0 ? (
+            <p className="muted zw-reviews-modal__empty">{m.detail.reviewSearchEmpty}</p>
+          ) : (
+            <div className="zw-detail__reviews zw-detail__reviews--modal">
+              {modalReviews.map((r) => (
+                <ReviewCard key={r.id} review={r} />
+              ))}
+            </div>
+          )}
         </div>
       </DetailModal>
 

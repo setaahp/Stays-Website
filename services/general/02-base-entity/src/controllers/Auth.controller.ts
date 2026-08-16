@@ -23,9 +23,10 @@ export class AuthController {
       }
       const user = await getUserWithRole(natcode)
       if (!user) {
+        // Same generic 401 as bad credentials — do not reveal “user exists but no role”.
         res.status(401).json({
           ok: false,
-          message: 'نقش فعالی برای این کاربر در سال تحصیلی جاری یافت نشد',
+          message: 'کد ملی یا رمز عبور اشتباه است',
         })
         return
       }

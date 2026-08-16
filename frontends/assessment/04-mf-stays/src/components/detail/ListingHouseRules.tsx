@@ -14,8 +14,12 @@ export function ListingHouseRules({ listing }: Props) {
   const allowsPets = amenities.has('pets_allowed');
 
   const rules = [
-    t(m.detail.checkInAfter, { time: '15:00' }),
-    t(m.detail.checkOutBefore, { time: '11:00' }),
+    t(m.detail.checkInAfter, {
+      time: listing.check_in_time?.slice(0, 5) || '15:00',
+    }),
+    t(m.detail.checkOutBefore, {
+      time: listing.check_out_time?.slice(0, 5) || '11:00',
+    }),
     t(m.detail.maxGuestsRule, { count: listing.max_guests }),
     m.detail.noSmoking,
     allowsPets ? m.detail.petsAllowed : m.detail.noPets,

@@ -4,6 +4,10 @@ import {
   fetchExternalIcal,
   parseIcalEvents,
 } from './ical.js';
+import {
+  listingCalendarCompat,
+  replaceIcalBlockedDates,
+} from './listingCalendar.js';
 
 export type IcalSyncResult = {
   listingId: number;
@@ -13,18 +17,15 @@ export type IcalSyncResult = {
 };
 
 /**
- * Replace iCal-sourced blocks for one listing.
- * Host-managed `blocked_dates` are preserved; previous `ical_blocked_dates` are swapped out.
+ * Replace iCal-sourced blocks for one listing in listing_calendar_days.
+ * Host-managed blocked_manual rows are preserved.
  */
 export async function syncListingIcalImport(listingId: number): Promise<IcalSyncResult> {
   const row = await pool.query<{
     id: number;
-    blocked_dates: string[];
-    ical_blocked_dates: string[];
     ical_import_url: string | null;
   }>(
-    `SELECT id, blocked_dates, ical_blocked_dates, ical_import_url
-     FROM stays.listings WHERE id = $1`,
+    `SELECT id, ical_import_url FROM stays.listings WHERE id = $1`,
     [listingId],
   );
   const listing = row.rows[0];
@@ -34,34 +35,23 @@ export async function syncListingIcalImport(listingId: number): Promise<IcalSync
 
   const ics = await fetchExternalIcal(listing.ical_import_url);
   const nights = eventsToBlockedNights(parseIcalEvents(ics));
-  const manual = Array.isArray(listing.blocked_dates)
-    ? listing.blocked_dates.map(String)
-    : [];
-  // Keep host manual blocks only (do not re-merge old ical nights into manual)
-  const prevIcal = new Set(
-    Array.isArray(listing.ical_blocked_dates) ? listing.ical_blocked_dates.map(String) : [],
-  );
-  const cleanedManual = manual.filter((d) => !prevIcal.has(d));
 
+  await replaceIcalBlockedDates(listingId, nights);
   await pool.query(
-    `UPDATE stays.listings
-     SET blocked_dates = $2::jsonb,
-         ical_blocked_dates = $3::jsonb,
-         ical_last_synced_at = NOW(),
-         updated_at = NOW()
-     WHERE id = $1`,
-    [listingId, JSON.stringify(cleanedManual), JSON.stringify(nights)],
+    `UPDATE stays.listings SET ical_last_synced_at = NOW(), updated_at = NOW() WHERE id = $1`,
+    [listingId],
   );
 
+  const compat = await listingCalendarCompat(listingId);
   return {
     listingId,
     imported_nights: nights.length,
-    blocked_dates: cleanedManual,
-    ical_blocked_dates: nights,
+    blocked_dates: compat.blocked_dates,
+    ical_blocked_dates: compat.ical_blocked_dates,
   };
 }
 
-/** Pull external iCal feeds into ical_blocked_dates for all listings with an import URL. */
+/** Pull external iCal feeds into listing_calendar_days for all listings with an import URL. */
 export async function syncAllIcalImports(): Promise<{ synced: number; failed: number }> {
   const rows = await pool.query<{ id: number }>(
     `SELECT id

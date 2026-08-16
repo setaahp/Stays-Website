@@ -23,17 +23,32 @@ function parseOfferingProfile(raw: unknown): OfferingProfile {
     activity_preset: String(o.activity_preset ?? ''),
     activity_custom: String(o.activity_custom ?? ''),
     extra_notes: String(o.extra_notes ?? ''),
+    environment_type: (o.environment_type as OfferingProfile['environment_type']) || undefined,
+    requires_marriage_certificate: Boolean(o.requires_marriage_certificate),
+    party_policy: (o.party_policy as OfferingProfile['party_policy']) || undefined,
+    pets_policy: (o.pets_policy as OfferingProfile['pets_policy']) || undefined,
+    province: o.province != null ? String(o.province) : undefined,
+    neighborhood: o.neighborhood != null ? String(o.neighborhood) : undefined,
+    plaque: o.plaque != null ? String(o.plaque) : undefined,
+    unit: o.unit != null ? String(o.unit) : undefined,
+    landline_phone: o.landline_phone != null ? String(o.landline_phone) : undefined,
+    postal_code: o.postal_code != null ? String(o.postal_code) : undefined,
   };
 }
 
 function listingToForm(d: Listing): HostWizardForm {
   const offering =
     d.offering_type === 'experience' || d.offering_type === 'service' ? d.offering_type : 'home';
+  const emptyDraft = d.listing_status === 'draft' && !d.city && !d.address;
+  const profile = parseOfferingProfile(d.offering_profile);
+  const petsFromAmenity = d.amenities?.includes('pets_allowed') ? 'allowed' : '';
   return {
-    offering_type: d.listing_status === 'draft' && !d.city && !d.address ? '' : offering,
-    offering_profile: parseOfferingProfile(d.offering_profile),
+    intro_acknowledged: !emptyDraft,
+    offering_type: emptyDraft ? 'home' : offering,
+    offering_profile: profile,
     property_type: d.property_type || 'apartment',
     room_type: d.room_type || 'entire_place',
+    environment_type: profile.environment_type || '',
     title: d.title === 'Draft listing' ? '' : d.title || '',
     description: d.description || '',
     description_space: d.description || '',
@@ -42,6 +57,12 @@ function listingToForm(d: Listing): HostWizardForm {
     city: d.city || '',
     country: d.country || 'ایران',
     address: d.address || '',
+    province: profile.province || '',
+    neighborhood: profile.neighborhood || '',
+    plaque: profile.plaque || '',
+    unit: profile.unit || '',
+    landline_phone: profile.landline_phone || '',
+    postal_code: profile.postal_code || '',
     latitude: d.latitude ?? null,
     longitude: d.longitude ?? null,
     amenities: d.amenities?.length ? d.amenities : [],
@@ -58,19 +79,59 @@ function listingToForm(d: Listing): HostWizardForm {
     smart_pricing_max: d.smart_pricing_max ?? 0,
     min_nights: d.minimum_stay ?? 1,
     max_nights: d.maximum_stay ?? 365,
+    check_in_time: (d.check_in_time ?? '15:00').toString().slice(0, 5),
+    check_out_time: (d.check_out_time ?? '11:00').toString().slice(0, 5),
+    access_instructions: d.access_instructions ?? '',
     instant_book: !!d.instant_book,
     cancellation_policy: d.cancellation_policy || 'moderate',
     available_from: d.available_from || '',
     blocked_dates: d.blocked_dates || [],
+    requires_marriage_certificate: Boolean(profile.requires_marriage_certificate),
+    party_policy: profile.party_policy || '',
+    pets_policy: profile.pets_policy || petsFromAmenity || '',
     session_starts_at: '',
     session_capacity: d.max_guests ?? 8,
   };
 }
 
+function formHasListingProgress(form: HostWizardForm): boolean {
+  return Boolean(
+    form.title.trim() ||
+      form.city.trim() ||
+      form.address.trim() ||
+      form.photos.length ||
+      form.amenities.length ||
+      form.description.trim() ||
+      form.environment_type ||
+      form.offering_profile.category ||
+      form.offering_profile.activity_preset ||
+      form.offering_profile.activity_custom,
+  );
+}
+
+/** Intro is client-only; gate fresh starts before the first server step. */
+function shouldShowIntro(
+  form: HostWizardForm,
+  serverStep: WizardStep,
+  urlStep: WizardStep | null,
+): boolean {
+  if (urlStep === 'intro') return true;
+  if (form.intro_acknowledged) return false;
+  if (formHasListingProgress(form)) return false;
+  const startSteps: WizardStep[] = ['intro', 'place', 'offering'];
+  if (!startSteps.includes(serverStep)) return false;
+  if (urlStep && !startSteps.includes(urlStep)) return false;
+  return true;
+}
+
 const ALL_STEPS: WizardStep[] = [
+  'intro',
   'offering',
   'category',
   'activity',
+  'place',
+  'capacity',
+  'content',
   'property',
   'placement',
   'details',
@@ -98,7 +159,7 @@ export function useHostWizard(userId: number | undefined) {
   const [workflowId, setWorkflowId] = useState<string | null>(workflowParam);
   const [draftId, setDraftId] = useState<number | null>(draftParam ? Number(draftParam) : null);
   const [form, setForm] = useState<HostWizardForm>(createEmptyForm);
-  const [step, setStep] = useState<WizardStep>('offering');
+  const [step, setStep] = useState<WizardStep>('intro');
   const [workflowType, setWorkflowType] = useState<'home' | 'experience' | 'service'>('home');
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -135,6 +196,8 @@ export function useHostWizard(userId: number | undefined) {
   const scheduleAutosave = useCallback(
     (nextForm: HostWizardForm) => {
       if (!workflowId || !hydrated) return;
+      // Intro is client-only — never sync step=intro to the workflow API.
+      if (step === 'intro') return;
       if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
       autosaveTimer.current = setTimeout(() => {
         void staysApi
@@ -173,14 +236,15 @@ export function useHostWizard(userId: number | undefined) {
   );
 
   const goToStep = useCallback(
-    (next: WizardStep, wfId: string, listingId: number | null) => {
+    (next: WizardStep, wfId: string, listingId: number | null, formOverride?: HostWizardForm) => {
+      const snapshot = formOverride ?? form;
       setStep(next);
       const q = new URLSearchParams();
       q.set('workflowId', wfId);
       q.set('step', next);
       if (listingId) q.set('draftId', String(listingId));
       nav(`/host/new-listing?${q.toString()}`);
-      persistLocal(form, next, wfId, listingId);
+      persistLocal(snapshot, next, wfId, listingId);
     },
     [form, nav, persistLocal],
   );
@@ -232,12 +296,23 @@ export function useHostWizard(userId: number | undefined) {
         }
 
         let initialForm = mergeFormFromWorkflow(session);
+        const localState = loadWizardState();
+        if (localState?.form?.intro_acknowledged) {
+          initialForm = { ...initialForm, intro_acknowledged: true };
+        }
 
         if (session.listing_id) {
           try {
             const drafts = await staysApi.myDrafts();
             const d = drafts.data.find((x) => x.id === session.listing_id);
-            if (d) initialForm = listingToForm(d);
+            if (d) {
+              const fromListing = listingToForm(d);
+              initialForm = {
+                ...fromListing,
+                intro_acknowledged:
+                  fromListing.intro_acknowledged || Boolean(localState?.form?.intro_acknowledged),
+              };
+            }
           } catch {
             /* use merged workflow data */
           }
@@ -247,20 +322,38 @@ export function useHostWizard(userId: number | undefined) {
           const drafts = await staysApi.myDrafts();
           const d = drafts.data.find((x) => x.id === id);
           if (d) {
-            initialForm = listingToForm(d);
+            const fromListing = listingToForm(d);
+            initialForm = {
+              ...fromListing,
+              intro_acknowledged:
+                fromListing.intro_acknowledged || Boolean(localState?.form?.intro_acknowledged),
+            };
             setDraftId(d.id);
           }
         }
 
         const urlStep =
           rawStep && ALL_STEPS.includes(rawStep as WizardStep)
-            ? normalizeWizardStep(rawStep)
+            ? normalizeWizardStep(rawStep, session.type)
             : null;
-        const progress = await refreshProgress(wfId!, urlStep ?? undefined);
-        const activeStep = normalizeWizardStep(progress.allowed_step);
+        // Progress API does not know `intro` — ask for first home step when URL is on the gate.
+        const progressRequestStep =
+          urlStep === 'intro' ? 'place' : urlStep ?? undefined;
+        const progress = await refreshProgress(wfId!, progressRequestStep);
+        const serverStep = normalizeWizardStep(progress.allowed_step, session.type);
 
-        if (progress.step_access_denied && urlStep) {
-          setInfo(`You cannot open "${urlStep}" yet. Continuing at "${activeStep}".`);
+        if (progress.step_access_denied && urlStep && urlStep !== 'intro') {
+          setInfo(`You cannot open "${urlStep}" yet. Continuing at "${serverStep}".`);
+        }
+
+        const gateIntro = shouldShowIntro(initialForm, serverStep, urlStep);
+        const activeStep: WizardStep = gateIntro
+          ? 'intro'
+          : serverStep === 'intro'
+            ? 'place'
+            : serverStep;
+        if (!gateIntro && !initialForm.intro_acknowledged) {
+          initialForm = { ...initialForm, intro_acknowledged: true };
         }
 
         setWorkflowId(wfId);
@@ -307,8 +400,27 @@ export function useHostWizard(userId: number | undefined) {
 
   const onNext = async () => {
     if (!workflowId) return;
+
+    // Step 0 (intro): client-only acknowledge → Phase 1 (place) for Iranian home flow.
+    if (step === 'intro') {
+      const nextForm: HostWizardForm = {
+        ...form,
+        intro_acknowledged: true,
+        offering_type: form.offering_type || 'home',
+      };
+      setForm(nextForm);
+      setError(null);
+      setInfo(null);
+      const firstStep: WizardStep =
+        nextForm.offering_type === 'experience' || nextForm.offering_type === 'service'
+          ? 'offering'
+          : 'place';
+      goToStep(firstStep, workflowId, draftId, nextForm);
+      return;
+    }
+
     let nextForm = form;
-    if (step === 'location') {
+    if (step === 'location' || step === 'place') {
       nextForm = await ensureFormGeocoded(form);
       if (nextForm !== form) {
         setForm(nextForm);
@@ -337,7 +449,12 @@ export function useHostWizard(userId: number | undefined) {
       await refreshProgress(wfId, res.current_step);
 
       if (res.switched_workflow) {
-        setForm(mergeFormFromWorkflow({ type: res.type, data: res.data ?? {} }));
+        setForm(
+          mergeFormFromWorkflow(
+            { type: res.type, data: res.data ?? {} },
+            { ...nextForm, intro_acknowledged: true },
+          ),
+        );
       }
 
       if (res.next_step) {
@@ -361,6 +478,18 @@ export function useHostWizard(userId: number | undefined) {
   const onBack = async () => {
     if (!workflowId) return;
     setError(null);
+
+    if (step === 'intro') {
+      nav('/host/listings');
+      return;
+    }
+
+    // From Phase 1 back to client-only intro (no workflowBack).
+    if (step === 'place' || step === 'offering') {
+      goToStep('intro', workflowId, draftId);
+      return;
+    }
+
     setSaving(true);
     try {
       const res = await staysApi.workflowBack(workflowId);
@@ -375,8 +504,9 @@ export function useHostWizard(userId: number | undefined) {
 
   const saveDraft = async (nextForm = form): Promise<number> => {
     if (!workflowId) throw new Error('فرایند فعالی وجود ندارد');
+    const syncStep = step === 'intro' ? 'place' : step;
     const res = await staysApi.workflowSync(workflowId, {
-      step,
+      step: syncStep,
       data: formToStepPayload(nextForm),
     });
     if (res.data.listing_id) setDraftId(res.data.listing_id);
@@ -456,7 +586,14 @@ export function useHostWizard(userId: number | undefined) {
   };
 
   const stepIndex = wizardSteps.indexOf(step);
-  const progress = wizardSteps.length ? ((stepIndex + 1) / wizardSteps.length) * 100 : 0;
+  const flowSteps: WizardStep[] = wizardSteps.filter((s) => s !== 'intro');
+  const flowIndex = flowSteps.indexOf(step);
+  const progress =
+    step === 'intro'
+      ? 0
+      : flowSteps.length
+        ? ((Math.max(flowIndex, 0) + 1) / flowSteps.length) * 100
+        : 0;
 
   return {
     step,
@@ -481,6 +618,6 @@ export function useHostWizard(userId: number | undefined) {
     fillDemoData,
     isDemoMode,
     canGoBack: stepIndex > 0,
-    isLastStep: stepIndex === wizardSteps.length - 1,
+    isLastStep: stepIndex === wizardSteps.length - 1 && step !== 'intro',
   };
 }

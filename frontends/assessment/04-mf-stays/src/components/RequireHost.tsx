@@ -36,7 +36,7 @@ export function RequireHost({ children }: { children: ReactNode }) {
   }
 
   if (!user.is_host) {
-    return <Navigate to="/host/new-listing" replace />;
+    return <Navigate to="/host/become" replace />;
   }
 
   if (viewMode !== 'host') {

@@ -7,13 +7,14 @@ import { useI18n } from '../i18n/LocaleContext';
 export function Footer() {
   const { user, isHostMode } = useAuth();
   const { m } = useI18n();
-  const isHost = isHostMode;
+  /** Capability (published host) — not UI mode. */
+  const canHost = Boolean(user?.is_host);
 
   return (
     <footer className="site-footer">
       <div className="site-footer__grid">
         <div className="site-footer__brand">
-          <SabatLogo to="/" variant="full" className="site-footer__logo" />
+          <SabatLogo to={isHostMode ? '/host/today' : '/'} variant="full" className="site-footer__logo" />
           <p>{m.footer.aboutBody}</p>
         </div>
         <div>
@@ -33,12 +34,12 @@ export function Footer() {
         <div>
           <h4>{m.footer.host}</h4>
           <ul>
-            {!isHost && (
+            {!canHost && (
               <li>
-                <Link to="/host/new-listing">{m.nav.becomeHost}</Link>
+                <Link to="/host/become">{m.nav.becomeHost}</Link>
               </li>
             )}
-            {isHost && (
+            {canHost && (
               <>
                 <li>
                   <Link to="/host/listings">{m.nav.myListings}</Link>
@@ -49,7 +50,7 @@ export function Footer() {
               </>
             )}
             <li>
-              <Link to="/host/new-listing?demo=1">{m.nav.listPlace}</Link>
+              <Link to="/host/become">{m.nav.listPlace}</Link>
             </li>
           </ul>
         </div>

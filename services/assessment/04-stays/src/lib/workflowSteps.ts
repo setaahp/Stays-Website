@@ -3,37 +3,43 @@ export type WorkflowStep =
   | 'offering'
   | 'category'
   | 'activity'
+  | 'place'
+  | 'capacity'
+  | 'content'
+  | 'pricing'
+  | 'review'
+  | 'location'
+  | 'notes'
+  | 'photos'
+  /** @deprecated legacy — mapped via normalizeWorkflowStep */
   | 'property'
   | 'placement'
-  | 'location'
   | 'basics'
-  | 'notes'
   | 'amenities'
-  | 'photos'
   | 'title'
   | 'description'
-  | 'pricing'
   | 'availability'
-  | 'review'
-  /** @deprecated */
   | 'details';
 
 const LEGACY_ALIASES: Record<string, WorkflowStep> = {
-  details: 'property',
+  details: 'place',
+  property: 'place',
+  placement: 'place',
+  location: 'place',
+  basics: 'capacity',
+  amenities: 'capacity',
+  photos: 'content',
+  title: 'content',
+  description: 'content',
+  availability: 'pricing',
+  offering: 'place',
 };
 
 export const HOME_STEPS: WorkflowStep[] = [
-  'offering',
-  'property',
-  'placement',
-  'location',
-  'basics',
-  'amenities',
-  'photos',
-  'title',
-  'description',
+  'place',
+  'capacity',
+  'content',
   'pricing',
-  'availability',
   'review',
 ];
 
@@ -65,7 +71,12 @@ export function stepsForType(type: WorkflowType): WorkflowStep[] {
   return HOME_STEPS;
 }
 
-export function normalizeWorkflowStep(step: string): WorkflowStep {
+export function normalizeWorkflowStep(step: string, type?: WorkflowType): WorkflowStep {
+  // Experience/service still use `offering` and `location` / `photos` as real steps.
+  if (type === 'experience' || type === 'service') {
+    if (step === 'details') return 'offering';
+    return step as WorkflowStep;
+  }
   const aliased = LEGACY_ALIASES[step];
   if (aliased) return aliased;
   return step as WorkflowStep;
@@ -73,7 +84,7 @@ export function normalizeWorkflowStep(step: string): WorkflowStep {
 
 export function nextStep(type: WorkflowType, current: WorkflowStep): WorkflowStep | null {
   const steps = stepsForType(type);
-  const normalized = normalizeWorkflowStep(current);
+  const normalized = normalizeWorkflowStep(current, type);
   const idx = steps.indexOf(normalized);
   if (idx < 0 || idx >= steps.length - 1) return null;
   return steps[idx + 1]!;
@@ -81,18 +92,18 @@ export function nextStep(type: WorkflowType, current: WorkflowStep): WorkflowSte
 
 export function prevStep(type: WorkflowType, current: WorkflowStep): WorkflowStep | null {
   const steps = stepsForType(type);
-  const normalized = normalizeWorkflowStep(current);
+  const normalized = normalizeWorkflowStep(current, type);
   const idx = steps.indexOf(normalized);
   if (idx <= 0) return null;
   return steps[idx - 1]!;
 }
 
 export function stepIndex(type: WorkflowType, step: WorkflowStep): number {
-  return stepsForType(type).indexOf(normalizeWorkflowStep(step));
+  return stepsForType(type).indexOf(normalizeWorkflowStep(step, type));
 }
 
 export function isStepAllowedForType(type: WorkflowType, step: WorkflowStep): boolean {
-  return stepsForType(type).includes(normalizeWorkflowStep(step));
+  return stepsForType(type).includes(normalizeWorkflowStep(step, type));
 }
 
 export function stepSuccessMessage(completed: WorkflowStep, next: WorkflowStep | null): string {

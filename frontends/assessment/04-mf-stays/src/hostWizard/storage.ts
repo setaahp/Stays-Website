@@ -4,10 +4,12 @@ import { EMPTY_OFFERING_PROFILE } from './types';
 
 export function createEmptyForm(): HostWizardForm {
   return {
-    offering_type: '',
+    intro_acknowledged: false,
+    offering_type: 'home',
     offering_profile: { ...EMPTY_OFFERING_PROFILE },
     property_type: 'apartment',
     room_type: 'entire_place',
+    environment_type: '',
     title: '',
     description: '',
     description_space: '',
@@ -16,6 +18,12 @@ export function createEmptyForm(): HostWizardForm {
     city: '',
     country: 'ایران',
     address: '',
+    province: '',
+    neighborhood: '',
+    plaque: '',
+    unit: '',
+    landline_phone: '',
+    postal_code: '',
     latitude: null,
     longitude: null,
     amenities: [],
@@ -32,10 +40,16 @@ export function createEmptyForm(): HostWizardForm {
     smart_pricing_max: 0,
     min_nights: 1,
     max_nights: 365,
+    check_in_time: '15:00',
+    check_out_time: '11:00',
+    access_instructions: '',
     instant_book: false,
     cancellation_policy: 'moderate',
     available_from: '',
     blocked_dates: [],
+    requires_marriage_certificate: false,
+    party_policy: '',
+    pets_policy: '',
     session_starts_at: '',
     session_capacity: 8,
   };
@@ -96,7 +110,7 @@ export function loadDraftResumePointer(
     return {
       workflowId: parsed.workflowId,
       draftId: parsed.draftId ?? draftId,
-      step: (parsed.step as WizardStep) || 'offering',
+      step: (parsed.step as WizardStep) || 'place',
     };
   } catch {
     return null;

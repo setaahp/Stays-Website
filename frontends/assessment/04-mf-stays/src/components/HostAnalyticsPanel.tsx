@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { staysApi, type HostAnalytics, type AnalyticsPeriod } from '../api/client';
+import { DashCollapsible } from './DashCollapsible';
+import { usePersistedOpen } from '../hooks/usePersistedOpen';
 import { useI18n } from '../i18n/LocaleContext';
 import { formatJalaliShort } from '../utils/jalaali';
 
 type SortKey = 'title' | 'views' | 'bookings' | 'revenue' | 'rating';
+
+const LS_PERF = 'zw-dash-collapse:performance';
+const LS_FUNNEL = 'zw-dash-collapse:funnel';
+const LS_LISTINGS = 'zw-dash-collapse:listings-table';
 
 function formatMoney(n: number, locale: string): string {
   return `${n.toLocaleString(locale === 'fa' ? 'fa-IR' : 'en-US')} ${locale === 'fa' ? 'تومان' : 'IRR'}`;
@@ -12,6 +18,12 @@ function formatMoney(n: number, locale: string): string {
 
 function pct(n: number, locale: string): string {
   return `${n.toLocaleString(locale === 'fa' ? 'fa-IR' : 'en-US')}%`;
+}
+
+/** Guard invalid funnel drop-off display (e.g. <-100% when downstream > baseline). */
+function safeDropoff(n: number | null | undefined): number | null {
+  if (n == null || Number.isNaN(n)) return null;
+  return Math.max(-100, Math.min(100, n));
 }
 
 function EarningsChart({
@@ -121,23 +133,20 @@ function FunnelChart({
     { key: 'requests', value: funnel.booking_requests, label: labels.requests },
     { key: 'confirmed', value: funnel.confirmed, label: labels.confirmed },
   ];
-  const max = Math.max(...steps.map((s) => s.value), 1);
   const dropoffs = [
-    funnel.dropoff.views_to_wishlist,
-    funnel.dropoff.wishlist_to_request,
-    funnel.dropoff.request_to_confirmed,
+    safeDropoff(funnel.dropoff.views_to_wishlist),
+    safeDropoff(funnel.dropoff.wishlist_to_request),
+    safeDropoff(funnel.dropoff.request_to_confirmed),
   ];
+  const loc = locale === 'fa' ? 'fa-IR' : 'en-US';
 
   return (
     <div className="zw-analytics__funnel">
       {steps.map((step, i) => (
         <div key={step.key} className="zw-analytics__funnel-step">
-          <div
-            className="zw-analytics__funnel-bar"
-            style={{ width: `${Math.max(12, Math.round((step.value / max) * 100))}%` }}
-          >
-            <span>{step.label}</span>
-            <strong>{step.value.toLocaleString(locale === 'fa' ? 'fa-IR' : 'en-US')}</strong>
+          <div className="zw-analytics__funnel-card">
+            <span className="zw-analytics__funnel-card-label">{step.label}</span>
+            <strong>{step.value.toLocaleString(loc)}</strong>
           </div>
           {i < dropoffs.length && dropoffs[i] != null && (
             <p className="zw-analytics__funnel-drop">
@@ -161,6 +170,9 @@ export function HostAnalyticsPanel() {
   const [sortKey, setSortKey] = useState<SortKey>('revenue');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [exporting, setExporting] = useState(false);
+  const [perfOpen, togglePerf] = usePersistedOpen(LS_PERF, false);
+  const [funnelOpen, toggleFunnel] = usePersistedOpen(LS_FUNNEL, false);
+  const [tableOpen, toggleTable] = usePersistedOpen(LS_LISTINGS, false);
 
   const load = () => {
     setLoading(true);
@@ -226,118 +238,139 @@ export function HostAnalyticsPanel() {
     direct: m.analytics.sourceDirect,
   };
 
-  return (
-    <section className="zw-analytics" aria-labelledby="zw-analytics-title">
-      <div className="zw-analytics__head">
-        <div>
-          <h2 id="zw-analytics-title">{m.analytics.title}</h2>
-          <p className="zw-analytics__lead">{m.analytics.subtitle}</p>
-        </div>
-        <div className="zw-analytics__controls">
-          <div className="zw-analytics__periods" role="group" aria-label={m.analytics.periodLabel}>
-            {(['7d', '30d', 'ytd', 'custom'] as const).map((p) => (
-              <button
-                key={p}
-                type="button"
-                className={`zw-analytics__period${period === p ? ' is-active' : ''}`}
-                onClick={() => setPeriod(p)}
-              >
-                {p === '7d'
-                  ? m.analytics.period7d
-                  : p === '30d'
-                    ? m.analytics.period30d
-                    : p === 'ytd'
-                      ? m.analytics.periodYtd
-                      : m.analytics.periodCustom}
-              </button>
-            ))}
-          </div>
-          {period === 'custom' && (
-            <div className="zw-analytics__custom">
-              <label>
-                {m.analytics.from}
-                <input type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} />
-              </label>
-              <label>
-                {m.analytics.to}
-                <input type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} />
-              </label>
-            </div>
-          )}
+  const periodControls = (
+    <div className="zw-analytics__controls">
+      <div className="zw-analytics__periods" role="group" aria-label={m.analytics.periodLabel}>
+        {(['7d', '30d', 'ytd', 'custom'] as const).map((p) => (
           <button
+            key={p}
             type="button"
-            className="btn btn-outline btn-sm"
-            disabled={exporting || loading}
-            onClick={() => void onExport()}
+            className={`zw-analytics__period${period === p ? ' is-active' : ''}`}
+            onClick={() => setPeriod(p)}
           >
-            {exporting ? m.analytics.exporting : m.analytics.exportCsv}
+            {p === '7d'
+              ? m.analytics.period7d
+              : p === '30d'
+                ? m.analytics.period30d
+                : p === 'ytd'
+                  ? m.analytics.periodYtd
+                  : m.analytics.periodCustom}
           </button>
-        </div>
+        ))}
       </div>
-
-      {data?.period && (
-        <p className="muted zw-analytics__range">
-          {formatJalaliShort(data.period.from)} — {formatJalaliShort(data.period.to)}
-        </p>
+      {period === 'custom' && (
+        <div className="zw-analytics__custom">
+          <label>
+            {m.analytics.from}
+            <input type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} />
+          </label>
+          <label>
+            {m.analytics.to}
+            <input type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} />
+          </label>
+        </div>
       )}
+      <button
+        type="button"
+        className="btn btn-outline btn-sm"
+        disabled={exporting || loading}
+        onClick={() => void onExport()}
+      >
+        {exporting ? m.analytics.exporting : m.analytics.exportCsv}
+      </button>
+    </div>
+  );
 
-      {loading && <p className="muted">{m.analytics.loading}</p>}
-      {error && !loading && <p className="error">{error}</p>}
+  return (
+    <div className="zw-analytics">
+      <DashCollapsible
+        id="zw-analytics-perf"
+        title={m.analytics.title}
+        lead={m.analytics.subtitle}
+        open={perfOpen}
+        onToggle={togglePerf}
+      >
+        <div className="zw-analytics__toolbar">{periodControls}</div>
 
-      {!loading && data && (
-        <>
-          <div className="zw-analytics__stats">
-            <div className="zw-analytics__stat">
-              <span>{m.analytics.totalEarnings}</span>
-              <strong>{formatMoney(data.stats.net_earnings, locale)}</strong>
-              <small>
-                {m.analytics.gross}: {formatMoney(data.stats.gross_earnings, locale)}
-              </small>
-            </div>
-            <div className="zw-analytics__stat">
-              <span>{m.analytics.occupancy}</span>
-              <strong>{pct(data.stats.occupancy_rate, locale)}</strong>
-            </div>
-            <div className="zw-analytics__stat">
-              <span>{m.analytics.avgNightly}</span>
-              <strong>{formatMoney(data.stats.avg_nightly_rate, locale)}</strong>
-            </div>
-            <div className="zw-analytics__stat">
-              <span>{m.analytics.responseRate}</span>
-              <strong>{pct(data.stats.response_rate, locale)}</strong>
-            </div>
-          </div>
+        {data?.period && (
+          <p className="muted zw-analytics__range">
+            {formatJalaliShort(data.period.from)} — {formatJalaliShort(data.period.to)}
+          </p>
+        )}
 
-          <div className="zw-analytics__charts">
-            <article className="zw-analytics__panel">
-              <h3>{m.analytics.earningsChart}</h3>
-              <EarningsChart series={data.earnings_series} locale={locale} />
-            </article>
-            <article className="zw-analytics__panel">
-              <h3>{m.analytics.sourcesChart}</h3>
-              <SourcesPie sources={data.booking_sources} labels={sourceLabels} />
-            </article>
-            <article className="zw-analytics__panel zw-analytics__panel--wide">
-              <h3>{m.analytics.funnelChart}</h3>
-              <FunnelChart
-                funnel={data.funnel}
-                locale={locale}
-                labels={{
-                  views: m.analytics.funnelViews,
-                  wishlist: m.analytics.funnelWishlist,
-                  requests: m.analytics.funnelRequests,
-                  confirmed: m.analytics.funnelConfirmed,
-                  dropoff: m.analytics.funnelDropoff,
-                }}
-              />
-            </article>
-          </div>
+        {loading && <p className="muted">{m.analytics.loading}</p>}
+        {error && !loading && <p className="error">{error}</p>}
 
+        {!loading && data && (
+          <>
+            <div className="zw-analytics__stats">
+              <div className="zw-analytics__stat">
+                <span>{m.analytics.totalEarnings}</span>
+                <strong>{formatMoney(data.stats.net_earnings, locale)}</strong>
+                <small>
+                  {m.analytics.gross}: {formatMoney(data.stats.gross_earnings, locale)}
+                </small>
+              </div>
+              <div className="zw-analytics__stat">
+                <span>{m.analytics.occupancy}</span>
+                <strong>{pct(data.stats.occupancy_rate, locale)}</strong>
+              </div>
+              <div className="zw-analytics__stat">
+                <span>{m.analytics.avgNightly}</span>
+                <strong>{formatMoney(data.stats.avg_nightly_rate, locale)}</strong>
+              </div>
+              <div className="zw-analytics__stat">
+                <span>{m.analytics.responseRate}</span>
+                <strong>{pct(data.stats.response_rate, locale)}</strong>
+              </div>
+            </div>
+
+            <div className="zw-analytics__charts">
+              <article className="zw-analytics__panel">
+                <h3>{m.analytics.earningsChart}</h3>
+                <EarningsChart series={data.earnings_series} locale={locale} />
+              </article>
+              <article className="zw-analytics__panel">
+                <h3>{m.analytics.sourcesChart}</h3>
+                <SourcesPie sources={data.booking_sources} labels={sourceLabels} />
+              </article>
+            </div>
+          </>
+        )}
+      </DashCollapsible>
+
+      <DashCollapsible
+        id="zw-analytics-funnel"
+        title={m.analytics.funnelChart}
+        open={funnelOpen}
+        onToggle={toggleFunnel}
+      >
+        {loading && <p className="muted">{m.analytics.loading}</p>}
+        {!loading && data && (
+          <FunnelChart
+            funnel={data.funnel}
+            locale={locale}
+            labels={{
+              views: m.analytics.funnelViews,
+              wishlist: m.analytics.funnelWishlist,
+              requests: m.analytics.funnelRequests,
+              confirmed: m.analytics.funnelConfirmed,
+              dropoff: m.analytics.funnelDropoff,
+            }}
+          />
+        )}
+      </DashCollapsible>
+
+      <DashCollapsible
+        id="zw-analytics-listings"
+        title={m.analytics.listingsTable}
+        lead={m.analytics.listingsHint}
+        open={tableOpen}
+        onToggle={toggleTable}
+      >
+        {loading && <p className="muted">{m.analytics.loading}</p>}
+        {!loading && data && (
           <div className="zw-analytics__table-wrap">
-            <div className="zw-analytics__table-head">
-              <h3>{m.analytics.listingsTable}</h3>
-              <p className="muted">{m.analytics.listingsHint}</p>
-            </div>
             {listings.length === 0 ? (
               <p className="muted">{m.analytics.noListings}</p>
             ) : (
@@ -366,7 +399,7 @@ export function HostAnalyticsPanel() {
                   {listings.map((row) => (
                     <tr key={row.id}>
                       <td>
-                        <Link to={`/listings/${row.id}`}>{row.title}</Link>
+                        <Link to={`/listing/${row.id}`}>{row.title}</Link>
                       </td>
                       <td>{row.views.toLocaleString(locale === 'fa' ? 'fa-IR' : 'en-US')}</td>
                       <td>{row.bookings.toLocaleString(locale === 'fa' ? 'fa-IR' : 'en-US')}</td>
@@ -385,8 +418,8 @@ export function HostAnalyticsPanel() {
               </table>
             )}
           </div>
-        </>
-      )}
-    </section>
+        )}
+      </DashCollapsible>
+    </div>
   );
 }

@@ -4,5 +4,7 @@ import App from './App';
 import './styles.css';
 import './design-system/sabat.css';
 import './bookingCalendar/booking-calendar.css';
+import './becomeHost/become-host.css';
+import './becomeHost/become-host-layout.css';
 
 createRoot(document.getElementById('root')!).render(<App />);

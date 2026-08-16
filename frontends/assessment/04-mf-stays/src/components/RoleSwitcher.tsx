@@ -5,7 +5,7 @@ import { useBookingNotifBadge } from '../hooks/useBookingNotifBadge';
 import { useI18n } from '../i18n/LocaleContext';
 import { DetailModal } from './detail/DetailModal';
 
-const WIZARD_PATH = '/host/new-listing';
+const WIZARD_PATH = '/host/become';
 
 export function RoleSwitcher() {
   const { user, isHostMode, setViewMode } = useAuth();
@@ -26,7 +26,8 @@ export function RoleSwitcher() {
       return;
     }
     await setViewMode(role);
-    if (role === 'host') nav('/host/listings');
+    if (role === 'host') nav('/host/today');
+    else nav('/');
   };
 
   const startHosting = () => {

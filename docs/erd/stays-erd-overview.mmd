@@ -1,0 +1,225 @@
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#f5f7fa', 'primaryTextColor': '#1a1a1a', 'lineColor': '#333', 'fontSize': '12px'}}}%%
+%% Source: /schema.sql — all 21 tables, all 38 FKs
+erDiagram
+    users ||--o{ listings : "host_id"
+    users ||--o{ bookings : "guest_id"
+    listings ||--o{ bookings : "listing_id"
+    listings ||--o{ listing_sessions : "listing_id"
+    listing_sessions |o--o{ bookings : "session_id"
+    bookings |o--o{ bookings : "amends_booking_id"
+    listings ||--o{ booking_locks : "listing_id"
+    users ||--o{ booking_locks : "guest_id"
+    listings ||--o{ preapprovals : "listing_id"
+    users ||--o{ preapprovals : "host_id"
+    users ||--o{ preapprovals : "guest_id"
+    booking_locks |o--o{ preapprovals : "lock_id"
+    bookings ||--o| reviews : "booking_id"
+    listings ||--o{ reviews : "listing_id"
+    users ||--o{ reviews : "reviewer_id"
+    bookings ||--o| guest_reviews : "booking_id"
+    listings ||--o{ guest_reviews : "listing_id"
+    users ||--o{ guest_reviews : "host_id"
+    users ||--o{ guest_reviews : "guest_id"
+    users ||--o{ wishlists : "user_id"
+    listings ||--o{ wishlists : "listing_id"
+    users ||--o{ wishlist_collections : "user_id"
+    wishlist_collections ||--o{ wishlist_collection_items : "collection_id"
+    listings ||--o{ wishlist_collection_items : "listing_id"
+    listings ||--o{ messages : "listing_id"
+    users ||--o{ messages : "sender_id"
+    users ||--o{ messages : "recipient_id"
+    listings ||--o{ message_typing : "listing_id"
+    users ||--o{ message_typing : "user_id"
+    users ||--o{ message_typing : "peer_id"
+    users ||--o{ notifications : "user_id"
+    users ||--o{ payouts : "host_id"
+    users ||--o{ cohost_invites : "host_id"
+    users |o--o{ gift_cards : "user_id"
+    users |o--o{ listing_views : "viewer_id"
+    listings ||--o{ listing_views : "listing_id"
+    users ||--o{ workflow_sessions : "user_id"
+    listings |o--o{ workflow_sessions : "listing_id"
+
+    users {
+        int id PK
+        varchar email UK
+        varchar password_hash
+        varchar full_name
+        boolean is_host
+        boolean is_admin
+        varchar username
+        varchar refer_code
+        varchar stripe_account_id
+        timestamptz deactivated_at
+        timestamptz created_at
+    }
+
+    listings {
+        int id PK
+        int host_id FK
+        varchar title
+        varchar offering_type
+        varchar listing_status
+        varchar cancellation_policy
+        varchar pricing_model
+        int price_per_night
+        boolean instant_book
+        jsonb blocked_dates
+        varchar ical_export_token
+    }
+
+    bookings {
+        int id PK
+        int listing_id FK
+        int guest_id FK
+        int session_id FK
+        int amends_booking_id FK
+        date check_in
+        date check_out
+        varchar status
+        varchar booking_kind
+        varchar booking_mode
+        varchar payment_intent_id
+    }
+
+    listing_sessions {
+        int id PK
+        int listing_id FK
+        timestamptz starts_at
+        timestamptz ends_at
+        int capacity
+        int spots_booked
+    }
+
+    booking_locks {
+        int id PK
+        int listing_id FK
+        int guest_id FK
+        date check_in
+        date check_out
+        timestamptz expires_at
+    }
+
+    preapprovals {
+        int id PK
+        int listing_id FK
+        int host_id FK
+        int guest_id FK
+        int lock_id FK
+        varchar status
+    }
+
+    reviews {
+        int id PK
+        int booking_id UK
+        int listing_id FK
+        int reviewer_id FK
+        smallint rating
+        varchar moderation_status
+    }
+
+    guest_reviews {
+        int id PK
+        int booking_id UK
+        int listing_id FK
+        int host_id FK
+        int guest_id FK
+        smallint rating
+    }
+
+    wishlists {
+        int user_id PK
+        int listing_id PK
+        timestamptz created_at
+    }
+
+    wishlist_collections {
+        int id PK
+        int user_id FK
+        varchar name
+        varchar share_token
+    }
+
+    wishlist_collection_items {
+        int collection_id PK
+        int listing_id PK
+        timestamptz created_at
+    }
+
+    messages {
+        int id PK
+        int listing_id FK
+        int sender_id FK
+        int recipient_id FK
+        text body
+        timestamptz read_at
+    }
+
+    message_typing {
+        int listing_id PK
+        int user_id PK
+        int peer_id PK
+        timestamptz updated_at
+    }
+
+    notifications {
+        int id PK
+        int user_id FK
+        varchar type
+        boolean read
+        jsonb payload
+    }
+
+    payouts {
+        int id PK
+        int host_id FK
+        int amount
+        varchar stripe_transfer_id
+        varchar status
+    }
+
+    cohost_invites {
+        int id PK
+        int host_id FK
+        varchar email
+        varchar role
+        varchar status
+    }
+
+    gift_cards {
+        int id PK
+        int user_id FK
+        varchar code UK
+        int amount
+        boolean demo
+    }
+
+    listing_views {
+        bigint id PK
+        int listing_id FK
+        int viewer_id FK
+        varchar source
+    }
+
+    workflow_sessions {
+        uuid workflow_id PK
+        int user_id FK
+        int listing_id FK
+        varchar type
+        varchar status
+        jsonb data
+    }
+
+    flow_process_registry {
+        uuid flow_instance_id PK
+        varchar flow_key
+        varchar subject_type
+        varchar subject_id
+        int flow_version
+    }
+
+    platform_settings {
+        varchar key PK
+        jsonb value
+        timestamptz updated_at
+    }

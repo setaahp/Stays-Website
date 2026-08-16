@@ -4,6 +4,7 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/LocaleContext';
 import { RoleSwitcher } from './RoleSwitcher';
+import { ModeSwitchLink } from './ModeSwitchLink';
 import { ProfileDropdown } from './ProfileDropdown';
 import { GuestMenu } from './GuestMenu';
 import { LanguageMenu } from './LanguageMenu';
@@ -20,12 +21,12 @@ const TABS_FADE_END_PX = 60;
 const PORTAL_COMPACT_PX = 80;
 /** Swap to collapsed summary before maxWidth bottoms out at pill width. */
 const LABELS_COMPACT_PX = 90;
-const HOME_SEARCH_HERO_MAX_W = 1080;
+const HOME_SEARCH_HERO_MAX_W = 850;
 const HOME_SEARCH_PILL_MAX_W = 420;
 const HOME_SEARCH_PILL_SCALE = 0.85;
 /** Fallback lift (px) before bar height is measured — approx expanded bar height. */
-const PORTAL_HERO_Y_FALLBACK = 72;
-const PORTAL_SPACER_FALLBACK = 96;
+const PORTAL_HERO_Y_FALLBACK = 80;
+const PORTAL_SPACER_FALLBACK = 88;
 
 function activeOffering(pathname: string, offeringType: string | null): OfferingId {
   if (pathname === '/') return 'all';
@@ -121,8 +122,11 @@ export function Header() {
     };
   }, [isHome]);
 
-  const showCompactSearch = !isHome || labelsCompact;
-  const homeSearchLabelsCompact = isHome && labelsCompact;
+  /** Guest discovery chrome only — host mode uses HostNav instead. */
+  const guestChrome = !isHostMode;
+  const showCompactSearch = guestChrome && (!isHome || labelsCompact);
+  const homeSearchLabelsCompact = isHome && labelsCompact && guestChrome;
+  const showHomeDiscovery = isHome && guestChrome;
 
   const offeringTabs: Array<{
     id: OfferingId;
@@ -144,10 +148,11 @@ export function Header() {
   const headerClass = [
     'zw-header',
     labelsCompact ? 'zw-header--scrolled' : 'zw-header--top',
-    isHome && !portalCompact ? 'zw-header--home-expanded' : '',
-    isHome ? 'zw-header--home' : '',
+    showHomeDiscovery && !portalCompact ? 'zw-header--home-expanded' : '',
+    showHomeDiscovery ? 'zw-header--home' : '',
+    isHostMode ? 'zw-header--host-mode' : '',
     isListingDetail ? 'zw-header--listing' : '',
-    isSearchPage ? 'zw-header--search' : '',
+    isSearchPage && guestChrome ? 'zw-header--search' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -165,12 +170,16 @@ export function Header() {
       </div>
 
       <div className="zw-header__bar">
-        <Link to="/" className="zw-header__brand" aria-label={m.brand.name}>
-          <SabatMark className="zw-header__mark" size={isListingDetail ? 40 : 56} />
+        <Link
+          to={isHostMode ? '/host/today' : '/'}
+          className="zw-header__brand"
+          aria-label={m.brand.name}
+        >
+          <SabatMark className="zw-header__mark" size={32} />
         </Link>
 
-        <div className={`zw-header__center${isHome ? ' zw-header__center--home' : ''}`}>
-          {isHome && (
+        <div className={`zw-header__center${showHomeDiscovery ? ' zw-header__center--home' : ''}`}>
+          {showHomeDiscovery && (
             <motion.nav
               className="zw-offer-tabs zw-offer-tabs--home"
               aria-label={m.lang.title}
@@ -191,7 +200,7 @@ export function Header() {
                     tabIndex={offeringTabsInteractive ? 0 : -1}
                   >
                     <span className="zw-offer-tabs__icon">
-                      <Icon size={32} />
+                      <Icon size={36} />
                     </span>
                     <span className="zw-offer-tabs__label">{tab.label}</span>
                   </Link>
@@ -210,12 +219,10 @@ export function Header() {
         </div>
 
         <div className="zw-header__actions">
-          {!loading && (
-            <Link
-              to={isHostMode ? '/host/listings' : '/host/new-listing'}
-              className="zw-header__host-link"
-            >
-              {isHostMode ? m.nav.myListings : m.nav.becomeHost}
+          {!loading && user && <ModeSwitchLink />}
+          {!loading && !user && (
+            <Link to="/host/become" className="zw-header__host-link">
+              {m.nav.becomeHost}
             </Link>
           )}
           <LanguageMenu />
@@ -231,7 +238,7 @@ export function Header() {
         </div>
       )}
 
-      {isHome && (
+      {showHomeDiscovery && (
         <>
           <motion.div
             className="zw-header__search-portal-spacer"

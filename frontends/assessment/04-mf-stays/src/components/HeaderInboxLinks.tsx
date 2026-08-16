@@ -9,7 +9,7 @@ import { IconBell, IconMessage } from '../design-system/icons';
 
 /** Airbnb-like unread badges for messages + notifications in header */
 export function HeaderInboxLinks() {
-  const { user } = useAuth();
+  const { user, isHostMode } = useAuth();
   const { m } = useI18n();
   const [notifUnread, setNotifUnread] = useState(0);
   const msgUnread = useMessageNotifBadge();
@@ -36,9 +36,11 @@ export function HeaderInboxLinks() {
 
   if (!user) return null;
 
+  const messagesTo = isHostMode ? '/host/messages' : '/messages';
+
   return (
     <div className="zw-header__inbox">
-      <Link to="/messages" className="zw-header__icon-link" aria-label={m.messages.title}>
+      <Link to={messagesTo} className="zw-header__icon-link" aria-label={m.messages.title}>
         <IconMessage size={20} />
         {msgUnread > 0 && <span className="zw-header__dot site-nav__dot site-nav__dot--pulse" aria-hidden />}
       </Link>

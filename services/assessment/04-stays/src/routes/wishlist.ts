@@ -156,10 +156,6 @@ router.post('/collections/:collectionId/items/:listingId', requireAuth, async (r
      ON CONFLICT DO NOTHING`,
     [collectionId, listingId],
   );
-  await pool.query(
-    `INSERT INTO stays.wishlists (user_id, listing_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-    [req.authUser!.id, listingId],
-  );
   return res.status(201).json({ ok: true });
 });
 
@@ -188,10 +184,6 @@ router.post('/collections/:collectionId/items/:listingId/move', requireAuth, asy
     `DELETE FROM stays.wishlist_collection_items WHERE collection_id = $1 AND listing_id = $2`,
     [fromId, listingId],
   );
-  await pool.query(
-    `INSERT INTO stays.wishlists (user_id, listing_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-    [req.authUser!.id, listingId],
-  );
   return res.json({ ok: true });
 });
 
@@ -204,18 +196,6 @@ router.delete('/collections/:collectionId/items/:listingId', requireAuth, async 
      WHERE wci.collection_id = wc.id AND wc.user_id = $1 AND wci.collection_id = $2 AND wci.listing_id = $3`,
     [req.authUser!.id, collectionId, listingId],
   );
-  const remaining = await pool.query(
-    `SELECT 1 FROM stays.wishlist_collection_items wci
-     JOIN stays.wishlist_collections wc ON wc.id = wci.collection_id
-     WHERE wc.user_id = $1 AND wci.listing_id = $2 LIMIT 1`,
-    [req.authUser!.id, listingId],
-  );
-  if (!remaining.rowCount) {
-    await pool.query('DELETE FROM stays.wishlists WHERE user_id = $1 AND listing_id = $2', [
-      req.authUser!.id,
-      listingId,
-    ]);
-  }
   return res.json({ ok: true });
 });
 
@@ -270,10 +250,6 @@ router.post('/:listingId', requireAuth, async (req, res) => {
       [collectionId, listingId],
     );
   }
-  await pool.query(
-    `INSERT INTO stays.wishlists (user_id, listing_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-    [req.authUser!.id, listingId],
-  );
   return res.status(201).json({ ok: true });
 });
 
@@ -360,10 +336,6 @@ router.delete('/:listingId', requireAuth, async (req, res) => {
      WHERE wci.collection_id = wc.id AND wc.user_id = $1 AND wci.listing_id = $2`,
     [req.authUser!.id, listingId],
   );
-  await pool.query('DELETE FROM stays.wishlists WHERE user_id = $1 AND listing_id = $2', [
-    req.authUser!.id,
-    listingId,
-  ]);
   return res.json({ ok: true });
 });
 

@@ -19,7 +19,7 @@ export type WorkflowProgressView = {
   workflow_id: string;
   type: WorkflowType;
   current_step: WorkflowStep;
-  status: 'Draft' | 'Completed';
+  status: 'draft' | 'completed';
   listing_id: number | null;
   requested_step: WorkflowStep | null;
   allowed_step: WorkflowStep;
@@ -34,7 +34,7 @@ export type WorkflowInstanceSummary = {
   workflow_id: string;
   type: WorkflowType;
   current_step: WorkflowStep;
-  status: 'Draft' | 'Completed';
+  status: 'draft' | 'completed';
   listing_id: number | null;
   created_at: string;
   updated_at: string;
@@ -44,6 +44,11 @@ const STEP_LABELS: Record<WorkflowStep, string> = {
   offering: 'نوع پیشنهاد',
   category: 'دسته‌بندی',
   activity: 'فعالیت',
+  place: 'نوع و موقعیت',
+  capacity: 'ظرفیت و امکانات',
+  content: 'عکس و متن',
+  pricing: 'قیمت و قوانین',
+  review: 'بازبینی',
   property: 'نوع ملک',
   placement: 'نوع اقامت',
   details: 'جزئیات ملک',
@@ -54,9 +59,7 @@ const STEP_LABELS: Record<WorkflowStep, string> = {
   photos: 'عکس‌ها',
   title: 'عنوان',
   description: 'توضیحات',
-  pricing: 'قیمت',
   availability: 'دسترس‌پذیری',
-  review: 'بازبینی',
 };
 
 type WorkflowMeta = {
@@ -107,22 +110,24 @@ export function validateStepAccess(
   requestedStep: WorkflowStep | null,
 ): { allowed_step: WorkflowStep; step_access_denied: boolean } {
   const steps = stepsForType(session.type);
-  const current = normalizeWorkflowStep(session.current_step);
+  const current = normalizeWorkflowStep(session.current_step, session.type);
 
-  if (!requestedStep || !steps.includes(requestedStep)) {
+  if (!requestedStep || !steps.includes(normalizeWorkflowStep(requestedStep, session.type))) {
     return { allowed_step: current, step_access_denied: false };
   }
 
-  if (session.status === 'Completed') {
+  const normalizedRequest = normalizeWorkflowStep(requestedStep, session.type);
+
+  if (session.status === 'completed') {
     const last = steps[steps.length - 1]!;
-    const allowed = requestedStep === last ? last : last;
+    const allowed = normalizedRequest === last ? last : last;
     return {
       allowed_step: allowed,
-      step_access_denied: requestedStep !== last,
+      step_access_denied: normalizedRequest !== last,
     };
   }
 
-  const reqIdx = stepIndex(session.type, requestedStep);
+  const reqIdx = stepIndex(session.type, normalizedRequest);
   const curIdx = stepIndex(session.type, current);
 
   if (reqIdx > curIdx) {
@@ -137,7 +142,7 @@ export function validateStepAccess(
     }
   }
 
-  return { allowed_step: requestedStep, step_access_denied: false };
+  return { allowed_step: normalizedRequest, step_access_denied: false };
 }
 
 export function buildProgressView(
@@ -153,7 +158,7 @@ export function buildProgressView(
     const curIdx = stepIndex(session.type, session.current_step);
 
     let status: StepVisualStatus;
-    if (session.status === 'Completed') {
+    if (session.status === 'completed') {
       status = 'completed';
     } else if (idx < curIdx || completed.includes(step)) {
       status = 'completed';

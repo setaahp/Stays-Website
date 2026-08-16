@@ -18,7 +18,6 @@ import {
 export type BookingRecord = {
   id: number;
   status: string;
-  host_response_status?: string | null;
   paid_at?: string | null;
   instant_book?: boolean | null;
   booking_mode?: string | null;
@@ -66,7 +65,6 @@ export function resolveMode(booking: BookingRecord, settings?: Partial<BookingEn
 
 export function currentState(booking: BookingRecord): BookingState {
   return normalizeStateWithFlags(booking.status, {
-    hostResponse: booking.host_response_status,
     paidAt: booking.paid_at,
   });
 }
@@ -74,6 +72,7 @@ export function currentState(booking: BookingRecord): BookingState {
 /**
  * Pure FSM apply — validates transition and returns DB patch + side-effect flags.
  * Persistence and notifications are the caller's responsibility.
+ * Payment capture is recorded in stays.payments (not bookings.paid_at).
  */
 export function applyBookingEvent(input: ApplyEventInput): ApplyEventResult {
   const settings = { ...DEFAULT_ENGINE_SETTINGS, ...input.settings };
@@ -88,8 +87,11 @@ export function applyBookingEvent(input: ApplyEventInput): ApplyEventResult {
     };
   }
 
-  const hasPaid = Boolean(input.booking.paid_at) || from === BookingState.Confirmed
-    || from === BookingState.CheckedIn || from === BookingState.CheckedOut;
+  const hasPaid =
+    Boolean(input.booking.paid_at) ||
+    from === BookingState.Confirmed ||
+    from === BookingState.CheckedIn ||
+    from === BookingState.CheckedOut;
 
   const result: TransitionResult = transition(from, input.event, {
     mode,
@@ -105,9 +107,7 @@ export function applyBookingEvent(input: ApplyEventInput): ApplyEventResult {
     status: result.next,
   };
 
-  // Keep host_response_status in sync for legacy readers
   if (input.event === 'HOST_APPROVE') {
-    patch.host_response_status = 'accepted';
     patch.payment_deadline = paymentDeadlineFrom(
       new Date(),
       settings.paymentTimeoutMinutes,
@@ -115,21 +115,18 @@ export function applyBookingEvent(input: ApplyEventInput): ApplyEventResult {
     patch.approval_deadline = null;
   }
   if (input.event === 'HOST_DECLINE') {
-    patch.host_response_status = 'rejected';
     patch.approval_deadline = null;
     patch.payment_deadline = null;
   }
   if (input.event === 'SUBMIT_REQUEST') {
-    patch.host_response_status = 'pending';
     patch.approval_deadline = approvalDeadlineFrom(
       new Date(),
       settings.approvalTimeoutHours,
     ).toISOString();
   }
   if (input.event === 'GUEST_PAY' || input.event === 'INSTANT_PAY') {
-    patch.paid_at = new Date().toISOString();
+    // Caller must insert/update stays.payments; patch only clears deadlines
     patch.payment_deadline = null;
-    patch.host_response_status = 'accepted';
   }
   if (
     input.event === 'CANCEL_BY_GUEST' ||

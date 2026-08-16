@@ -157,7 +157,10 @@ function daysInclusive(from: string, to: string): number {
 
 function dropoffPct(from: number, to: number): number | null {
   if (from <= 0) return null;
-  return Math.round(((from - to) / from) * 1000) / 10;
+  // Clamp: growth (to > from) can exceed −100% and look invalid in the UI.
+  const raw = ((from - to) / from) * 100;
+  const clamped = Math.max(-100, Math.min(100, raw));
+  return Math.round(clamped * 10) / 10;
 }
 
 export async function getHostAnalytics(
@@ -178,7 +181,7 @@ export async function getHostAnalytics(
     return emptyAnalytics(period);
   }
 
-  // Paid earnings in period (by paid_at, fallback created_at for legacy)
+  // Paid earnings in period (by succeeded payment captured_at, fallback created_at)
   const earnings = await pool.query<{
     gross: string;
     nights: string;
@@ -199,8 +202,16 @@ export async function getHostAnalytics(
      JOIN stays.listings l ON l.id = b.listing_id
      WHERE l.host_id = $1
        AND b.status = ANY($4::text[])
-       AND COALESCE(b.paid_at, b.created_at) >= $2::timestamptz
-       AND COALESCE(b.paid_at, b.created_at) <= $3::timestamptz
+       AND COALESCE(
+         (SELECT MIN(p.captured_at) FROM stays.payments p
+          WHERE p.booking_id = b.id AND p.status = 'succeeded'),
+         b.created_at
+       ) >= $2::timestamptz
+       AND COALESCE(
+         (SELECT MIN(p.captured_at) FROM stays.payments p
+          WHERE p.booking_id = b.id AND p.status = 'succeeded'),
+         b.created_at
+       ) <= $3::timestamptz
        AND b.amends_booking_id IS NULL`,
     [hostId, fromTs, toTs, PAID_STATUSES],
   );
@@ -235,15 +246,16 @@ export async function getHostAnalytics(
   const capacity = listingCount * daysInclusive(from, to);
   const occupancyRate = Math.min(100, Math.round((occupiedNights / capacity) * 1000) / 10);
 
-  // Response rate: decided (accept/reject with host_responded_at or host_response_status)
-  // among requests that needed approval in period
+  // Response rate: answered among request-to-book bookings in period (booking status FSM only)
   const resp = await pool.query<{ total: string; answered: string }>(
     `SELECT
        COUNT(*)::int AS total,
        COUNT(*) FILTER (
-         WHERE b.host_response_status IN ('accepted', 'rejected')
-            OR b.host_responded_at IS NOT NULL
-            OR b.status IN ('declined_by_host', 'rejected', 'waiting_for_payment', 'confirmed', 'paid')
+         WHERE b.status IN (
+           'declined_by_host', 'expired_approval', 'waiting_for_payment', 'confirmed',
+           'checked_in', 'checked_out', 'completed',
+           'cancelled_by_guest', 'cancelled_by_host'
+         )
        )::int AS answered
      FROM stays.bookings b
      JOIN stays.listings l ON l.id = b.listing_id
@@ -251,12 +263,11 @@ export async function getHostAnalytics(
        AND b.amends_booking_id IS NULL
        AND COALESCE(b.booking_mode, 'request_to_book') <> 'instant_book'
        AND b.created_at >= $2::timestamptz AND b.created_at <= $3::timestamptz
-       AND (
-         b.host_response_status IS NOT NULL
-         OR b.status IN (
-           'waiting_for_host_approval', 'request_submitted', 'pending', 'pending_approval',
-           'declined_by_host', 'rejected', 'expired_approval', 'waiting_for_payment', 'confirmed'
-         )
+       AND b.status IN (
+         'waiting_for_host_approval', 'request_submitted',
+         'declined_by_host', 'expired_approval', 'waiting_for_payment', 'confirmed',
+         'checked_in', 'checked_out', 'completed',
+         'cancelled_by_guest', 'cancelled_by_host'
        )`,
     [hostId, fromTs, toTs],
   );
@@ -307,11 +318,14 @@ export async function getHostAnalytics(
   const views = Number(viewsRow.rows[0]?.n ?? 0);
 
   const wishRow = await pool.query<{ n: string }>(
-    `SELECT COUNT(*)::int AS n
-     FROM stays.wishlists w
-     JOIN stays.listings l ON l.id = w.listing_id
-     WHERE l.host_id = $1
-       AND w.created_at >= $2::timestamptz AND w.created_at <= $3::timestamptz`,
+    `SELECT COUNT(*)::int AS n FROM (
+       SELECT DISTINCT wc.user_id, wci.listing_id
+       FROM stays.wishlist_collection_items wci
+       JOIN stays.wishlist_collections wc ON wc.id = wci.collection_id
+       JOIN stays.listings l ON l.id = wci.listing_id
+       WHERE l.host_id = $1
+         AND wci.created_at >= $2::timestamptz AND wci.created_at <= $3::timestamptz
+     ) t`,
     [hostId, fromTs, toTs],
   );
   const wishlistAdds = Number(wishRow.rows[0]?.n ?? 0);
@@ -335,8 +349,16 @@ export async function getHostAnalytics(
      WHERE l.host_id = $1
        AND b.amends_booking_id IS NULL
        AND b.status = ANY($4::text[])
-       AND COALESCE(b.paid_at, b.created_at) >= $2::timestamptz
-       AND COALESCE(b.paid_at, b.created_at) <= $3::timestamptz`,
+       AND COALESCE(
+         (SELECT MIN(p.captured_at) FROM stays.payments p
+          WHERE p.booking_id = b.id AND p.status = 'succeeded'),
+         b.created_at
+       ) >= $2::timestamptz
+       AND COALESCE(
+         (SELECT MIN(p.captured_at) FROM stays.payments p
+          WHERE p.booking_id = b.id AND p.status = 'succeeded'),
+         b.created_at
+       ) <= $3::timestamptz`,
     [hostId, fromTs, toTs, PAID_STATUSES],
   );
   const confirmed = Number(confRow.rows[0]?.n ?? 0);
@@ -367,8 +389,16 @@ export async function getHostAnalytics(
          SELECT COALESCE(SUM(b.total_price), 0)::bigint FROM stays.bookings b
          WHERE b.listing_id = l.id AND b.amends_booking_id IS NULL
            AND b.status = ANY($5::text[])
-           AND COALESCE(b.paid_at, b.created_at) >= $2::timestamptz
-           AND COALESCE(b.paid_at, b.created_at) <= $3::timestamptz
+           AND COALESCE(
+             (SELECT MIN(p.captured_at) FROM stays.payments p
+              WHERE p.booking_id = b.id AND p.status = 'succeeded'),
+             b.created_at
+           ) >= $2::timestamptz
+           AND COALESCE(
+             (SELECT MIN(p.captured_at) FROM stays.payments p
+              WHERE p.booking_id = b.id AND p.status = 'succeeded'),
+             b.created_at
+           ) <= $3::timestamptz
        ) AS revenue,
        COALESCE(l.avg_rating, 0) AS rating,
        COALESCE(l.review_count, 0) AS review_count
@@ -453,15 +483,27 @@ function emptyAnalytics(period: {
 
 async function dailyEarningsSeries(hostId: number, from: string, to: string) {
   const rows = await pool.query<{ day: string; gross: string }>(
-    `SELECT COALESCE(b.paid_at, b.created_at)::date::text AS day,
+    `SELECT COALESCE(
+              (SELECT MIN(p.captured_at) FROM stays.payments p
+               WHERE p.booking_id = b.id AND p.status = 'succeeded'),
+              b.created_at
+            )::date::text AS day,
             COALESCE(SUM(b.total_price), 0)::bigint AS gross
      FROM stays.bookings b
      JOIN stays.listings l ON l.id = b.listing_id
      WHERE l.host_id = $1
        AND b.status = ANY($4::text[])
        AND b.amends_booking_id IS NULL
-       AND COALESCE(b.paid_at, b.created_at) >= $2::date
-       AND COALESCE(b.paid_at, b.created_at) < ($3::date + INTERVAL '1 day')
+       AND COALESCE(
+         (SELECT MIN(p.captured_at) FROM stays.payments p
+          WHERE p.booking_id = b.id AND p.status = 'succeeded'),
+         b.created_at
+       ) >= $2::date
+       AND COALESCE(
+         (SELECT MIN(p.captured_at) FROM stays.payments p
+          WHERE p.booking_id = b.id AND p.status = 'succeeded'),
+         b.created_at
+       ) < ($3::date + INTERVAL '1 day')
      GROUP BY 1
      ORDER BY 1`,
     [hostId, from, to, PAID_STATUSES],
@@ -486,15 +528,30 @@ async function dailyEarningsSeries(hostId: number, from: string, to: string) {
 
 async function monthlyEarningsSeries(hostId: number, from: string, to: string) {
   const rows = await pool.query<{ month: string; gross: string }>(
-    `SELECT to_char(COALESCE(b.paid_at, b.created_at), 'YYYY-MM') AS month,
+    `SELECT to_char(
+              COALESCE(
+                (SELECT MIN(p.captured_at) FROM stays.payments p
+                 WHERE p.booking_id = b.id AND p.status = 'succeeded'),
+                b.created_at
+              ),
+              'YYYY-MM'
+            ) AS month,
             COALESCE(SUM(b.total_price), 0)::bigint AS gross
      FROM stays.bookings b
      JOIN stays.listings l ON l.id = b.listing_id
      WHERE l.host_id = $1
        AND b.status = ANY($4::text[])
        AND b.amends_booking_id IS NULL
-       AND COALESCE(b.paid_at, b.created_at) >= $2::date
-       AND COALESCE(b.paid_at, b.created_at) < ($3::date + INTERVAL '1 day')
+       AND COALESCE(
+         (SELECT MIN(p.captured_at) FROM stays.payments p
+          WHERE p.booking_id = b.id AND p.status = 'succeeded'),
+         b.created_at
+       ) >= $2::date
+       AND COALESCE(
+         (SELECT MIN(p.captured_at) FROM stays.payments p
+          WHERE p.booking_id = b.id AND p.status = 'succeeded'),
+         b.created_at
+       ) < ($3::date + INTERVAL '1 day')
      GROUP BY 1
      ORDER BY 1`,
     [hostId, from, to, PAID_STATUSES],
@@ -530,7 +587,10 @@ export async function getHostTransactionsCsv(
     status: string;
     booking_source: string;
   }>(
-    `SELECT b.id, b.paid_at, b.created_at, b.check_in, b.check_out,
+    `SELECT b.id,
+            (SELECT MIN(p.captured_at) FROM stays.payments p
+             WHERE p.booking_id = b.id AND p.status = 'succeeded') AS paid_at,
+            b.created_at, b.check_in, b.check_out,
             l.title AS listing_title, g.full_name AS guest_name,
             b.nights, b.total_price, b.status,
             COALESCE(b.booking_source, 'direct') AS booking_source
@@ -540,9 +600,21 @@ export async function getHostTransactionsCsv(
      WHERE l.host_id = $1
        AND b.amends_booking_id IS NULL
        AND b.status = ANY($4::text[])
-       AND COALESCE(b.paid_at, b.created_at) >= $2::timestamptz
-       AND COALESCE(b.paid_at, b.created_at) <= $3::timestamptz
-     ORDER BY COALESCE(b.paid_at, b.created_at) DESC`,
+       AND COALESCE(
+         (SELECT MIN(p.captured_at) FROM stays.payments p
+          WHERE p.booking_id = b.id AND p.status = 'succeeded'),
+         b.created_at
+       ) >= $2::timestamptz
+       AND COALESCE(
+         (SELECT MIN(p.captured_at) FROM stays.payments p
+          WHERE p.booking_id = b.id AND p.status = 'succeeded'),
+         b.created_at
+       ) <= $3::timestamptz
+     ORDER BY COALESCE(
+       (SELECT MIN(p.captured_at) FROM stays.payments p
+        WHERE p.booking_id = b.id AND p.status = 'succeeded'),
+       b.created_at
+     ) DESC`,
     [hostId, fromTs, toTs, PAID_STATUSES],
   );
 

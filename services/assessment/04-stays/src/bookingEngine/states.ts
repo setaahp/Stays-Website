@@ -1,5 +1,5 @@
 /**
- * Booking finite-state machine — canonical states.
+ * Booking finite-state machine — canonical states only.
  * Stored in stays.bookings.status (VARCHAR).
  */
 
@@ -57,96 +57,56 @@ export function alwaysLocksInventory(state: string): boolean {
   return (ACTIVE_INVENTORY_STATES as readonly string[]).includes(normalizeState(state));
 }
 
-/** Map legacy statuses → FSM states (read-path compatibility). */
+/** Canonical FSM only — unknown values fall back to waiting_for_host_approval. */
 export function normalizeState(raw: string): BookingState {
   const s = String(raw ?? '').toLowerCase().trim();
-  switch (s) {
-    case 'draft':
-      return BookingState.Draft;
-    case 'request_submitted':
-      return BookingState.RequestSubmitted;
-    case 'waiting_for_host_approval':
-    case 'pending':
-    case 'pending_approval':
-      return BookingState.WaitingForHostApproval;
-    case 'waiting_for_payment':
-      return BookingState.WaitingForPayment;
-    case 'confirmed':
-      // Legacy: "confirmed" meant host-accepted unpaid OR paid+reserved.
-      // Callers that need precision should pass payment flags; default Confirmed.
-      return BookingState.Confirmed;
-    case 'paid':
-      return BookingState.Confirmed;
-    case 'checked_in':
-    case 'in_stay':
-      return BookingState.CheckedIn;
-    case 'checked_out':
-      return BookingState.CheckedOut;
-    case 'completed':
-      return BookingState.Completed;
-    case 'cancelled_by_guest':
-      return BookingState.CancelledByGuest;
-    case 'cancelled_by_host':
-      return BookingState.CancelledByHost;
-    case 'cancelled':
-      return BookingState.CancelledByGuest;
-    case 'declined_by_host':
-    case 'rejected':
-      return BookingState.DeclinedByHost;
-    case 'expired_approval':
-      return BookingState.ExpiredApproval;
-    case 'expired_payment':
-      return BookingState.ExpiredPayment;
-    case 'refunded':
-      return BookingState.Refunded;
-    default:
-      return BookingState.WaitingForHostApproval;
-  }
+  const allowed = Object.values(BookingState) as string[];
+  if (allowed.includes(s)) return s as BookingState;
+  return BookingState.WaitingForHostApproval;
 }
 
-/** Legacy "confirmed" that was unpaid (host accepted) → WaitingForPayment. */
 export function normalizeStateWithFlags(
   raw: string,
-  flags?: { hostResponse?: string | null; paidAt?: string | null },
+  flags?: { paidAt?: string | null },
 ): BookingState {
-  const s = String(raw ?? '').toLowerCase();
-  if (s === 'confirmed' && flags?.hostResponse === 'accepted' && !flags.paidAt) {
+  const base = normalizeState(raw);
+  // Unpaid confirmed should not occur after migration; if paidAt missing keep waiting_for_payment
+  if (base === BookingState.Confirmed && flags && !flags.paidAt) {
     return BookingState.WaitingForPayment;
   }
-  if (s === 'paid') return BookingState.Confirmed;
-  return normalizeState(raw);
+  return base;
 }
 
 export type BookingMode = 'instant_book' | 'request_to_book';
 
+export const STATE_LABELS_FA: Record<BookingState, string> = {
+  draft: 'پیش‌نویس',
+  request_submitted: 'ثبت درخواست',
+  waiting_for_host_approval: 'در انتظار تأیید میزبان',
+  waiting_for_payment: 'در انتظار پرداخت',
+  confirmed: 'تأیید شده',
+  checked_in: 'ورود',
+  checked_out: 'خروج',
+  completed: 'تکمیل شده',
+  cancelled_by_guest: 'لغو توسط مهمان',
+  cancelled_by_host: 'لغو توسط میزبان',
+  declined_by_host: 'رد توسط میزبان',
+  expired_approval: 'منقضی (تأیید)',
+  expired_payment: 'منقضی (پرداخت)',
+  refunded: 'بازپرداخت شده',
+};
+
 export type BookingEvent =
   | 'SUBMIT_REQUEST'
-  | 'INSTANT_PAY'
   | 'HOST_APPROVE'
   | 'HOST_DECLINE'
   | 'GUEST_PAY'
-  | 'CHECK_IN'
-  | 'CHECK_OUT'
-  | 'COMPLETE'
+  | 'INSTANT_PAY'
   | 'CANCEL_BY_GUEST'
   | 'CANCEL_BY_HOST'
   | 'EXPIRE_APPROVAL'
   | 'EXPIRE_PAYMENT'
+  | 'CHECK_IN'
+  | 'CHECK_OUT'
+  | 'COMPLETE'
   | 'REFUND';
-
-export const STATE_LABELS_FA: Record<BookingState, string> = {
-  [BookingState.Draft]: 'پیش‌نویس',
-  [BookingState.RequestSubmitted]: 'درخواست ثبت شد',
-  [BookingState.WaitingForHostApproval]: 'در انتظار تأیید میزبان',
-  [BookingState.WaitingForPayment]: 'در انتظار پرداخت',
-  [BookingState.Confirmed]: 'تأیید و قطعی',
-  [BookingState.CheckedIn]: 'ورود انجام شد',
-  [BookingState.CheckedOut]: 'خروج انجام شد',
-  [BookingState.Completed]: 'تکمیل شد',
-  [BookingState.CancelledByGuest]: 'لغو توسط مهمان',
-  [BookingState.CancelledByHost]: 'لغو توسط میزبان',
-  [BookingState.DeclinedByHost]: 'رد توسط میزبان',
-  [BookingState.ExpiredApproval]: 'انقضای مهلت تأیید',
-  [BookingState.ExpiredPayment]: 'انقضای مهلت پرداخت',
-  [BookingState.Refunded]: 'بازپرداخت شد',
-};

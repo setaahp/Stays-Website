@@ -76,6 +76,24 @@ export function AvailabilityStep({ form, draftId, onChange, saveDraft, error }: 
             onChange={(e) => onChange({ max_nights: Number(e.target.value) })}
           />
         </label>
+        <label className="field">
+          ساعت ورود
+          <input
+            className="input"
+            type="time"
+            value={form.check_in_time}
+            onChange={(e) => onChange({ check_in_time: e.target.value.slice(0, 5) })}
+          />
+        </label>
+        <label className="field">
+          ساعت خروج
+          <input
+            className="input"
+            type="time"
+            value={form.check_out_time}
+            onChange={(e) => onChange({ check_out_time: e.target.value.slice(0, 5) })}
+          />
+        </label>
       </div>
 
       <label className="host-wizard-toggle">

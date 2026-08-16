@@ -75,25 +75,49 @@ svg {
   max-width: 100%;
 }
 
-/* —— Focus (keyboard) —— */
-:focus {
-  outline: none;
-}
-
+/* —— Focus ——
+   Kill browser outline + any ring. Form fields: border-color only. */
+:focus,
 :focus-visible {
   outline: none;
-  box-shadow: var(--focus-ring);
 }
 
-/* Search destination field — soft segment highlight only, no black ring */
+button::-moz-focus-inner,
+input::-moz-focus-inner {
+  border: 0;
+  padding: 0;
+}
+
+/* ONE global field focus style: subtle border-color, no box-shadow / ring */
+:is(
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='button']):not([type='submit']):not([type='reset']):not([type='hidden']),
+  select,
+  textarea,
+  .input,
+  .ds-input
+):focus,
+:is(
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='button']):not([type='submit']):not([type='reset']):not([type='hidden']),
+  select,
+  textarea,
+  .input,
+  .ds-input
+):focus-visible {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--focus-border, var(--color-text));
+}
+
 .search-bar :focus-visible,
 .search-bar__input:focus-visible,
 .sabat-search :focus-visible {
   box-shadow: none;
+  outline: none;
 }
 
 .ds-focus-ring:focus-visible {
-  box-shadow: var(--focus-ring);
+  outline: none;
+  box-shadow: none;
 }
 
 /* —— Buttons —— */
@@ -217,10 +241,13 @@ svg {
   border-color: var(--color-text-secondary);
 }
 
+.input:focus,
 .input:focus-visible,
+.ds-input:focus,
 .ds-input:focus-visible {
-  border-color: var(--color-text);
-  box-shadow: var(--focus-ring);
+  border-color: var(--focus-border, var(--color-text));
+  box-shadow: none;
+  outline: none;
 }
 
 .input:disabled,

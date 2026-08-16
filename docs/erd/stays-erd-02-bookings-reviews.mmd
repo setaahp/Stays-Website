@@ -1,0 +1,142 @@
+%%{init: {'theme': 'base'}}%%
+%% Domain 02 — bookings, locks, preapprovals, reviews (schema.sql)
+erDiagram
+    users ||--o{ bookings : "guest_id CASCADE"
+    listings ||--o{ bookings : "listing_id CASCADE"
+    listing_sessions |o--o{ bookings : "session_id SET NULL"
+    bookings |o--o{ bookings : "amends_booking_id SET NULL"
+    listings ||--o{ booking_locks : "listing_id CASCADE"
+    users ||--o{ booking_locks : "guest_id CASCADE"
+    listings ||--o{ preapprovals : "listing_id CASCADE"
+    users ||--o{ preapprovals : "host_id CASCADE"
+    users ||--o{ preapprovals : "guest_id CASCADE"
+    booking_locks |o--o{ preapprovals : "lock_id SET NULL"
+    bookings ||--o| reviews : "booking_id UNIQUE"
+    listings ||--o{ reviews : "listing_id CASCADE"
+    users ||--o{ reviews : "reviewer_id CASCADE"
+    bookings ||--o| guest_reviews : "booking_id UNIQUE"
+    listings ||--o{ guest_reviews : "listing_id CASCADE"
+    users ||--o{ guest_reviews : "host_id CASCADE"
+    users ||--o{ guest_reviews : "guest_id CASCADE"
+
+    bookings {
+        int id PK
+        int listing_id FK
+        int guest_id FK
+        date check_in
+        date check_out
+        int guests
+        int nights
+        int nightly_price
+        int cleaning_fee
+        int service_fee
+        int total_price
+        varchar status
+        timestamptz created_at
+        int session_id FK
+        varchar booking_kind
+        text service_address
+        text service_type
+        varchar qr_token
+        text message_to_host
+        int refund_amount
+        varchar host_response_status
+        timestamptz checkout_reminder_sent_at
+        timestamptz review_reminder_sent_at
+        varchar booking_mode
+        timestamptz approval_deadline
+        timestamptz payment_deadline
+        timestamptz paid_at
+        varchar cancelled_by
+        int amends_booking_id FK
+        varchar change_kind
+        varchar decline_reason
+        text decline_note
+        varchar booking_source
+        timestamptz host_responded_at
+        varchar payment_intent_id
+        varchar stripe_refund_id
+        varchar stripe_refund_status
+    }
+
+    booking_locks {
+        int id PK
+        int listing_id FK
+        int guest_id FK
+        date check_in
+        date check_out
+        timestamptz expires_at
+        timestamptz created_at
+    }
+
+    preapprovals {
+        int id PK
+        int listing_id FK
+        int host_id FK
+        int guest_id FK
+        date check_in
+        date check_out
+        int guests
+        int offer_price
+        text message
+        varchar status
+        timestamptz expires_at
+        int lock_id FK
+        timestamptz created_at
+    }
+
+    reviews {
+        int id PK
+        int listing_id FK
+        int booking_id UK
+        int reviewer_id FK
+        smallint rating
+        text comment
+        timestamptz created_at
+        smallint rating_host
+        text host_reply
+        jsonb categories
+        timestamptz updated_at
+        varchar moderation_status
+        text moderation_reason
+        timestamptz revealed_at
+        text private_feedback
+    }
+
+    guest_reviews {
+        int id PK
+        int booking_id UK
+        int listing_id FK
+        int host_id FK
+        int guest_id FK
+        smallint rating
+        jsonb categories
+        text comment
+        varchar moderation_status
+        text moderation_reason
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz revealed_at
+    }
+
+    users {
+        int id PK
+        varchar email UK
+        boolean is_host
+        boolean is_admin
+    }
+
+    listings {
+        int id PK
+        int host_id FK
+        varchar title
+        varchar offering_type
+    }
+
+    listing_sessions {
+        int id PK
+        int listing_id FK
+        timestamptz starts_at
+        timestamptz ends_at
+        int capacity
+    }

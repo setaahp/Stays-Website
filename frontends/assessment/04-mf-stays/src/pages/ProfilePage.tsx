@@ -177,7 +177,7 @@ function AboutTab({
         <h2 className="zw-prof__heading">{m.profile.tabAboutMe}</h2>
       </div>
 
-      <div className="zw-prof__about-row">
+      <div className="zw-prof__about-card">
         <div className="zw-prof__card">
           <AvatarCircle
             name={user.full_name}

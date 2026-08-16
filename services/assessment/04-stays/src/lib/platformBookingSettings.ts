@@ -1,6 +1,5 @@
 import { pool } from '../db.js';
 import { INVENTORY_HOLD_STATUSES, PENDING_REQUEST_STATUSES } from './bookingHelpers.js';
-import { BookingState } from '../bookingEngine/states.js';
 
 export type PlatformBookingSettings = {
   instant_book_global: boolean;
@@ -120,12 +119,8 @@ export async function getPlatformBookingSettings(): Promise<PlatformBookingSetti
 /** Statuses that exclusively hold nights for create/conflict checks. */
 export async function getInventoryHoldStatuses(): Promise<string[]> {
   const settings = await getPlatformBookingSettings();
-  const base = [
-    ...INVENTORY_HOLD_STATUSES,
-    BookingState.WaitingForPayment,
-    BookingState.Confirmed,
-    'confirmed', // legacy unpaid confirmed still holds until migrated
-  ];
+  // confirmed kept once (also present via INVENTORY_HOLD_STATUSES / BookingState.Confirmed)
+  const base = [...INVENTORY_HOLD_STATUSES, 'confirmed'];
   if (settings.lock_pending_bookings) {
     return [...new Set([...PENDING_REQUEST_STATUSES, ...base])];
   }

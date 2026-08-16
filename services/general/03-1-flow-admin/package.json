@@ -13,6 +13,7 @@
     "reset:flow-orchestrator-studio": "tsx src/scripts/resetFlowOrchestratorStudio.ts"
   },
   "dependencies": {
+    "@integrated-systems/gateway-internal-auth": "*",
     "express": "^4.22.1",
     "ioredis": "^5.4.1",
     "pg": "^8.11.3",

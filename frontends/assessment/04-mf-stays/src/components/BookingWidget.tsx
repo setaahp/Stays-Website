@@ -42,6 +42,7 @@ type Props = {
     last_minute_pct: number;
   }> | null;
   availModel?: AvailabilityModel;
+  instantDates?: string[];
   calYear: number;
   calMonth: number;
   onMonthChange: (year: number, month: number) => void;
@@ -78,6 +79,7 @@ export function BookingWidget({
   priceOverrides,
   discounts,
   availModel,
+  instantDates,
   calYear,
   calMonth,
   onMonthChange,
@@ -105,8 +107,7 @@ export function BookingWidget({
   const [feeExplain, setFeeExplain] = useState<FeeKey | null>(null);
   const [breakdownOpen, setBreakdownOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
-  const pickerRef = useRef<HTMLDivElement>(null);
-  const widgetRef = useRef<HTMLDivElement>(null);
+  const datesRef = useRef<HTMLDivElement>(null);
   const guestRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLDivElement>(null);
   const guests = totalPayingGuests(guestCounts);
@@ -189,9 +190,9 @@ export function BookingWidget({
   useEffect(() => {
     if (!pickerOpen) return;
     const onDoc = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (widgetRef.current?.contains(target)) return;
-      setPickerOpen(false);
+      if (datesRef.current && !datesRef.current.contains(e.target as Node)) {
+        setPickerOpen(false);
+      }
     };
     document.addEventListener('mousedown', onDoc);
     return () => document.removeEventListener('mousedown', onDoc);
@@ -318,7 +319,12 @@ export function BookingWidget({
   };
 
   const calendarPanel = (
-    <div className="zw-booking-calendar-panel" role="region" aria-label={m.detail.selectCheckIn}>
+    <div
+      className="zw-booking-calendar-panel booking-date-popover"
+      role="dialog"
+      aria-modal="false"
+      aria-label={m.detail.selectCheckIn}
+    >
       <p className="zw-booking-calendar-panel__hint">
         {checkIn && !checkOut ? m.detail.selectCheckOut : m.detail.selectCheckIn}
       </p>
@@ -331,6 +337,8 @@ export function BookingWidget({
         showLegend={false}
         selectable
         compact
+        mini
+        instantDates={instantDates}
         checkIn={checkIn}
         checkOut={checkOut}
         onMonthChange={onMonthChange}
@@ -348,7 +356,7 @@ export function BookingWidget({
   );
 
   return (
-    <div className="zw-booking-widget booking-sticky" ref={widgetRef}>
+    <div className="zw-booking-widget booking-sticky">
       {showPromo && validQuote && (
         <div className="zw-booking-promo" role="status">
           <span className="zw-booking-promo__icon" aria-hidden>
@@ -388,33 +396,38 @@ export function BookingWidget({
             )}
           </div>
 
-          <div className="zw-booking-fields" ref={pickerRef}>
-            <div className={`zw-booking-fields__dates${pickerOpen ? ' is-picker-open' : ''}`}>
-              <button
-                type="button"
-                className={`zw-booking-fields__cell${pickPhase === 'check-in' && pickerOpen ? ' is-active' : ''}`}
-                onClick={() => openPicker('check-in')}
-              >
-                <span className="zw-booking-fields__label">{m.detail.checkIn}</span>
-                <span className={`zw-booking-fields__value${checkIn ? '' : ' is-placeholder'}`}>
-                  {checkIn ? formatBookingDate(checkIn, locale) : m.detail.addDate}
-                </span>
-              </button>
-              <button
-                type="button"
-                className={`zw-booking-fields__cell${pickPhase === 'check-out' && pickerOpen ? ' is-active' : ''}`}
-                onClick={() => openPicker('check-out')}
-              >
-                <span className="zw-booking-fields__label">{m.detail.checkOut}</span>
-                <span className={`zw-booking-fields__value${checkOut ? '' : ' is-placeholder'}`}>
-                  {checkOut ? formatBookingDate(checkOut, locale) : m.detail.addDate}
-                </span>
-              </button>
+          <div className="zw-booking-fields">
+            <div className="zw-booking-fields__dates-wrap" ref={datesRef}>
+              <div className={`zw-booking-fields__dates${pickerOpen ? ' is-picker-open' : ''}`}>
+                <button
+                  type="button"
+                  className={`zw-booking-fields__cell${pickPhase === 'check-in' && pickerOpen ? ' is-active' : ''}`}
+                  onClick={() => openPicker('check-in')}
+                  aria-expanded={pickerOpen && pickPhase === 'check-in'}
+                  aria-haspopup="dialog"
+                >
+                  <span className="zw-booking-fields__label">{m.detail.checkIn}</span>
+                  <span className={`zw-booking-fields__value${checkIn ? '' : ' is-placeholder'}`}>
+                    {checkIn ? formatBookingDate(checkIn, locale) : m.detail.addDate}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`zw-booking-fields__cell${pickPhase === 'check-out' && pickerOpen ? ' is-active' : ''}`}
+                  onClick={() => openPicker('check-out')}
+                  aria-expanded={pickerOpen && pickPhase === 'check-out'}
+                  aria-haspopup="dialog"
+                >
+                  <span className="zw-booking-fields__label">{m.detail.checkOut}</span>
+                  <span className={`zw-booking-fields__value${checkOut ? '' : ' is-placeholder'}`}>
+                    {checkOut ? formatBookingDate(checkOut, locale) : m.detail.addDate}
+                  </span>
+                </button>
+              </div>
+              {pickerOpen && calendarPanel}
             </div>
 
-            {pickerOpen && calendarPanel}
-
-            <div className={`zw-booking-fields__guests${pickerOpen ? ' is-picker-open' : ''}`} ref={guestRef}>
+            <div className="zw-booking-fields__guests" ref={guestRef}>
               <button
                 type="button"
                 className={`zw-booking-fields__guests-btn${guestOpen ? ' is-active' : ''}`}

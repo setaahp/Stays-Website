@@ -49,3 +49,9 @@ export function isNightInstantBookable(
   if (!listing.instant_book_selective) return true;
   return (listing.instant_book_dates ?? []).map(asDateStr).includes(asDateStr(night));
 }
+
+/** Nights the host marked instant on their calendar (selective mode only). */
+export function listingInstantNightMarkers(listing: InstantBookListingFields): string[] {
+  if (!listing.instant_book || !listing.instant_book_selective) return [];
+  return (listing.instant_book_dates ?? []).map(asDateStr);
+}

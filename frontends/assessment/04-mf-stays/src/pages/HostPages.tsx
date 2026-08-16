@@ -5,8 +5,6 @@ import { STAYS_NOTIFICATIONS_CHANGED } from '../constants/events';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/LocaleContext';
 import { formatJalaliDateTime, formatJalaliRange } from '../utils/jalaali';
-import { BookingLifecycleActions } from '../components/BookingLifecycleActions';
-import { HostNav } from '../components/HostNav';
 import {
   bookingStatusLabel,
   bookingStatusTone,
@@ -17,12 +15,7 @@ import {
   isTerminalBookingStatus,
 } from '../utils/bookingStatusLabel';
 
-function isDemoAdmin(email?: string | null): boolean {
-  const e = (email || '').toLowerCase();
-  return e.includes('admin') || e === 'host@test.stays.sandbox' || e === 'host@stays.demo';
-}
-
-export { HostListingWizard as HostNewListingPage } from './HostListingWizard';
+export { HostListingWizard } from './HostListingWizard';
 
 function isAwaitingApproval(status: string): boolean {
   return isPendingHostDecision(status);
@@ -104,7 +97,7 @@ export function HostListingsPage() {
   const [replyId, setReplyId] = useState<number | null>(null);
   const [replyText, setReplyText] = useState('');
 
-  const isAdmin = isDemoAdmin(user?.email);
+  const isAdmin = Boolean(user?.is_admin);
 
   const reload = () => {
     if (!user) return;
@@ -165,14 +158,13 @@ export function HostListingsPage() {
 
   return (
     <div className="container page">
-      <HostNav />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <h1>آگهی‌های تو</h1>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Link to="/host/earnings" className="btn btn-outline btn-sm">
             تحلیل مالی
           </Link>
-          <Link to="/host/new-listing?demo=1" className="btn btn-primary">
+          <Link to="/host/become" className="btn btn-primary">
             + جدید
           </Link>
         </div>
@@ -413,8 +405,6 @@ export function HostReservationsPage() {
 
   return (
     <div className="container page zw-host-res">
-      <HostNav />
-
       <header className="zw-host-res__hero">
         <p className="zw-host-res__eyebrow">{m.reservations.eyebrow}</p>
         <h1>{m.reservations.title}</h1>
@@ -596,37 +586,14 @@ export function HostReservationsPage() {
                     )}
                   </div>
                 )}
-                {!isPending && (
+                {!isPending && tab === 'history' && canReviewGuest && (
                   <div className="zw-host-res__actions" style={{ paddingInline: 12, paddingBottom: 12 }}>
-                    <BookingLifecycleActions
-                      booking={b}
-                      compact
-                      role="host"
-                      onUpdated={(updated) => {
-                        setRows((prev) =>
-                          prev.map((row) =>
-                            row.id === updated.id
-                              ? {
-                                  ...row,
-                                  ...updated,
-                                  host_id: updated.host_id ?? row.host_id,
-                                  listing_title: updated.listing_title ?? row.listing_title,
-                                  guest_name: updated.guest_name ?? row.guest_name,
-                                  guest_avatar_url: updated.guest_avatar_url ?? row.guest_avatar_url,
-                                }
-                              : row,
-                          ),
-                        );
-                      }}
-                    />
-                    {tab === 'history' && canReviewGuest && (
-                      <Link
-                        to={`/host/bookings/${b.id}?review=1`}
-                        className="btn btn-primary btn-sm"
-                      >
-                        {m.reviews.hostReviewTitle}
-                      </Link>
-                    )}
+                    <Link
+                      to={`/host/bookings/${b.id}?review=1`}
+                      className="btn btn-primary btn-sm"
+                    >
+                      {m.reviews.hostReviewTitle}
+                    </Link>
                   </div>
                 )}
               </li>

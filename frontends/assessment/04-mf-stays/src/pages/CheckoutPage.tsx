@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { SEARCH_BAR_MORPH_TRANSITION } from '../components/SearchBar';
 import { staysApi, type Booking, type Listing, type StayQuote } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -19,16 +21,20 @@ import {
 } from '../bookingCalendar';
 import { localizeStaySelectionError } from '../utils/localizeStaySelectionError';
 import { assertNotSelfBook } from '../utils/assertNotSelfBook';
-import { isStayInstantBookable } from '../utils/instantBook';
+import { isStayInstantBookable, listingInstantNightMarkers } from '../utils/instantBook';
 import { ensureGalleryPhotos } from '../utils/ensureGalleryPhotos';
 import { formatJalaliShort } from '../utils/jalaali';
 import { readBookingSource } from '../utils/bookingSource';
 import { isContactVerified } from '../components/VerificationBadges';
+import { isGuestFavorite } from '../utils/listingDetail';
 
 type SavedCard = { id: string; brand: string; last4: string; exp: string };
 type PayMode = 'saved' | 'new';
+type PayTiming = 'full_now' | 'authorize';
+type StepId = 'payWhen' | 'payment' | 'message' | 'review';
 
 const SAVED_CARDS_KEY = 'sabat_demo_payment_methods';
+const STEP_ORDER: StepId[] = ['payWhen', 'payment', 'message', 'review'];
 
 function loadSavedCards(): SavedCard[] {
   try {
@@ -75,6 +81,98 @@ function policyNeedsAgreement(policy: string | undefined) {
   return policy === 'strict' || policy === 'moderate';
 }
 
+const CHECKOUT_STEP_MORPH = SEARCH_BAR_MORPH_TRANSITION;
+
+function CheckoutStep({
+  index,
+  title,
+  summary,
+  active,
+  completed,
+  locked,
+  changeLabel,
+  onOpen,
+  children,
+}: {
+  index: number;
+  title: string;
+  summary?: string | null;
+  active: boolean;
+  completed: boolean;
+  locked?: boolean;
+  changeLabel: string;
+  onOpen: () => void;
+  children: ReactNode;
+}) {
+  const reduceMotion = useReducedMotion();
+  const stepTransition = reduceMotion ? { duration: 0 } : CHECKOUT_STEP_MORPH;
+  const doneCollapsed = completed && !active;
+
+  return (
+    <section
+      className={[
+        'zw-checkout-step',
+        active ? 'is-active' : '',
+        doneCollapsed ? 'is-done' : '',
+        !active && !completed ? 'is-upcoming' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      aria-labelledby={`checkout-step-${index}`}
+    >
+      <header className="zw-checkout-step__head">
+        <button
+          type="button"
+          className="zw-checkout-step__toggle"
+          onClick={onOpen}
+          aria-expanded={active}
+          disabled={Boolean(locked)}
+        >
+          <span className={`zw-checkout-step__num${completed ? ' is-done' : ''}`} aria-hidden>
+            {completed ? '✓' : index}
+          </span>
+          <span className="zw-checkout-step__titles">
+            <h2 id={`checkout-step-${index}`}>{title}</h2>
+            <AnimatePresence initial={false}>
+              {doneCollapsed && summary ? (
+                <motion.p
+                  key="summary"
+                  className="zw-checkout-step__summary muted"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={stepTransition}
+                >
+                  {summary}
+                </motion.p>
+              ) : null}
+            </AnimatePresence>
+          </span>
+        </button>
+        {doneCollapsed ? (
+          <button type="button" className="zw-checkout-edit" onClick={onOpen}>
+            {changeLabel}
+          </button>
+        ) : null}
+      </header>
+      <AnimatePresence initial={false}>
+        {active ? (
+          <motion.div
+            key="body"
+            className="zw-checkout-step__collapse"
+            initial={{ opacity: 0, height: 0, scale: 0.98 }}
+            animate={{ opacity: 1, height: 'auto', scale: 1 }}
+            exit={{ opacity: 0, height: 0, scale: 0.98 }}
+            transition={stepTransition}
+          >
+            <div className="zw-checkout-step__body">{children}</div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </section>
+  );
+}
+
 export function CheckoutPage() {
   const [params] = useSearchParams();
   const nav = useNavigate();
@@ -114,6 +212,7 @@ export function CheckoutPage() {
   const [cardCvc, setCardCvc] = useState('123');
   const [cardName, setCardName] = useState('');
   const [saveNewCard, setSaveNewCard] = useState(true);
+  const [payTiming, setPayTiming] = useState<PayTiming>('full_now');
 
   const [phone, setPhone] = useState('');
   const [phoneConfirmed, setPhoneConfirmed] = useState(false);
@@ -122,6 +221,11 @@ export function CheckoutPage() {
 
   const [message, setMessage] = useState('');
   const [policyAgreed, setPolicyAgreed] = useState(false);
+
+  const [activeStep, setActiveStep] = useState<StepId>('payWhen');
+  const [completed, setCompleted] = useState<Partial<Record<StepId, boolean>>>({});
+  const reduceMotion = useReducedMotion();
+  const stepTransition = reduceMotion ? { duration: 0 } : CHECKOUT_STEP_MORPH;
 
   const [confirmed, setConfirmed] = useState<{
     booking: Booking;
@@ -202,7 +306,6 @@ export function CheckoutPage() {
 
   useEffect(() => {
     if (!listing || !checkIn || !checkOut || !user) return;
-    // Host of this listing is never the guest booker — skip soft-lock entirely.
     if (listing.host_id === user.id) return;
     let cancelled = false;
     staysApi
@@ -230,7 +333,6 @@ export function CheckoutPage() {
     return () => document.removeEventListener('mousedown', onDoc);
   }, [editDates, editGuests]);
 
-  /** True only when the logged-in user is the guest in this booking (not the listing host). */
   const isGuestBooker = Boolean(user && listing && user.id !== listing.host_id);
   const selfBookBlock =
     user && listing
@@ -239,15 +341,17 @@ export function CheckoutPage() {
 
   const hostName =
     listing?.host_profile?.full_name || listing?.host_name || m.checkout.hostFallback;
-  const instant = listing
-    ? isStayInstantBookable(checkIn, checkOut, listing, true)
-    : true;
-  // Message-to-host only makes sense from the guest booker's perspective.
+  const instant = listing ? isStayInstantBookable(checkIn, checkOut, listing, true) : true;
   const messageRequired = isGuestBooker && !instant;
   const needsPolicyAgree = policyNeedsAgreement(listing?.cancellation_policy);
   const needsId = !idVerified;
   const needsPhone = !phoneConfirmed;
   const photo = ensureGalleryPhotos(listing?.photos ?? [])[0];
+  const guestFavorite = isGuestFavorite(listing);
+
+  useEffect(() => {
+    setPayTiming(instant ? 'full_now' : 'authorize');
+  }, [instant]);
 
   const onSelectDate = (date: string) => {
     const next = selectDateRange(date, { checkIn, checkOut }, availModel);
@@ -309,6 +413,34 @@ export function CheckoutPage() {
     return true;
   };
 
+  const markDoneAndAdvance = (step: StepId) => {
+    setCompleted((prev) => ({ ...prev, [step]: true }));
+    const idx = STEP_ORDER.indexOf(step);
+    const next = STEP_ORDER[idx + 1];
+    if (next) setActiveStep(next);
+  };
+
+  const continueFromPayWhen = () => {
+    setError(null);
+    markDoneAndAdvance('payWhen');
+  };
+
+  const continueFromPayment = () => {
+    setError(null);
+    if (!validatePayment()) return;
+    setCompleted((prev) => ({ ...prev, payment: true }));
+    setActiveStep(isGuestBooker ? 'message' : 'review');
+  };
+
+  const continueFromMessage = () => {
+    setError(null);
+    if (messageRequired && !message.trim()) {
+      setError(m.checkout.messageRequired);
+      return;
+    }
+    markDoneAndAdvance('message');
+  };
+
   const onConfirm = async () => {
     if (!user || !listing || !checkIn || !checkOut) return;
     setError(null);
@@ -319,21 +451,28 @@ export function CheckoutPage() {
       return;
     }
 
-    if (!validatePayment()) return;
+    if (!validatePayment()) {
+      setActiveStep('payment');
+      return;
+    }
     if (needsPhone) {
       setError(m.checkout.phoneConfirmFirst);
+      setActiveStep('review');
       return;
     }
     if (listing.require_verified_guest && !isContactVerified({ ...user, phone_verified: phoneConfirmed })) {
       setError(m.detail.verifiedGuestRequired);
+      setActiveStep('review');
       return;
     }
     if (messageRequired && !message.trim()) {
       setError(m.checkout.messageRequired);
+      setActiveStep('message');
       return;
     }
     if (needsPolicyAgree && !policyAgreed) {
       setError(m.checkout.agreeRequired);
+      setActiveStep('review');
       return;
     }
 
@@ -436,12 +575,11 @@ export function CheckoutPage() {
     );
   }
 
-  // Root cause fix: block own-listing checkout before any guest-only steps (e.g. message to host).
   if (selfBookBlock && !selfBookBlock.ok) {
     return (
       <div className="container page zw-checkout">
         <p className="error">{selfBookBlock.error}</p>
-        <Link to={`/listings/${listing.id}`}>{m.checkout.backHome}</Link>
+        <Link to={`/listing/${listing.id}`}>{m.checkout.backHome}</Link>
       </div>
     );
   }
@@ -452,94 +590,119 @@ export function CheckoutPage() {
       : listing.cancellation_policy === 'strict'
         ? m.detail.policyNames.strict
         : m.detail.policyNames.moderate;
-  const policyLines =
-    listing.cancellation_policy === 'flexible'
-      ? m.detail.policyFlexibleLines
-      : listing.cancellation_policy === 'strict'
-        ? m.detail.policyStrictLines
-        : m.detail.policyModerateLines;
-  // Trip-specific terms: never advertise a free-cancel date that is already before today.
-  const tripPolicyNote = (() => {
+  /** Single applicable outcome for these dates — not the full multi-tier policy list. */
+  const applicableCancelOutcome = (() => {
     if (quote?.free_cancellation_before) {
       return t(m.detail.tripPolicyFreeUntil, {
         date: formatDate(quote.free_cancellation_before, locale),
       });
     }
+    if (quote?.cancel_tier_now === 'full') return m.checkout.cancelOutcomeFullNow;
     if (quote?.cancel_tier_now === 'partial') return m.detail.tripPolicyPartial;
     if (quote?.cancel_tier_now === 'none') return m.detail.tripPolicyNone;
     return null;
   })();
 
+  const pageTitle = instant ? m.checkout.title : m.checkout.requestTitle;
+  const ctaLabel = submitting
+    ? m.checkout.submitting
+    : instant
+      ? m.checkout.confirmPay
+      : m.checkout.requestBook;
+
+  const selectedCard = savedCards.find((c) => c.id === selectedCardId);
+  const payWhenSummary =
+    payTiming === 'authorize' ? m.checkout.payWhenAuthorizeSummary : m.checkout.payWhenNowSummary;
+  const paymentSummary =
+    payMode === 'saved' && selectedCard
+      ? `${selectedCard.brand} ···· ${selectedCard.last4}`
+      : m.checkout.addPayment;
+  const messageSummary = message.trim()
+    ? message.trim().slice(0, 80) + (message.trim().length > 80 ? '…' : '')
+    : messageRequired
+      ? null
+      : m.checkout.optional;
+
+  const editLabel = m.checkout.change;
+
+  const canOpenStep = (step: StepId) => {
+    if (step === activeStep || completed[step]) return true;
+    const idx = STEP_ORDER.indexOf(step);
+    for (let i = 0; i < idx; i++) {
+      const prev = STEP_ORDER[i];
+      if (prev && !completed[prev]) return false;
+    }
+    return true;
+  };
+
+  const openStep = (step: StepId) => {
+    if (!canOpenStep(step)) return;
+    setActiveStep(step);
+  };
+
   return (
     <div className="container page zw-checkout">
-      <h1 className="zw-checkout__title">{m.checkout.title}</h1>
+      <h1 className="zw-checkout__title">{pageTitle}</h1>
 
       <div className="zw-checkout__layout">
         <div className="zw-checkout__main">
-          {/* Step 1 — Your trip */}
-          <section className="zw-checkout-step" aria-labelledby="checkout-trip">
-            <h2 id="checkout-trip">{m.checkout.stepTrip}</h2>
-            <div className="zw-checkout-trip" ref={datesRef}>
-              <div className="zw-checkout-trip__row">
-                <div>
-                  <span className="zw-checkout-trip__label">{m.checkout.dates}</span>
-                  <p>
-                    {checkIn && checkOut
-                      ? `${formatDate(checkIn, locale)} – ${formatDate(checkOut, locale)}`
-                      : m.checkout.addDates}
-                  </p>
-                </div>
-                <button type="button" className="zw-checkout-edit" onClick={() => setEditDates((v) => !v)}>
-                  {m.checkout.edit}
-                </button>
-              </div>
-              {editDates && (
-                <div className="zw-checkout-inline-picker">
-                  <AvailabilityCalendar
-                    year={calYear}
-                    month={calMonth}
-                    months={1}
-                    model={availModel}
-                    variant="guest"
-                    showLegend={false}
-                    selectable
-                    compact
-                    checkIn={checkIn}
-                    checkOut={checkOut}
-                    onMonthChange={(y, mo) => {
-                      setCalYear(y);
-                      setCalMonth(mo);
-                    }}
-                    onSelectDate={onSelectDate}
-                  />
-                </div>
-              )}
+          <CheckoutStep
+            index={1}
+            title={m.checkout.stepPayWhen}
+            summary={payWhenSummary}
+            active={activeStep === 'payWhen'}
+            completed={Boolean(completed.payWhen)}
+            locked={!canOpenStep('payWhen')}
+            changeLabel={editLabel}
+            onOpen={() => openStep('payWhen')}
+          >
+            <div className="zw-checkout-pay-list">
+              <label className="zw-checkout-pay-option">
+                <input
+                  type="radio"
+                  name="pay-timing"
+                  checked={payTiming === 'full_now'}
+                  disabled={!instant}
+                  onChange={() => setPayTiming('full_now')}
+                />
+                <span>
+                  <strong>{m.checkout.payWhenNow}</strong>
+                  <span className="muted" style={{ display: 'block' }}>
+                    {m.checkout.chargedNote}
+                  </span>
+                </span>
+              </label>
+              <label className="zw-checkout-pay-option">
+                <input
+                  type="radio"
+                  name="pay-timing"
+                  checked={payTiming === 'authorize'}
+                  disabled={instant}
+                  onChange={() => setPayTiming('authorize')}
+                />
+                <span>
+                  <strong>{m.checkout.payWhenAuthorize}</strong>
+                  <span className="muted" style={{ display: 'block' }}>
+                    {m.checkout.authorizeNote}
+                  </span>
+                </span>
+              </label>
             </div>
-            <div className="zw-checkout-trip" ref={guestsRef}>
-              <div className="zw-checkout-trip__row">
-                <div>
-                  <span className="zw-checkout-trip__label">{m.checkout.guests}</span>
-                  <p>{formatWhoLabel(guestCounts)}</p>
-                </div>
-                <button type="button" className="zw-checkout-edit" onClick={() => setEditGuests((v) => !v)}>
-                  {m.checkout.edit}
-                </button>
-              </div>
-              {editGuests && (
-                <div className="zw-checkout-inline-picker">
-                  <GuestCountsPanel
-                    counts={guestCounts}
-                    onChange={setGuestCounts}
-                    maxGuests={listing.max_guests}
-                  />
-                </div>
-              )}
-            </div>
-          </section>
+            <button type="button" className="btn btn-primary" onClick={continueFromPayWhen}>
+              {m.checkout.continue}
+            </button>
+          </CheckoutStep>
 
-          {/* Step 2 — Pay with */}
-          <section className="zw-checkout-step" aria-labelledby="checkout-pay">
-            <h2 id="checkout-pay">{m.checkout.stepPay}</h2>
+          <CheckoutStep
+            index={2}
+            title={m.checkout.stepPay}
+            summary={paymentSummary}
+            active={activeStep === 'payment'}
+            completed={Boolean(completed.payment)}
+            locked={!canOpenStep('payment')}
+            changeLabel={editLabel}
+            onOpen={() => openStep('payment')}
+          >
             <p className="zw-demo-banner">{m.demoPayment.banner}</p>
 
             {savedCards.length > 0 && (
@@ -627,67 +790,31 @@ export function CheckoutPage() {
               </div>
             )}
 
-            {!instant && (
-              <p className="muted zw-checkout-auth-note">{m.checkout.authorizeNote}</p>
-            )}
-          </section>
+            {!instant && <p className="muted zw-checkout-auth-note">{m.checkout.authorizeNote}</p>}
 
-          {/* Step 3 — Required for your trip */}
-          {(needsId || needsPhone || listing.require_verified_guest) && (
-            <section className="zw-checkout-step" aria-labelledby="checkout-required">
-              <h2 id="checkout-required">{m.checkout.stepRequired}</h2>
-              {needsId && (
-                <div className="zw-checkout-required-block">
-                  <p>{m.checkout.govtIdPrompt}</p>
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-sm"
-                    disabled={verifying}
-                    onClick={() => void verifyId()}
-                  >
-                    {m.checkout.verifyId}
-                  </button>
-                </div>
-              )}
-              {needsPhone && (
-                <div className="zw-checkout-required-block">
-                  <p>{m.checkout.phonePrompt}</p>
-                  <label>
-                    <span>{m.checkout.phoneLabel}</span>
-                    <input
-                      className="input"
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-sm"
-                    disabled={verifying}
-                    onClick={() => void verifyPhone()}
-                  >
-                    {m.checkout.confirmPhone}
-                  </button>
-                </div>
-              )}
-              {!needsPhone && (
-                <p className="muted">{m.checkout.phoneConfirmed}</p>
-              )}
-            </section>
-          )}
+            <button type="button" className="btn btn-primary" onClick={continueFromPayment}>
+              {m.checkout.continue}
+            </button>
+          </CheckoutStep>
 
-          {/* Step 4 — Message the host (guest booker only; never for the listing host) */}
           {isGuestBooker && (
-            <section className="zw-checkout-step" aria-labelledby="checkout-message">
-              <h2 id="checkout-message">
-                {m.checkout.stepMessage}
-                {messageRequired ? (
+            <CheckoutStep
+              index={3}
+              title={m.checkout.stepMessage}
+              summary={messageSummary}
+              active={activeStep === 'message'}
+              completed={Boolean(completed.message)}
+              locked={!canOpenStep('message')}
+              changeLabel={editLabel}
+              onOpen={() => openStep('message')}
+            >
+              <p className="muted zw-checkout-message-meta" style={{ marginTop: 0 }}>
+                {messageRequired && !message.trim() ? (
                   <span className="zw-checkout-required-tag">{m.checkout.required}</span>
-                ) : (
+                ) : !messageRequired ? (
                   <span className="zw-checkout-optional-tag">{m.checkout.optional}</span>
-                )}
-              </h2>
+                ) : null}
+              </p>
               <textarea
                 className="input zw-checkout-message"
                 rows={4}
@@ -696,28 +823,65 @@ export function CheckoutPage() {
                 placeholder={t(m.checkout.messagePlaceholder, { hostName })}
                 required={messageRequired}
               />
-            </section>
+              <button type="button" className="btn btn-primary" onClick={continueFromMessage}>
+                {m.checkout.continue}
+              </button>
+            </CheckoutStep>
           )}
 
-          {/* Step 5 — Cancellation */}
-          <section className="zw-checkout-step" aria-labelledby="checkout-cancel">
-            <h2 id="checkout-cancel">{m.checkout.stepCancel}</h2>
-            <div className="zw-cancel-policy">
-              <strong className="zw-cancel-policy__name">{policyLabel}</strong>
-              <ul className="zw-cancel-policy__lines">
-                {policyLines.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-              {tripPolicyNote && (
-                <p className="zw-cancel-policy__trip-note">
-                  <span className="zw-cancel-policy__trip-label">{m.detail.policyForTheseDates}</span>
-                  {tripPolicyNote}
-                </p>
-              )}
-            </div>
+          <CheckoutStep
+            index={4}
+            title={m.checkout.stepReview}
+            active={activeStep === 'review'}
+            completed={Boolean(completed.review)}
+            locked={!canOpenStep('review')}
+            changeLabel={editLabel}
+            onOpen={() => openStep('review')}
+          >
+            {(needsId || needsPhone || listing.require_verified_guest) && (
+              <div className="zw-checkout-review-block">
+                <h3>{m.checkout.stepRequired}</h3>
+                {needsId && (
+                  <div className="zw-checkout-required-block">
+                    <p>{m.checkout.govtIdPrompt}</p>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      disabled={verifying}
+                      onClick={() => void verifyId()}
+                    >
+                      {m.checkout.verifyId}
+                    </button>
+                  </div>
+                )}
+                {needsPhone && (
+                  <div className="zw-checkout-required-block">
+                    <p>{m.checkout.phonePrompt}</p>
+                    <label>
+                      <span>{m.checkout.phoneLabel}</span>
+                      <input
+                        className="input"
+                        type="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      disabled={verifying}
+                      onClick={() => void verifyPhone()}
+                    >
+                      {m.checkout.confirmPhone}
+                    </button>
+                  </div>
+                )}
+                {!needsPhone && <p className="muted">{m.checkout.phoneConfirmed}</p>}
+              </div>
+            )}
+
             {needsPolicyAgree && (
-              <label className="zw-checkout-check">
+              <label className="zw-checkout-check zw-checkout-review-agree">
                 <input
                   type="checkbox"
                   checked={policyAgreed}
@@ -726,28 +890,137 @@ export function CheckoutPage() {
                 <span>{t(m.checkout.agreePolicy, { policy: policyLabel })}</span>
               </label>
             )}
-          </section>
+
+            <button
+              type="button"
+              className="btn btn-primary btn-block btn-reserve zw-checkout-confirm-btn"
+              disabled={submitting || !checkIn || !checkOut}
+              onClick={() => void onConfirm()}
+            >
+              {ctaLabel}
+            </button>
+            <p className="muted zw-checkout-summary__note">
+              {instant ? m.checkout.chargedNote : m.checkout.authorizeSidebarNote}
+            </p>
+          </CheckoutStep>
 
           {error && <p className="error">{error}</p>}
+          <div className="zw-detail__sticky-end" aria-hidden />
         </div>
 
-        <aside className="zw-checkout__sidebar">
-          <div className="zw-checkout-summary booking-sticky">
+        <aside className="zw-checkout__sidebar zw-detail__aside">
+          <div className="zw-detail__aside-stick">
+            <div className="zw-checkout-summary booking-sticky">
             <div className="zw-checkout-summary__listing">
               {photo && <img src={photo} alt="" />}
               <div>
+                {guestFavorite && (
+                  <span className="zw-checkout-summary__gf">{m.filtersModal.guestFavorite}</span>
+                )}
                 <strong>{listing.title}</strong>
                 <p className="muted">
                   {listing.city}
                   {listing.avg_rating != null && Number(listing.avg_rating) > 0
-                    ? ` · ★ ${Number(listing.avg_rating).toFixed(1)}`
+                    ? ` · ★ ${Number(listing.avg_rating).toFixed(1)}${
+                        listing.review_count ? ` (${listing.review_count})` : ''
+                      }`
                     : ''}
                 </p>
               </div>
             </div>
 
+            <div className="zw-checkout-summary__policy">
+              <strong>{m.detail.cancellationPolicy}</strong>
+              <p className="zw-checkout-summary__policy-name">{policyLabel}</p>
+              {applicableCancelOutcome ? (
+                <p className="zw-checkout-summary__policy-outcome">{applicableCancelOutcome}</p>
+              ) : (
+                <p className="muted">{m.checkout.cancelOutcomeLoading}</p>
+              )}
+              <Link className="zw-checkout-summary__policy-link" to={`/listing/${listing.id}`}>
+                {m.checkout.fullPolicyLink}
+              </Link>
+            </div>
+
+            <div className="zw-checkout-trip" ref={datesRef}>
+              <div className="zw-checkout-trip__row">
+                <div>
+                  <span className="zw-checkout-trip__label">{m.checkout.dates}</span>
+                  <p>
+                    {checkIn && checkOut
+                      ? `${formatDate(checkIn, locale)} – ${formatDate(checkOut, locale)}`
+                      : m.checkout.addDates}
+                  </p>
+                </div>
+                <button type="button" className="zw-checkout-edit" onClick={() => setEditDates((v) => !v)}>
+                  {editLabel}
+                </button>
+              </div>
+              <AnimatePresence initial={false}>
+                {editDates ? (
+                  <motion.div
+                    key="dates-picker"
+                    className="zw-checkout-inline-picker"
+                    initial={{ opacity: 0, height: 0, scale: 0.98 }}
+                    animate={{ opacity: 1, height: 'auto', scale: 1 }}
+                    exit={{ opacity: 0, height: 0, scale: 0.98 }}
+                    transition={stepTransition}
+                  >
+                    <AvailabilityCalendar
+                      year={calYear}
+                      month={calMonth}
+                      months={1}
+                      model={availModel}
+                      variant="guest"
+                      showLegend={false}
+                      selectable
+                      compact
+                      instantDates={listingInstantNightMarkers(listing)}
+                      checkIn={checkIn}
+                      checkOut={checkOut}
+                      onMonthChange={(y, mo) => {
+                        setCalYear(y);
+                        setCalMonth(mo);
+                      }}
+                      onSelectDate={onSelectDate}
+                    />
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
+            </div>
+
+            <div className="zw-checkout-trip" ref={guestsRef}>
+              <div className="zw-checkout-trip__row">
+                <div>
+                  <span className="zw-checkout-trip__label">{m.checkout.guests}</span>
+                  <p>{formatWhoLabel(guestCounts)}</p>
+                </div>
+                <button type="button" className="zw-checkout-edit" onClick={() => setEditGuests((v) => !v)}>
+                  {editLabel}
+                </button>
+              </div>
+              <AnimatePresence initial={false}>
+                {editGuests ? (
+                  <motion.div
+                    key="guests-picker"
+                    className="zw-checkout-inline-picker"
+                    initial={{ opacity: 0, height: 0, scale: 0.98 }}
+                    animate={{ opacity: 1, height: 'auto', scale: 1 }}
+                    exit={{ opacity: 0, height: 0, scale: 0.98 }}
+                    transition={stepTransition}
+                  >
+                    <GuestCountsPanel
+                      counts={guestCounts}
+                      onChange={setGuestCounts}
+                      maxGuests={listing.max_guests}
+                    />
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
+            </div>
+
             {quote && (
-              <ul className="zw-checkout-summary__breakdown">
+              <ul className="zw-checkout-summary__breakdown booking-sticky__breakdown">
                 <li>
                   <span>
                     {formatPrice(quote.nightly_avg)} ×{' '}
@@ -755,6 +1028,17 @@ export function CheckoutPage() {
                   </span>
                   <span>{formatPrice(quote.gross_subtotal)}</span>
                 </li>
+                {quote.discount_amount > 0 && (
+                  <li className="zw-checkout-summary__discount">
+                    <span>
+                      {m.checkout.discountLabel}
+                      {quote.applied_discounts?.length
+                        ? ` (${quote.applied_discounts.map((d) => `${d.kind} ${d.pct}%`).join(', ')})`
+                        : ''}
+                    </span>
+                    <span>−{formatPrice(quote.discount_amount)}</span>
+                  </li>
+                )}
                 {quote.cleaning_fee > 0 && (
                   <li>
                     <span>{m.detail.cleaningFee}</span>
@@ -777,18 +1061,7 @@ export function CheckoutPage() {
                 </li>
               </ul>
             )}
-
-            <button
-              type="button"
-              className="btn btn-primary btn-block btn-reserve zw-checkout-confirm-btn"
-              disabled={submitting || !checkIn || !checkOut}
-              onClick={() => void onConfirm()}
-            >
-              {submitting ? m.checkout.submitting : m.checkout.confirmPay}
-            </button>
-            <p className="muted zw-checkout-summary__note">
-              {instant ? m.checkout.chargedNote : m.checkout.authorizeSidebarNote}
-            </p>
+          </div>
           </div>
         </aside>
       </div>

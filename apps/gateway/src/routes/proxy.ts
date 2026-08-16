@@ -1,9 +1,49 @@
 import { createProxyMiddleware } from 'http-proxy-middleware';
 import type { RequestHandler } from 'express';
 import type { ClientRequest } from 'http';
+import {
+  CLIENT_FORGEABLE_USER_HEADERS,
+  HEADER_ACTIVE_ROLE,
+  HEADER_GATEWAY_SIG,
+  HEADER_GATEWAY_TS,
+  HEADER_USER_ID,
+  HEADER_USER_ROLES,
+  getGatewayInternalSecret,
+  signGatewayUserAssertion,
+} from '@integrated-systems/gateway-internal-auth';
 import { getTargetForPath, getApiPrefix } from '../config/services';
 
 const WORKSPACE_ID_HEADER = 'x-workspace-id';
+
+function stripClientUserHeaders(proxyReq: ClientRequest): void {
+  for (const h of CLIENT_FORGEABLE_USER_HEADERS) {
+    proxyReq.removeHeader(h);
+  }
+}
+
+function attachSignedGatewayUser(
+  proxyReq: ClientRequest,
+  input: { userId: string; roles: string; activeRole?: string },
+): void {
+  const secret = getGatewayInternalSecret();
+  if (!secret) {
+    console.error(
+      '[gateway] GATEWAY_INTERNAL_SECRET/SESSION_SECRET missing or weak — refusing to forward X-User-* headers',
+    );
+    return;
+  }
+  const { ts, sig } = signGatewayUserAssertion({
+    userId: input.userId,
+    roles: input.roles,
+    activeRole: input.activeRole,
+    secret,
+  });
+  proxyReq.setHeader(HEADER_USER_ID, input.userId);
+  proxyReq.setHeader(HEADER_USER_ROLES, input.roles);
+  if (input.activeRole) proxyReq.setHeader(HEADER_ACTIVE_ROLE, input.activeRole);
+  proxyReq.setHeader(HEADER_GATEWAY_TS, ts);
+  proxyReq.setHeader(HEADER_GATEWAY_SIG, sig);
+}
 
 function resolveActiveRoleByApp(
   session: { activeRoleByApp?: Record<string, string> } | undefined,
@@ -63,6 +103,9 @@ export const apiProxy: RequestHandler = createProxyMiddleware({
   },
   on: {
     proxyReq(proxyReq: ClientRequest, req: import('express').Request) {
+      // Never forward client-supplied identity headers — only Gateway-signed assertions.
+      stripClientUserHeaders(proxyReq);
+
       const incomingHost = req.headers.host;
       if (incomingHost && !proxyReq.getHeader('X-Forwarded-Host')) {
         proxyReq.setHeader('X-Forwarded-Host', String(incomingHost));
@@ -102,11 +145,13 @@ export const apiProxy: RequestHandler = createProxyMiddleware({
         const app = appFromPath ?? appFromReferer;
         const activeForApp = resolveActiveRoleByApp(session, app, user.roles);
         if (activeForApp) {
-          proxyReq.setHeader('X-Active-Role', activeForApp);
           rolesToSend = activeForApp;
         }
-        proxyReq.setHeader('X-User-Id', String(proxyUserId));
-        proxyReq.setHeader('X-User-Roles', rolesToSend);
+        attachSignedGatewayUser(proxyReq, {
+          userId: String(proxyUserId),
+          roles: rolesToSend,
+          activeRole: activeForApp || undefined,
+        });
 
         /**
          * در حالت جانشینی سشن، session.user همان کاربر هدف است (پس X-User-Id/X-User-Roles

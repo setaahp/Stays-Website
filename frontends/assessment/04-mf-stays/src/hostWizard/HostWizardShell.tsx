@@ -48,7 +48,10 @@ export function HostWizardShell({
   onFillDemo,
 }: Props) {
   const { m } = useI18n();
-  const stepNum = wizardSteps.indexOf(step) + 1;
+  // Intro is Step 0 — numbered flow starts at Phase 1.
+  const flowSteps: WizardStep[] = wizardSteps.filter((s) => s !== 'intro');
+  const stepNum = Math.max(1, flowSteps.indexOf(step) + 1);
+  const stepTotal = flowSteps.length || wizardSteps.length;
   const nextDisabled = saving || !canContinue;
   const visibleInfo =
     info && info.includes('completed successfully') && info.includes('Proceed to') ? null : info;
@@ -118,7 +121,7 @@ export function HostWizardShell({
         <main className="host-wizard__main">
           <header className="host-wizard__hero">
             <p className="host-wizard__step-label" title={HOST_BECOME_FLOW_KEY}>
-              گام {stepNum.toLocaleString('fa-IR')} از {wizardSteps.length.toLocaleString('fa-IR')}
+              گام {stepNum.toLocaleString('fa-IR')} از {stepTotal.toLocaleString('fa-IR')}
               <span className="host-wizard__step-sep">·</span>
               {STEP_LABELS[step]}
             </p>

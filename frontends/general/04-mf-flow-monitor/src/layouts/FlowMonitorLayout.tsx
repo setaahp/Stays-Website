@@ -22,6 +22,7 @@ import {
   Hub as WorkflowIcon,
 } from '@mui/icons-material'
 import { useAuth, getLevelLabel } from '../context/AuthContext'
+import { ssoLoginHref } from '../utils/loginUrl'
 import WorkflowRoleSwitcher from '../components/WorkflowRoleSwitcher'
 import { PanelSidebarContent, MenuItem, HeaderActions } from '@medu/shared-ui'
 
@@ -72,7 +73,7 @@ export default function FlowMonitorLayout({ children }: FlowMonitorLayoutProps) 
 
   useEffect(() => {
     if (accessStatus === 'unauthorized') {
-      window.location.href = '/login'
+      window.location.href = ssoLoginHref()
       return
     }
     if (accessStatus === 'denied') {

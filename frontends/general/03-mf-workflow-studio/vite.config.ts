@@ -34,14 +34,25 @@ function resolveWorkflowPublicBase(command: 'build' | 'serve', mode: string): st
 }
 
 /** در dev، درخواست بدون اسلش انتهایی را به همان base با اسلش برمی‌گرداند. */
-function workflowTrailingSlashRedirect(publicBase: string): Plugin {
+function workflowTrailingSlashRedirect(publicBase: string, ssoLoginUrl: string): Plugin {
   const root = publicBase.replace(/\/$/, '');
+  const loginBase = ssoLoginUrl.endsWith('/') ? ssoLoginUrl : `${ssoLoginUrl}/`;
   return {
     name: 'workflow-trailing-slash-redirect',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const pathOnly = req.url?.split('?')[0] ?? '';
         const query = req.url?.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+
+        // Broken same-origin /login (auth used to send here) → real SSO login
+        if (pathOnly === '/login' || pathOnly === '/login/') {
+          const host = req.headers.host || 'localhost:3020';
+          const returnUrl = encodeURIComponent(`http://${host}${publicBase}`);
+          res.statusCode = 302;
+          res.setHeader('Location', `${loginBase}?returnUrl=${returnUrl}`);
+          res.end();
+          return;
+        }
 
         // Fix doubled base from shell/nginx bookmarks: /workflow/workflow/... → /workflow/...
         const dupPrefix = `${root}/workflow/`;
@@ -68,9 +79,12 @@ function workflowTrailingSlashRedirect(publicBase: string): Plugin {
 
 export default defineConfig(({ command, mode }) => {
   const base = resolveWorkflowPublicBase(command, mode);
+  const env = loadEnv(mode, path.resolve(__dirname), '');
+  const ssoLoginUrl =
+    (env.VITE_SSO_LOGIN_URL || '').trim() || 'http://localhost:5176/login/';
 
   return {
-    plugins: [react(), workflowTrailingSlashRedirect(base)],
+    plugins: [react(), workflowTrailingSlashRedirect(base, ssoLoginUrl)],
     base,
     server: {
       host: true,

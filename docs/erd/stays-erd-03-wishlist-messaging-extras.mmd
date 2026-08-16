@@ -1,0 +1,130 @@
+%%{init: {'theme': 'base'}}%%
+%% Domain 03 — wishlist N:M, messaging, notifications, payouts, extras (schema.sql)
+erDiagram
+    users ||--o{ wishlists : "user_id CASCADE"
+    listings ||--o{ wishlists : "listing_id CASCADE"
+    users ||--o{ wishlist_collections : "user_id CASCADE"
+    wishlist_collections ||--o{ wishlist_collection_items : "collection_id CASCADE"
+    listings ||--o{ wishlist_collection_items : "listing_id CASCADE"
+    listings ||--o{ messages : "listing_id CASCADE"
+    users ||--o{ messages : "sender_id CASCADE"
+    users ||--o{ messages : "recipient_id CASCADE"
+    listings ||--o{ message_typing : "listing_id CASCADE"
+    users ||--o{ message_typing : "user_id CASCADE"
+    users ||--o{ message_typing : "peer_id CASCADE"
+    users ||--o{ notifications : "user_id CASCADE"
+    users ||--o{ payouts : "host_id CASCADE"
+    users ||--o{ cohost_invites : "host_id CASCADE"
+    users |o--o{ gift_cards : "user_id SET NULL"
+
+    wishlists {
+        int user_id PK
+        int listing_id PK
+        timestamptz created_at
+    }
+
+    wishlist_collections {
+        int id PK
+        int user_id FK
+        varchar name
+        timestamptz created_at
+        varchar share_token
+    }
+
+    wishlist_collection_items {
+        int collection_id PK
+        int listing_id PK
+        timestamptz created_at
+    }
+
+    messages {
+        int id PK
+        int listing_id FK
+        int sender_id FK
+        int recipient_id FK
+        text body
+        boolean moderated
+        text blocked_reason
+        boolean booking_confirmed
+        varchar message_kind
+        varchar system_code
+        text attachment_url
+        timestamptz read_at
+        timestamptz created_at
+    }
+
+    message_typing {
+        int listing_id PK
+        int user_id PK
+        int peer_id PK
+        timestamptz updated_at
+    }
+
+    notifications {
+        int id PK
+        int user_id FK
+        varchar type
+        varchar title
+        text body
+        jsonb payload
+        boolean read
+        timestamptz created_at
+    }
+
+    payouts {
+        int id PK
+        int host_id FK
+        int amount
+        varchar stripe_transfer_id
+        varchar status
+        timestamptz scheduled_for
+        timestamptz paid_at
+        timestamptz created_at
+    }
+
+    cohost_invites {
+        int id PK
+        int host_id FK
+        varchar email
+        varchar role
+        varchar status
+        timestamptz created_at
+    }
+
+    gift_cards {
+        int id PK
+        int user_id FK
+        varchar code UK
+        int amount
+        boolean demo
+        timestamptz created_at
+    }
+
+    users {
+        int id PK
+        varchar email UK
+        varchar refer_code
+        varchar stripe_account_id
+    }
+
+    listings {
+        int id PK
+        int host_id FK
+        varchar title
+    }
+
+    flow_process_registry {
+        uuid flow_instance_id PK
+        varchar flow_key
+        int flow_version
+        varchar subject_type
+        varchar subject_id
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    platform_settings {
+        varchar key PK
+        jsonb value
+        timestamptz updated_at
+    }

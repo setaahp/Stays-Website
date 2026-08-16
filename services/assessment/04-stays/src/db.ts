@@ -34,9 +34,17 @@ export async function ensureDatabaseReady(): Promise<void> {
     await admin.end();
   }
 
-  const schemaPath = join(__dirname, '../database/schema.sql');
-  const schema = readFileSync(schemaPath, 'utf8');
-  await pool.query(schema);
+  const sqlFiles = [
+    '../database/schema.sql',
+    '../database/reforms_v1.sql',
+    '../database/reforms_v2_iran.sql',
+    '../database/reforms_v3_auth_tokens.sql',
+    '../database/reforms_v4_admin_privilege_review.sql',
+  ];
+  for (const rel of sqlFiles) {
+    const sql = readFileSync(join(__dirname, rel), 'utf8');
+    await pool.query(sql);
+  }
   await migrateLegacyWishlists();
 }
 

@@ -15,13 +15,44 @@ import {
   parseCategoryRatings,
   validatePublicComment,
 } from '../lib/reviewPolicy.js';
+import { notifyGuestHostReviewReply } from '../lib/notificationService.js';
 import {
-  checkoutDatePassed,
   recalculateListingRatings,
   tryRevealForBooking,
 } from '../lib/reviewService.js';
+import { checkOutDateTimeReached } from '../lib/staySchedule.js';
 
 const router = Router();
+
+async function loadStayForReview(bookingId: number, opts: { guestId?: number; hostId?: number }) {
+  const params: unknown[] = [bookingId];
+  let where = 'b.id = $1';
+  if (opts.guestId != null) {
+    params.push(opts.guestId);
+    where += ` AND b.guest_id = $${params.length}`;
+  }
+  if (opts.hostId != null) {
+    params.push(opts.hostId);
+    where += ` AND l.host_id = $${params.length}`;
+  }
+  const booking = await pool.query(
+    `SELECT b.*, l.host_id, l.check_out_time FROM stays.bookings b
+     JOIN stays.listings l ON l.id = b.listing_id
+     WHERE ${where}`,
+    params,
+  );
+  return booking.rows[0] as Record<string, unknown> | undefined;
+}
+
+/** Ensure booking is completed once past listing check-out datetime; return false if too early. */
+async function ensureCompletedAfterCheckout(b: Record<string, unknown>): Promise<boolean> {
+  if (!checkOutDateTimeReached(String(b.check_out), b.check_out_time)) return false;
+  if (String(b.status).toLowerCase() !== 'completed') {
+    await pool.query(`UPDATE stays.bookings SET status = 'completed' WHERE id = $1`, [b.id]);
+    b.status = 'completed';
+  }
+  return true;
+}
 
 function clampRating(n: unknown): number | null {
   const v = Number(n);
@@ -103,35 +134,24 @@ router.post('/guest', requireAuth, async (req, res) => {
   }
 
   const policy = await getReviewPolicy();
-  const booking = await pool.query(
-    `SELECT b.*, l.host_id FROM stays.bookings b
-     JOIN stays.listings l ON l.id = b.listing_id
-     WHERE b.id = $1 AND l.host_id = $2`,
-    [booking_id, req.authUser!.id],
-  );
-  const b = booking.rows[0];
+  const b = await loadStayForReview(booking_id, { hostId: req.authUser!.id });
   if (!b) return res.status(404).json({ ok: false, error: 'Booking not found' });
   if (String(b.booking_kind ?? '') === 'service') {
     return res.status(400).json({ ok: false, error: 'Service bookings cannot be reviewed' });
   }
-  if (policy.require_completed && !isReviewableStayStatus(b.status)) {
+  if (!(await ensureCompletedAfterCheckout(b))) {
     return res.status(400).json({
       ok: false,
-      error: 'Can only review after the stay period has ended',
-      code: 'NOT_COMPLETED',
-    });
-  }
-  if (!checkoutDatePassed(b.check_out)) {
-    return res.status(400).json({
-      ok: false,
-      error: 'Can only review after checkout date has passed',
+      error: 'Can only review after check-out time has passed',
       code: 'CHECKOUT_NOT_PASSED',
     });
   }
-
-  // Mark stay completed once checkout day has passed so both parties share one terminal state.
-  if (String(b.status).toLowerCase() !== 'completed') {
-    await pool.query(`UPDATE stays.bookings SET status = 'completed' WHERE id = $1`, [booking_id]);
+  if (policy.require_completed && !isReviewableStayStatus(b.status)) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Can only review after the stay is completed',
+      code: 'NOT_COMPLETED',
+    });
   }
 
   const mod = policy.auto_moderate
@@ -301,34 +321,24 @@ router.post('/', requireAuth, async (req, res) => {
   }
 
   const policy = await getReviewPolicy();
-  const booking = await pool.query(
-    `SELECT b.*, l.host_id FROM stays.bookings b
-     JOIN stays.listings l ON l.id = b.listing_id
-     WHERE b.id = $1 AND b.guest_id = $2`,
-    [booking_id, req.authUser!.id],
-  );
-  const b = booking.rows[0];
+  const b = await loadStayForReview(booking_id, { guestId: req.authUser!.id });
   if (!b) return res.status(404).json({ ok: false, error: 'Booking not found' });
   if (String(b.booking_kind ?? b.offering_type ?? '') === 'service') {
     return res.status(400).json({ ok: false, error: 'Service bookings cannot be reviewed' });
   }
-  if (policy.require_completed && !isReviewableStayStatus(b.status)) {
+  if (!(await ensureCompletedAfterCheckout(b))) {
     return res.status(400).json({
       ok: false,
-      error: 'Can only review after the stay period has ended',
-      code: 'NOT_COMPLETED',
-    });
-  }
-  if (!checkoutDatePassed(b.check_out)) {
-    return res.status(400).json({
-      ok: false,
-      error: 'Can only review after checkout date has passed',
+      error: 'Can only review after check-out time has passed',
       code: 'CHECKOUT_NOT_PASSED',
     });
   }
-
-  if (String(b.status).toLowerCase() !== 'completed') {
-    await pool.query(`UPDATE stays.bookings SET status = 'completed' WHERE id = $1`, [booking_id]);
+  if (policy.require_completed && !isReviewableStayStatus(b.status)) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Can only review after the stay is completed',
+      code: 'NOT_COMPLETED',
+    });
   }
 
   const mod = policy.auto_moderate
@@ -482,7 +492,7 @@ router.post('/:id/host-reply', requireAuth, async (req, res) => {
     return res.status(400).json({ ok: false, error: 'public_reply required' });
   }
   const row = await pool.query(
-    `SELECT r.*, l.host_id FROM stays.reviews r
+    `SELECT r.*, l.host_id, l.title AS listing_title FROM stays.reviews r
      JOIN stays.listings l ON l.id = r.listing_id
      WHERE r.id = $1`,
     [reviewId],
@@ -506,11 +516,25 @@ router.post('/:id/host-reply', requireAuth, async (req, res) => {
       code: 'REPLY_EXISTS',
     });
   }
+  const replyText = public_reply.trim();
   const updated = await pool.query(
     `UPDATE stays.reviews SET host_reply = $2, updated_at = NOW() WHERE id = $1 RETURNING *`,
-    [reviewId, public_reply.trim()],
+    [reviewId, replyText],
   );
   onHostReviewReply(reviewId, req.authUser!.id);
+
+  const guestId = Number(r.reviewer_id);
+  if (guestId && guestId !== req.authUser!.id) {
+    void notifyGuestHostReviewReply({
+      guestId,
+      reviewId,
+      listingId: Number(r.listing_id),
+      bookingId: r.booking_id != null ? Number(r.booking_id) : null,
+      listingTitle: String(r.listing_title ?? ''),
+      replyPreview: replyText,
+    }).catch((err) => console.warn('[reviews] host-reply notify:', err));
+  }
+
   return res.json({ ok: true, data: updated.rows[0] });
 });
 

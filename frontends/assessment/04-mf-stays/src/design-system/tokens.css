@@ -158,12 +158,15 @@
   --dur-ui: 200ms;
 
   /* —— Focus —— */
-  --focus-ring: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-focus);
-  --focus-ring-inset: inset 0 0 0 2px var(--color-focus);
+  /* Neutral border on focus (not primary pink — that reads as an error). */
+  --focus-border: var(--color-text);
+  --focus-ring: none;
+  --focus-ring-inset: none;
+  --focus-ring-input: none;
 
   /* —— Layout —— */
   --container: 1280px;
-  --header-h: 72px;
+  --header-h: 80px;
   --catnav-h: 88px;
   --header-demo-h: 44px;
   --zw-header-max: 1760px;

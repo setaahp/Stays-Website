@@ -48,17 +48,9 @@ export async function getReviewPolicy(): Promise<ReviewPolicy> {
   };
 }
 
-/** Stay statuses that may be reviewed once checkout date has passed. */
+/** Stay statuses that may be reviewed once the booking is completed. */
 export function isReviewableStayStatus(status: unknown): boolean {
-  const s = String(status ?? '').toLowerCase();
-  return (
-    s === 'completed' ||
-    s === 'checked_out' ||
-    s === 'checked_in' ||
-    s === 'in_stay' ||
-    s === 'confirmed' ||
-    s === 'paid'
-  );
+  return String(status ?? '').toLowerCase() === 'completed';
 }
 
 /** @deprecated Prefer isReviewableStayStatus — kept for older call sites. */

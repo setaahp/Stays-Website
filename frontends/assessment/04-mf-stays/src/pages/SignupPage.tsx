@@ -44,7 +44,7 @@ export function SignupPage() {
         username: username.trim() || undefined,
         // is_host is set only after first listing publish — not at signup.
       });
-      nav(isHost || params.get('intent') === 'host' ? '/host/new-listing' : '/');
+      nav(isHost || params.get('intent') === 'host' ? '/host/become' : '/');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'ثبت‌نام انجام نشد؛ دوباره تلاش کن.');
     }
@@ -108,9 +108,12 @@ export function SignupPage() {
             ساخت حساب
           </button>
         </form>
-        <p style={{ marginTop: 16 }}>
-          قبلاً حساب داری؟ <Link to="/login">ورود</Link>
-        </p>
+        <div className="auth-card__footer">
+          <p className="muted">قبلاً حساب داری؟</p>
+          <Link to="/login" className="btn btn-secondary btn-block">
+            ورود
+          </Link>
+        </div>
       </div>
     </div>
   );

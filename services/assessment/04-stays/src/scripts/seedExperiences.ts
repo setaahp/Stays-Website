@@ -19,6 +19,7 @@ type ExperienceSeed = {
     activity_preset: string;
     activity_custom: string;
     extra_notes: string;
+    what_youll_do?: Array<{ title: string; description: string; photo_url?: string }>;
   };
 };
 
@@ -39,6 +40,7 @@ type ServiceSeed = {
     activity_preset: string;
     activity_custom: string;
     extra_notes: string;
+    what_youll_do?: Array<{ title: string; description: string; photo_url?: string }>;
   };
 };
 
@@ -65,6 +67,20 @@ const CURATED_EXPERIENCES: ExperienceSeed[] = [
       activity_preset: 'persian_dinner',
       activity_custom: '',
       extra_notes: 'مواد اولیه فراهم است. آلرژی‌ها را از قبل بگویید.',
+      what_youll_do: [
+        {
+          title: 'خوش‌آمدگویی در خانه',
+          description: 'میزبان را ملاقات می‌کنید، مواد اولیه را می‌بینید و برنامهٔ پخت را مرور می‌کنید.',
+        },
+        {
+          title: 'پخت خورش و نان',
+          description: 'با راهنمایی میزبان خورش و نان سنتی را آماده می‌کنید — مناسب همهٔ سطوح.',
+        },
+        {
+          title: 'شام دور هم',
+          description: 'سر یک میز صمیمی غذا می‌خورید و دربارهٔ طعم‌ها و داستان‌های محلی حرف می‌زنید.',
+        },
+      ],
     },
   },
   {
@@ -89,6 +105,20 @@ const CURATED_EXPERIENCES: ExperienceSeed[] = [
       activity_preset: 'wheel_throwing',
       activity_custom: '',
       extra_notes: 'لباس راحت بپوشید. قطعه بعد از پخت قابل تحویل است.',
+      what_youll_do: [
+        {
+          title: 'آشنایی با کارگاه',
+          description: 'فضای کارگاه و ابزار را می‌بینید و نکات ایمنی کوتاهی می‌شنوید.',
+        },
+        {
+          title: 'کار با چرخ سفال',
+          description: 'روی چرخ سفال کار می‌کنید و فرم قطعهٔ خودتان را شکل می‌دهید.',
+        },
+        {
+          title: 'لعاب و جمع‌بندی',
+          description: 'قطعه را لعاب می‌زنید و دربارهٔ تحویل بعد از پخت هماهنگ می‌کنید.',
+        },
+      ],
     },
   },
 ];

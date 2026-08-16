@@ -28,19 +28,40 @@ type Props = {
 };
 
 const DEFAULT_CENTER: [number, number] = [32.4, 53.5];
-const CLUSTER_ZOOM = 12;
+const FIT_PADDING: [number, number] = [50, 50];
+const FIT_MAX_ZOOM = 14;
 
-type ClusterItem =
-  | { kind: 'marker'; listing: Listing; lat: number; lng: number }
-  | { kind: 'cluster'; lat: number; lng: number; count: number; ids: number[] };
+function listingsSignature(listings: Listing[]): string {
+  return listings
+    .filter((l) => l.latitude != null && l.longitude != null && !Number.isNaN(Number(l.latitude)))
+    .map((l) => `${l.id}:${Number(l.latitude).toFixed(4)},${Number(l.longitude).toFixed(4)}`)
+    .join('|');
+}
+
+function fitMapToListings(map: L.Map, listings: Listing[]) {
+  const withCoords = listings.filter(
+    (l) => l.latitude != null && l.longitude != null && !Number.isNaN(Number(l.latitude)),
+  );
+  if (withCoords.length === 0) return;
+  if (withCoords.length === 1) {
+    map.setView([Number(withCoords[0]!.latitude), Number(withCoords[0]!.longitude)], 13, {
+      animate: true,
+    });
+    return;
+  }
+  const bounds = L.latLngBounds(
+    withCoords.map((l) => [Number(l.latitude), Number(l.longitude)] as L.LatLngTuple),
+  );
+  map.fitBounds(bounds, {
+    padding: FIT_PADDING,
+    maxZoom: FIT_MAX_ZOOM,
+    animate: true,
+  });
+}
 
 function pinHtml(priceLabel: string, showUnit: boolean) {
   const unit = showUnit ? `<span class="zw-map-pin__unit">تومان</span>` : '';
   return `<button type="button" class="zw-map-pin__bubble" tabindex="0"><span class="zw-map-pin__price">${priceLabel}</span>${unit}</button>`;
-}
-
-function clusterHtml(count: number) {
-  return `<button type="button" class="zw-map-cluster" tabindex="0">${count}</button>`;
 }
 
 function makePinIcon(priceLabel: string, showUnit: boolean) {
@@ -64,64 +85,26 @@ function applyPinState(marker: L.Marker, active: boolean, hovered: boolean) {
   }
 }
 
-function makeClusterIcon(count: number) {
-  return L.divIcon({
-    className: 'zw-map-cluster-wrap',
-    html: clusterHtml(count),
-    iconSize: [44, 44],
-    iconAnchor: [22, 22],
-  });
-}
+/** Tiny spiral offset so markers that share nearly the same coords stay separately clickable. */
+function offsetNearDuplicates(listings: Listing[]): { listing: Listing; lat: number; lng: number }[] {
+  const used = new Map<string, number>();
+  const out: { listing: Listing; lat: number; lng: number }[] = [];
 
-function clusterListings(map: L.Map, listings: Listing[], zoom: number): ClusterItem[] {
-  const withCoords = listings.filter(
-    (l) => l.latitude != null && l.longitude != null && !Number.isNaN(Number(l.latitude)),
-  );
-  if (zoom >= CLUSTER_ZOOM) {
-    return withCoords.map((l) => ({
-      kind: 'marker',
-      listing: l,
-      lat: Number(l.latitude),
-      lng: Number(l.longitude),
-    }));
-  }
-
-  const gridPx = zoom < 8 ? 72 : zoom < 10 ? 56 : 44;
-  const buckets = new Map<string, Listing[]>();
-
-  for (const l of withCoords) {
-    const lat = Number(l.latitude);
-    const lng = Number(l.longitude);
-    const pt = map.latLngToLayerPoint([lat, lng]);
-    const key = `${Math.floor(pt.x / gridPx)},${Math.floor(pt.y / gridPx)}`;
-    const group = buckets.get(key) ?? [];
-    group.push(l);
-    buckets.set(key, group);
-  }
-
-  const out: ClusterItem[] = [];
-  buckets.forEach((group) => {
-    if (group.length === 1) {
-      const l = group[0]!;
-      out.push({ kind: 'marker', listing: l, lat: Number(l.latitude), lng: Number(l.longitude) });
-      return;
+  for (const l of listings) {
+    if (l.latitude == null || l.longitude == null || Number.isNaN(Number(l.latitude))) continue;
+    let lat = Number(l.latitude);
+    let lng = Number(l.longitude);
+    const key = `${lat.toFixed(5)},${lng.toFixed(5)}`;
+    const n = used.get(key) ?? 0;
+    used.set(key, n + 1);
+    if (n > 0) {
+      const angle = n * 2.4;
+      const dist = 0.00018 * n;
+      lat += Math.cos(angle) * dist;
+      lng += Math.sin(angle) * dist;
     }
-    let latSum = 0;
-    let lngSum = 0;
-    const ids: number[] = [];
-    for (const l of group) {
-      latSum += Number(l.latitude);
-      lngSum += Number(l.longitude);
-      ids.push(l.id);
-    }
-    out.push({
-      kind: 'cluster',
-      lat: latSum / group.length,
-      lng: lngSum / group.length,
-      count: group.length,
-      ids,
-    });
-  });
+    out.push({ listing: l, lat, lng });
+  }
   return out;
 }
 
@@ -137,7 +120,7 @@ function boundsRecord(map: L.Map): MapBounds {
   };
 }
 
-/** Search map — price-tag markers, clustering, bbox controls */
+/** Search map — price-tag markers, bbox controls */
 export function SearchMap({
   listings,
   hoveredId,
@@ -169,6 +152,7 @@ export function SearchMap({
   const fitPendingRef = useRef(fitToListings);
   const boundsTimerRef = useRef<number | null>(null);
   const searchAsMoveRef = useRef(searchAsMove);
+  const lastFitSigRef = useRef('');
 
   listingsRef.current = listings;
   hoveredIdRef.current = hoveredId;
@@ -196,33 +180,10 @@ export function SearchMap({
 
     layer.clearLayers();
     markersByIdRef.current.clear();
-    const zoom = map.getZoom();
-    const items = clusterListings(map, listingsRef.current, zoom);
+    const items = offsetNearDuplicates(listingsRef.current);
     const showUnit = currencyRef.current === 'irr';
 
     for (const item of items) {
-      if (item.kind === 'cluster') {
-        const marker = L.marker([item.lat, item.lng], {
-          icon: makeClusterIcon(item.count),
-          riseOnHover: true,
-        });
-        marker.on('click', () => {
-          const bounds = L.latLngBounds(
-            item.ids
-              .map((id) => listingsRef.current.find((l) => l.id === id))
-              .filter(Boolean)
-              .map((l) => [Number(l!.latitude), Number(l!.longitude)] as L.LatLngTuple),
-          );
-          if (bounds.isValid()) {
-            map.fitBounds(bounds, { padding: [48, 48], maxZoom: CLUSTER_ZOOM, animate: true });
-          } else {
-            map.setView([item.lat, item.lng], Math.min(zoom + 2, CLUSTER_ZOOM), { animate: true });
-          }
-        });
-        marker.addTo(layer);
-        continue;
-      }
-
       const l = item.listing;
       const active = l.id === selectedIdRef.current;
       const hovered = l.id === hoveredIdRef.current;
@@ -306,23 +267,18 @@ export function SearchMap({
 
     renderMarkers();
 
-    if (fitPendingRef.current) {
-      fitPendingRef.current = false;
-      const withCoords = listings.filter(
-        (l) => l.latitude != null && l.longitude != null && !Number.isNaN(Number(l.latitude)),
-      );
-      const bounds: L.LatLngTuple[] = withCoords.map((l) => [
-        Number(l.latitude),
-        Number(l.longitude),
-      ]);
-      if (bounds.length === 1) map.setView(bounds[0]!, 11, { animate: true });
-      else if (bounds.length > 1) {
-        map.fitBounds(L.latLngBounds(bounds), {
-          padding: [48, 48],
-          maxZoom: 12,
-          animate: true,
-        });
-      }
+    const sig = listingsSignature(listings);
+    const forceFit = fitPendingRef.current;
+    if (forceFit) fitPendingRef.current = false;
+
+    const shouldFit =
+      forceFit || (sig !== lastFitSigRef.current && sig.length > 0 && !searchAsMoveRef.current);
+
+    if (shouldFit) {
+      lastFitSigRef.current = sig;
+      fitMapToListings(map, listings);
+    } else if (sig !== lastFitSigRef.current) {
+      lastFitSigRef.current = sig;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listings, currency, formatPrice]);

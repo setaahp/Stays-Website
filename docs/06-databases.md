@@ -4,15 +4,17 @@
 
 ## نقش پوشه `databases/`
 
-فایل‌های SQL **اسکیمای اولیه** برای راه‌اندازی لوکال. migrationهای Sequelize در هر سرویس (`migrations/`) تغییرات بعدی را اعمال می‌کنند.
+فایل‌های SQL **اسکیمای اولیه** برای راه‌اندازی لوکال. migrationهای Sequelize در هر سرویس (`migrations/`) تغییرات بعدی را اعمال می‌کنند. اسکیمای Stays در `services/assessment/04-stays/database/schema.sql` است و روی boot سرویس / `sandbox:init-db` اعمال می‌شود.
 
-## سه دیتابیس پلتفرم
+## دیتابیس‌های پلتفرم + assessment
 
 | دیتابیس PostgreSQL | مصرف‌کننده‌ها |
 |--------------------|----------------|
 | `sso_runtime` | SSO + IAM |
 | `base_entity_runtime` | Base Entity |
 | `flow_orchestrator` | Flow Admin + Flow Runtime + Flow Monitor |
+| `internship` | سرویس کارورزی |
+| `stays_assessment` | Stays Assessment API |
 
 چرا IAM و SSO یک DB؟ جدول‌های IAM از ابتدا در کنار SSO طراحی شده‌اند (قوانین، نقش، بخش فرانت).
 
@@ -20,18 +22,21 @@
 
 | فایل | توضیح |
 |------|--------|
-| `00-create-databases.sql` | `CREATE DATABASE` سه نام بالا |
+| `00-create-databases.sql` | `CREATE DATABASE` پنج نام بالا (idempotent با `\gexec`) |
 | `sso_runtime-schema.sql` | جداول SSO/IAM (schema-only dump) |
 | `base_entity_runtime-schema.sql` | جداول Base Entity |
 | `flow_orchestrator-schema.sql` | جداول فلو و استودیو |
+| `internship-schema.sql` | جداول کارورزی |
+| `services/assessment/04-stays/database/schema.sql` | جداول Stays |
+| `sandbox-fresh/` | seed فلو/IAM/سازمان (`npm run sandbox:seed`) |
 
-اسکیماها با `pg_dump --schema-only` از PostgreSQL لوکال `127.0.0.1:5432` گرفته شده‌اند.
+اسکیماهای پلتفرم با `pg_dump --schema-only` از PostgreSQL لوکال گرفته شده‌اند.
 
 ## راه‌اندازی اولیه (گام‌به‌گام)
 
 ### پیش‌نیاز
 
-PostgreSQL 16 (یا سازگار) روی پورت **5432** در حال اجرا.
+PostgreSQL 16 (یا سازگار) روی پورت **5432** در حال اجرا — یا sandbox روی **5433**.
 
 ### ۱. ایجاد دیتابیس
 
@@ -39,19 +44,19 @@ PostgreSQL 16 (یا سازگار) روی پورت **5432** در حال اجرا.
 psql -h 127.0.0.1 -p 5432 -U postgres -f databases/00-create-databases.sql
 ```
 
-اگر دیتابیس از قبل وجود داشت، خطا می‌گیرید — یا DB را drop کنید (فقط dev) یا مرحله را رد کنید.
-
 ### ۲. بارگذاری اسکیما
 
 ```bash
 psql -h 127.0.0.1 -p 5432 -U postgres -d sso_runtime -f databases/sso_runtime-schema.sql
 psql -h 127.0.0.1 -p 5432 -U postgres -d base_entity_runtime -f databases/base_entity_runtime-schema.sql
 psql -h 127.0.0.1 -p 5432 -U postgres -d flow_orchestrator -f databases/flow_orchestrator-schema.sql
+psql -h 127.0.0.1 -p 5432 -U postgres -d internship -f databases/internship-schema.sql
+psql -h 127.0.0.1 -p 5432 -U postgres -d stays_assessment -f services/assessment/04-stays/database/schema.sql
 ```
 
 ### ۳. هم‌خوانی env سرویس‌ها
 
-در `.env` هر سرویس نام دیتابیس را درست بگذارید:
+در `.env` هر سرویس نام دیتابیس را درست بگذارید (نمونه کامل در `.env.example` هر پوشه):
 
 ```env
 # SSO
@@ -68,6 +73,10 @@ BASE_ENTITY_DB_PORT=5432
 # Flow (هر سه سرویس)
 FLOW_ORCHESTRATOR_DB_NAME=flow_orchestrator
 FLOW_ORCHESTRATOR_DB_HOST=127.0.0.1
+
+# Stays
+STAYS_DATABASE_URL=postgresql://postgres:YOUR_PASS@127.0.0.1:5432/stays_assessment
+FLOW_ORCHESTRATOR_DATABASE_URL=postgresql://postgres:YOUR_PASS@127.0.0.1:5432/flow_orchestrator
 ```
 
 ## Redis (جدا از PostgreSQL)
@@ -91,16 +100,17 @@ pg_dump -h 127.0.0.1 -p 5432 -U postgres -d sso_runtime \
   > databases/sso_runtime-schema.sql
 ```
 
-همین کار برای `base_entity_runtime` و `flow_orchestrator`.
+همین کار برای `base_entity_runtime`، `flow_orchestrator`، `internship`. برای Stays فایل `services/assessment/04-stays/database/schema.sql` را مستقیماً ویرایش کنید (idempotent).
 
 ## دادهٔ اولیه (seed)
 
-برای محیط آمادهٔ dev: [راه‌اندازی sandbox](12-sandbox-fresh-setup.md) (`npm run sandbox:setup`). در غیر این صورت کاربر و دادهٔ تست را در DB لوکال یا migration/seed سرویس‌ها تعریف کنید.
+برای محیط آمادهٔ dev: [راه‌اندازی sandbox](12-sandbox-fresh-setup.md) (`npm run sandbox:setup`). این کار فلوهای Stays (`03`…`21`) را هم در `flow_orchestrator` import می‌کند.
 
 ## عیب‌یابی اتصال
 
 | خطا | بررسی |
 |-----|--------|
 | `database "sso" does not exist` | نام DB باید `sso_runtime` باشد نه `sso` |
+| `database "stays_assessment" does not exist` | `00-create-databases.sql` یا `sandbox:init-db` |
 | `relation does not exist` | اسکیما load نشده |
 | `password authentication failed` | `.env` با کاربر PostgreSQL |

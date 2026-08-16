@@ -3,7 +3,7 @@
 .bc-calendar {
   --bc-brand: var(--brand, #ff385c);
   --bc-brand-soft: var(--brand-soft, #fff0f3);
-  --bc-confirmed: #e31c5f;
+  --bc-confirmed: #b0b0b0;
   --bc-waiting-payment: #f97316;
   --bc-waiting-payment-text: #7c2d12;
   --bc-pending: #f5c518;
@@ -119,10 +119,11 @@
   z-index: 1;
   width: 2.25rem;
   height: 2.25rem;
+  aspect-ratio: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 999px;
+  border-radius: 50%;
   transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
 }
 
@@ -174,21 +175,25 @@ button.bc-day:focus-visible .bc-day__num {
   border-radius: 8px;
 }
 
-/* Confirmed / booked = solid cell fill */
+/* Confirmed / booked = faded gray + strikethrough (host + guest) */
 .bc-day--confirmed {
-  background: var(--bc-confirmed);
-  border-radius: 8px;
-  color: #fff;
+  background: transparent;
+  color: var(--bc-blocked);
+  cursor: default;
 }
 
 .bc-day--confirmed .bc-day__num {
   background: transparent !important;
-  color: #fff !important;
-  text-decoration: none;
+  color: var(--bc-blocked) !important;
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  opacity: 0.55;
 }
 
 .bc-day--confirmed .bc-day__price {
-  color: rgba(255, 255, 255, 0.9);
+  color: var(--bc-blocked);
+  opacity: 0.55;
+  text-decoration: line-through;
 }
 
 .bc-day--drag-selected {
@@ -197,11 +202,11 @@ button.bc-day:focus-visible .bc-day__num {
   box-shadow: inset 0 0 0 2px #222;
 }
 
-/* Confirmed = solid red — never used for pending */
 .bc-day--confirmed:not(.bc-day--range-start):not(.bc-day--range-end):not(.bc-day--range-middle) .bc-day__num {
-  background: transparent;
-  color: #fff;
-  text-decoration: none;
+  background: transparent !important;
+  color: var(--bc-blocked) !important;
+  text-decoration: line-through !important;
+  opacity: 0.55;
 }
 
 /* Pending = yellow */
@@ -223,53 +228,60 @@ button.bc-day:focus-visible .bc-day__num {
   text-decoration: none;
 }
 
-/* Selection range — Airbnb style */
+/* Selection range — Airbnb: light grey band + black circular endpoints */
 .bc-day--range-middle::before,
 .bc-day--preview.bc-day--range-middle::before {
   content: '';
   position: absolute;
   inset: 18% 0;
-  background: var(--bc-brand-soft);
+  background: #f0f0f0;
   z-index: 0;
 }
 
-.bc-day--range-start::before {
+.bc-day--range-start::before,
+.bc-day--preview.bc-day--range-start::before {
   content: '';
   position: absolute;
   inset: 18% 0 18% 50%;
-  background: var(--bc-brand-soft);
+  background: #f0f0f0;
   z-index: 0;
 }
 
-.bc-day--range-end::before {
+.bc-day--range-end::before,
+.bc-day--preview.bc-day--range-end::before {
   content: '';
   position: absolute;
   inset: 18% 50% 18% 0;
-  background: var(--bc-brand-soft);
+  background: #f0f0f0;
   z-index: 0;
 }
 
 .bc-day--range-start .bc-day__num,
-.bc-day--range-end .bc-day__num {
-  background: var(--bc-brand);
+.bc-day--range-end .bc-day__num,
+.bc-day--preview.bc-day--range-end .bc-day__num,
+.bc-day--preview.bc-day--range-start .bc-day__num {
+  flex-shrink: 0;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #222;
   color: #fff;
   font-weight: 650;
   text-decoration: none;
   box-shadow: none;
 }
 
-.bc-day--range-middle .bc-day__num {
-  background: transparent;
-  text-decoration: none;
-}
-
+.bc-day--range-middle .bc-day__num,
 .bc-day--preview.bc-day--range-middle .bc-day__num {
   background: transparent;
+  color: #222;
+  text-decoration: none;
+  box-shadow: none;
+  border: 0;
 }
 
-.bc-day--preview.bc-day--range-end .bc-day__num {
-  background: var(--bc-brand);
-  color: #fff;
+.bc-day--range-start.bc-day--range-end::before,
+.bc-day--preview.bc-day--range-start.bc-day--range-end::before {
+  display: none;
 }
 
 .bc-calendar__legend {
@@ -312,7 +324,7 @@ button.bc-day:focus-visible .bc-day__num {
   background: #d97706;
 }
 
-/* Selective instant nights — teal ring + soft fill */
+/* Selective instant nights — teal ring + soft fill (host tools) */
 .bc-day--instant:not(.bc-day--confirmed):not(.bc-day--pending):not(.bc-day--waiting_payment) .bc-day__num {
   background: #ccfbf1;
   color: #0f766e;
@@ -320,7 +332,33 @@ button.bc-day:focus-visible .bc-day__num {
   text-decoration: none;
 }
 
+/* Guest listing calendar: star only — no teal fill */
+.bc-calendar--guest .bc-day--instant:not(.bc-day--confirmed):not(.bc-day--pending):not(.bc-day--waiting_payment) .bc-day__num,
+.avail-calendar--guest .bc-day--instant:not(.bc-day--confirmed):not(.bc-day--pending):not(.bc-day--waiting_payment) .bc-day__num {
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+}
+
+.bc-day__instant-mark {
+  position: absolute;
+  top: 2px;
+  inset-inline-end: 2px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  color: #0d9488;
+  pointer-events: none;
+  line-height: 0;
+}
+
+.bc-calendar--guest .bc-day__instant-mark,
+.avail-calendar--guest .bc-day__instant-mark {
+  color: #0d9488;
+}
+
 .bc-day__instant-dot {
+  /* legacy alias kept for any leftover references */
   position: absolute;
   top: 4px;
   inset-inline-end: 4px;

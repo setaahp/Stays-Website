@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { verifiedGatewayUserFromHeaders } from '@integrated-systems/gateway-internal-auth';
 import { PersonProfileRequest, User, UserRole, ProfileAssignAudit } from '../models';
 import { Op } from 'sequelize';
 
@@ -9,9 +10,11 @@ const STATUS_APPROVED = 'approved';
 const STATUS_REJECTED = 'rejected';
 
 function getCurrentUserId(req: Request): number | null {
-  const h = req.headers['x-user-id'];
-  if (h == null) return null;
-  const n = parseInt(String(h), 10);
+  const verified = verifiedGatewayUserFromHeaders(
+    req.headers as Record<string, string | string[] | undefined>,
+  );
+  if (!verified) return null;
+  const n = parseInt(verified.id, 10);
   return Number.isNaN(n) ? null : n;
 }
 

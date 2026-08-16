@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200" viewBox="0 0 1600 1200" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f4ebe3"/>
+      <stop offset="55%" stop-color="#e8d5c8"/>
+      <stop offset="100%" stop-color="#d9c0b0"/>
+    </linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c4a484"/>
+      <stop offset="100%" stop-color="#8f6b4a"/>
+    </linearGradient>
+    <linearGradient id="window" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7fafc"/>
+      <stop offset="45%" stop-color="#c5d9ea"/>
+      <stop offset="100%" stop-color="#8fb3d1"/>
+    </linearGradient>
+    <linearGradient id="sofa" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d9cfc4"/>
+      <stop offset="100%" stop-color="#b7a89a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="62%" cy="28%" r="45%">
+      <stop offset="0%" stop-color="#fff8f0" stop-opacity="0.85"/>
+      <stop offset="55%" stop-color="#ffd6c8" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#ffb7b7" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+  </defs>
+  <!-- Room walls -->
+  <rect width="1600" height="1200" fill="url(#wall)"/>
+  <!-- Soft window light bloom -->
+  <ellipse cx="980" cy="320" rx="520" ry="380" fill="url(#glow)"/>
+  <!-- Large window -->
+  <rect x="720" y="140" width="520" height="420" rx="8" fill="url(#window)"/>
+  <rect x="720" y="140" width="520" height="420" rx="8" fill="none" stroke="#c9b8a8" stroke-width="18"/>
+  <line x1="980" y1="140" x2="980" y2="560" stroke="#c9b8a8" stroke-width="10"/>
+  <line x1="720" y1="350" x2="1240" y2="350" stroke="#c9b8a8" stroke-width="10"/>
+  <!-- Curtain soft blur -->
+  <rect x="700" y="130" width="70" height="450" rx="20" fill="#f0e6dc" opacity="0.85" filter="url(#soft)"/>
+  <rect x="1210" y="130" width="70" height="450" rx="20" fill="#f0e6dc" opacity="0.85" filter="url(#soft)"/>
+  <!-- Floor -->
+  <path d="M0 720 L1600 720 L1600 1200 L0 1200 Z" fill="url(#floor)"/>
+  <g opacity="0.12" stroke="#5c4030" stroke-width="2">
+    <line x1="0" y1="780" x2="1600" y2="780"/>
+    <line x1="0" y1="860" x2="1600" y2="860"/>
+    <line x1="0" y1="940" x2="1600" y2="940"/>
+    <line x1="0" y1="1020" x2="1600" y2="1020"/>
+    <line x1="0" y1="1100" x2="1600" y2="1100"/>
+  </g>
+  <!-- Sofa / daybed -->
+  <rect x="180" y="620" width="720" height="220" rx="36" fill="url(#sofa)"/>
+  <rect x="210" y="590" width="200" height="90" rx="28" fill="#e6ddd3"/>
+  <rect x="440" y="590" width="200" height="90" rx="28" fill="#e6ddd3"/>
+  <rect x="670" y="590" width="200" height="90" rx="28" fill="#ddd2c6"/>
+  <!-- Side table + lamp -->
+  <rect x="960" y="700" width="140" height="90" rx="12" fill="#a67c52"/>
+  <rect x="1015" y="560" width="18" height="150" fill="#8d7358"/>
+  <ellipse cx="1024" cy="540" rx="70" ry="28" fill="#f5efe8" opacity="0.95"/>
+  <ellipse cx="1024" cy="540" rx="90" ry="50" fill="#fff6ea" opacity="0.35" filter="url(#soft)"/>
+  <!-- Plant -->
+  <ellipse cx="1320" cy="780" rx="55" ry="28" fill="#6b8f71"/>
+  <ellipse cx="1285" cy="720" rx="40" ry="55" fill="#7fa887"/>
+  <ellipse cx="1355" cy="710" rx="42" ry="60" fill="#5f8a66"/>
+  <ellipse cx="1320" cy="680" rx="38" ry="50" fill="#8fb896"/>
+  <rect x="1305" y="780" width="30" height="70" rx="6" fill="#b07a4f"/>
+  <!-- Soft overall blur veil for photo-like feel -->
+  <rect width="1600" height="1200" fill="#fff" opacity="0.06"/>
+</svg>

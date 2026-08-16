@@ -82,6 +82,94 @@ export async function retrieveBookingPaymentIntent(
   return getStripe().paymentIntents.retrieve(paymentIntentId);
 }
 
+export type PaymentIntentBookingExpectation = {
+  bookingId: number;
+  /** Server-side order total (same integer units passed to PaymentIntents.create). */
+  expectedAmount: number;
+  /** Defaults to stripeChargeCurrency(). */
+  expectedCurrency?: string;
+};
+
+/** Pure checks used by assertPaymentIntentMatchesBooking (unit-testable). */
+export function paymentIntentMatchesExpectation(
+  pi: {
+    amount: number;
+    currency: string;
+    status: string;
+    metadata?: Stripe.Metadata | null;
+  },
+  expectation: PaymentIntentBookingExpectation,
+): { ok: true } | { ok: false; code: string; message: string } {
+  const expectedAmount = Math.max(1, Math.floor(Number(expectation.expectedAmount)));
+  const expectedCurrency = (
+    expectation.expectedCurrency ?? stripeChargeCurrency()
+  )
+    .trim()
+    .toLowerCase();
+  const actualCurrency = String(pi.currency ?? '')
+    .trim()
+    .toLowerCase();
+
+  if (pi.amount !== expectedAmount) {
+    return {
+      ok: false,
+      code: 'AMOUNT_MISMATCH',
+      message: `PaymentIntent amount mismatch: pi=${pi.amount} expected=${expectedAmount} booking=${expectation.bookingId}`,
+    };
+  }
+  if (actualCurrency !== expectedCurrency) {
+    return {
+      ok: false,
+      code: 'CURRENCY_MISMATCH',
+      message: `PaymentIntent currency mismatch: pi=${actualCurrency} expected=${expectedCurrency} booking=${expectation.bookingId}`,
+    };
+  }
+
+  const metaBooking = pi.metadata?.booking_id;
+  if (
+    metaBooking != null &&
+    String(metaBooking).trim() !== '' &&
+    Number(metaBooking) !== expectation.bookingId
+  ) {
+    return {
+      ok: false,
+      code: 'PAYMENT_INTENT_INVALID',
+      message: `PaymentIntent booking_id metadata mismatch: pi=${metaBooking} expected=${expectation.bookingId}`,
+    };
+  }
+
+  if (pi.status !== 'succeeded') {
+    return {
+      ok: false,
+      code: 'PAYMENT_INTENT_INVALID',
+      message: `PaymentIntent not succeeded (status=${pi.status}) booking=${expectation.bookingId}`,
+    };
+  }
+
+  return { ok: true };
+}
+
+/**
+ * Re-fetch PaymentIntent from Stripe and assert amount/currency match the booking.
+ * Never trust webhook/client payload amounts — only the live PI + server booking total.
+ */
+export async function assertPaymentIntentMatchesBooking(
+  paymentIntentId: string,
+  expectation: PaymentIntentBookingExpectation,
+): Promise<Stripe.PaymentIntent> {
+  if (!stripeConfigured()) {
+    throw new Error('STRIPE_SECRET_KEY is not configured');
+  }
+  const pi = await retrieveBookingPaymentIntent(paymentIntentId);
+  const match = paymentIntentMatchesExpectation(pi, expectation);
+  if (!match.ok) {
+    const err = new Error(match.message);
+    (err as Error & { code: string }).code = match.code;
+    throw err;
+  }
+  return pi;
+}
+
 export type CreateBookingRefundInput = {
   paymentIntentId: string;
   amount: number;

@@ -13,14 +13,25 @@ async function resetDatabase(): Promise<void> {
 
   await pool.query(`
     TRUNCATE TABLE
+      stays.sms_log,
+      stays.otp_codes,
+      stays.referral_rewards,
+      stays.wallet_transactions,
+      stays.wallets,
+      stays.cohosts,
+      stays.gift_cards,
       stays.booking_locks,
       stays.messages,
       stays.reviews,
+      stays.refunds,
+      stays.payments,
+      stays.payouts,
       stays.bookings,
       stays.listing_sessions,
+      stays.listing_calendar_days,
+      stays.listing_members,
       stays.wishlist_collection_items,
       stays.wishlist_collections,
-      stays.wishlists,
       stays.listings,
       stays.users
     RESTART IDENTITY CASCADE

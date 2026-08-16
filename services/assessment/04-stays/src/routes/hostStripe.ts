@@ -13,6 +13,17 @@ const router = Router();
 /**
  * GET /host/payouts — Stripe Connect transfer ledger for the signed-in host.
  */
+async function userCanAccessPayouts(userId: number): Promise<boolean> {
+  const row = await pool.query(
+    `SELECT 1 FROM stays.listings WHERE host_id = $1
+     UNION
+     SELECT 1 FROM stays.listing_members WHERE user_id = $1
+     LIMIT 1`,
+    [userId],
+  );
+  return (row.rowCount ?? 0) > 0;
+}
+
 router.get('/payouts', requireAuth, async (req, res) => {
   const userId = req.authUser!.id;
   const userRow = await pool.query(
@@ -22,7 +33,7 @@ router.get('/payouts', requireAuth, async (req, res) => {
   );
   const user = userRow.rows[0];
   if (!user) return res.status(404).json({ ok: false, error: 'User not found' });
-  if (!user.is_host) {
+  if (!(await userCanAccessPayouts(userId))) {
     return res.status(403).json({ ok: false, error: 'Host account required' });
   }
   const data = await getHostPayoutLedger(userId);
@@ -60,7 +71,7 @@ router.post('/stripe/onboard', requireAuth, async (req, res) => {
     );
     const user = userRow.rows[0];
     if (!user) return res.status(404).json({ ok: false, error: 'User not found' });
-    if (!user.is_host) {
+    if (!(await userCanAccessPayouts(userId))) {
       return res.status(403).json({ ok: false, error: 'Host account required' });
     }
 

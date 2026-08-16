@@ -1,5 +1,6 @@
 import type { PointerEvent } from 'react';
 import type { DayStatus, RangeRole } from '../engine/types';
+import { IconStar } from '../../design-system/icons';
 import { toPersianDigits } from '../../utils/jalaali';
 
 type Props = {
@@ -99,7 +100,11 @@ export function CalendarDayCell({
     <>
       <span className="bc-day__num">{label}</span>
       {priceLabel ? <span className="bc-day__price">{priceLabel}</span> : null}
-      {instant ? <span className="bc-day__instant-dot" aria-hidden /> : null}
+      {instant ? (
+        <span className="bc-day__instant-mark" aria-hidden title="رزرو آنی">
+          <IconStar size={10} filled />
+        </span>
+      ) : null}
     </>
   );
 
