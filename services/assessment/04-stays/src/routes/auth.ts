@@ -1,14 +1,30 @@
 import { Router } from 'express';
 import bcrypt from 'bcrypt';
 import { pool } from '../db.js';
-import { requireAuth, signToken } from '../middleware/auth.js';
+import {
+  issueTokenPair,
+  logoutTokens,
+  requireAuth,
+  rotateRefreshToken,
+} from '../middleware/auth.js';
+import {
+  loginAccountLimiter,
+  loginIpLimiter,
+  passwordIpLimiter,
+  passwordUserLimiter,
+  refreshIpLimiter,
+  registerIpLimiter,
+  verifyUserLimiter,
+} from '../middleware/rateLimits.js';
+import { requireDemoSandbox } from '../middleware/requireDemoSandbox.js';
 import { slugUsername, uniqueUsername } from '../lib/username.js';
 import { onProfileActivity } from '../lib/processHooks.js';
+import { INVALID_CREDENTIALS, passwordsMatchAntiEnum } from '../lib/authCredentials.js';
 
 const router = Router();
 
 const PROFILE_SELECT = `
-  id, email, username, full_name, avatar_url, is_host, email_verified, phone_verified,
+  id, email, username, full_name, avatar_url, is_host, is_admin, email_verified, phone_verified,
   identity_verified, phone, notification_prefs, created_at,
   preferred_first_name, residential_address, mailing_address,
   emergency_contact_name, emergency_contact_phone, show_read_receipts, deactivated_at,
@@ -24,17 +40,22 @@ function mapUser(row: Record<string, unknown>) {
     username: row.username ?? null,
     full_name: row.full_name,
     is_host: row.is_host,
+    is_admin: Boolean(row.is_admin),
   };
 }
 
-router.post('/register', async (req, res) => {
+router.post('/register', registerIpLimiter, async (req, res) => {
   const { email, password, full_name, username } = req.body as {
     email?: string;
     password?: string;
     full_name?: string;
     username?: string;
     is_host?: boolean;
+    is_admin?: boolean;
   };
+  // Client-submitted role flags are intentionally ignored.
+  void (req.body as { is_host?: unknown; is_admin?: unknown }).is_host;
+  void (req.body as { is_admin?: unknown }).is_admin;
   if (!email?.trim() || !password || !full_name?.trim()) {
     return res.status(400).json({ ok: false, error: 'email, password, full_name required' });
   }
@@ -43,14 +64,26 @@ router.post('/register', async (req, res) => {
   const finalUsername = await uniqueUsername(pool, requested);
   try {
     const row = await pool.query(
-      `INSERT INTO stays.users (email, password_hash, full_name, username, is_host)
-       VALUES ($1, $2, $3, $4, false)
-       RETURNING id, email, username, full_name, is_host`,
+      `INSERT INTO stays.users (email, password_hash, full_name, username, is_host, is_admin)
+       VALUES ($1, $2, $3, $4, false, false)
+       RETURNING id, email, username, full_name, is_host, is_admin`,
       [email.trim().toLowerCase(), hash, full_name.trim(), finalUsername],
     );
     const user = row.rows[0];
-    const token = signToken(user);
-    return res.status(201).json({ ok: true, token, user: mapUser(user) });
+    const tokens = await issueTokenPair({
+      id: user.id,
+      email: user.email,
+      full_name: user.full_name,
+      is_host: user.is_host,
+    });
+    return res.status(201).json({
+      ok: true,
+      token: tokens.token,
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token,
+      expires_in: tokens.expires_in,
+      user: mapUser(user),
+    });
   } catch (e: unknown) {
     if ((e as { code?: string }).code === '23505') {
       return res.status(409).json({ ok: false, error: 'Email or username already registered' });
@@ -59,7 +92,7 @@ router.post('/register', async (req, res) => {
   }
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', loginIpLimiter, loginAccountLimiter, async (req, res) => {
   const { email, login, password } = req.body as {
     email?: string;
     login?: string;
@@ -71,18 +104,33 @@ router.post('/login', async (req, res) => {
   }
   const lowered = identifier.toLowerCase();
   const row = await pool.query(
-    `SELECT id, email, username, password_hash, full_name, is_host, deactivated_at FROM stays.users
+    `SELECT id, email, username, password_hash, full_name, is_host, is_admin, deactivated_at FROM stays.users
      WHERE email = $1 OR LOWER(username) = $1 OR LOWER(full_name) = $1`,
     [lowered],
   );
-  const user = row.rows[0];
-  if (!user || !(await bcrypt.compare(password, user.password_hash))) {
-    return res.status(401).json({ ok: false, error: 'Invalid credentials' });
+  const user = row.rows[0] as
+    | {
+        id: number;
+        email: string;
+        username: string | null;
+        password_hash: string;
+        full_name: string;
+        is_host: boolean;
+        is_admin: boolean;
+        deactivated_at: string | null;
+      }
+    | undefined;
+
+  // Always bcrypt-compare (dummy hash if no user) so timing/body match for missing vs wrong password.
+  const passwordOk = await passwordsMatchAntiEnum(password, user?.password_hash);
+  if (!user || !passwordOk) {
+    return res.status(401).json({ ok: false, error: INVALID_CREDENTIALS });
   }
   if (user.deactivated_at) {
+    // Authenticated identity with correct password, but account is blocked.
     return res.status(403).json({ ok: false, error: 'Account deactivated' });
   }
-  const token = signToken({
+  const tokens = await issueTokenPair({
     id: user.id,
     email: user.email,
     full_name: user.full_name,
@@ -91,9 +139,53 @@ router.post('/login', async (req, res) => {
   onProfileActivity(user.id, 'VERIFY', 'login_success');
   return res.json({
     ok: true,
-    token,
+    token: tokens.token,
+    access_token: tokens.access_token,
+    refresh_token: tokens.refresh_token,
+    expires_in: tokens.expires_in,
     user: mapUser(user),
   });
+});
+
+router.post('/refresh', refreshIpLimiter, async (req, res) => {
+  const refreshToken = String(
+    (req.body as { refresh_token?: string; refreshToken?: string })?.refresh_token ??
+      (req.body as { refreshToken?: string })?.refreshToken ??
+      '',
+  ).trim();
+  if (!refreshToken) {
+    return res.status(400).json({ ok: false, error: 'refresh_token required' });
+  }
+  try {
+    const tokens = await rotateRefreshToken(refreshToken);
+    return res.json({
+      ok: true,
+      token: tokens.token,
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token,
+      expires_in: tokens.expires_in,
+    });
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err ? String((err as { code: string }).code) : '';
+    return res.status(401).json({
+      ok: false,
+      error: err instanceof Error ? err.message : 'Invalid refresh token',
+      code: code || 'INVALID_REFRESH',
+    });
+  }
+});
+
+router.post('/logout', requireAuth, async (req, res) => {
+  const refreshToken = String(
+    (req.body as { refresh_token?: string })?.refresh_token ?? '',
+  ).trim();
+  await logoutTokens({
+    accessJti: req.authJti!,
+    accessExp: req.authTokenExp ?? new Date(Date.now() + 15 * 60 * 1000),
+    refreshToken: refreshToken || null,
+  });
+  return res.json({ ok: true });
 });
 
 router.get('/me', requireAuth, async (req, res) => {
@@ -252,7 +344,7 @@ router.put('/profile', requireAuth, async (req, res) => {
   return res.json({ ok: true, user: row.rows[0] });
 });
 
-router.put('/password', requireAuth, async (req, res) => {
+router.put('/password', passwordIpLimiter, requireAuth, passwordUserLimiter, async (req, res) => {
   const { current_password, new_password, confirm_password } = req.body as {
     current_password?: string;
     new_password?: string;
@@ -262,14 +354,14 @@ router.put('/password', requireAuth, async (req, res) => {
     return res.status(400).json({ ok: false, error: 'current_password, new_password, confirm_password required' });
   }
   if (new_password !== confirm_password) {
-    return res.status(400).json({ ok: false, error: 'New passwords do not match' });
+    return res.status(422).json({ ok: false, error: 'New passwords do not match' });
   }
   if (new_password.length < 6) {
-    return res.status(400).json({ ok: false, error: 'Password must be at least 6 characters' });
+    return res.status(422).json({ ok: false, error: 'Password must be at least 6 characters' });
   }
   const row = await pool.query(`SELECT password_hash FROM stays.users WHERE id = $1`, [req.authUser!.id]);
   const user = row.rows[0];
-  if (!user || !(await bcrypt.compare(current_password, user.password_hash))) {
+  if (!user || !(await passwordsMatchAntiEnum(current_password, user.password_hash))) {
     return res.status(401).json({ ok: false, error: 'Current password is incorrect' });
   }
   const hash = await bcrypt.hash(new_password, 10);
@@ -294,8 +386,9 @@ router.post('/deactivate', requireAuth, async (req, res) => {
  * Demo verification — body may select channels.
  * Empty / legacy body verifies email + phone (keeps flow seeds working).
  * Host identity: `{ identity: true }` or `{ channel: "identity" }`.
+ * Gated: PAYMENT_MODE=demo and NODE_ENV !== production.
  */
-router.post('/verify', requireAuth, async (req, res) => {
+router.post('/verify', requireDemoSandbox, requireAuth, verifyUserLimiter, async (req, res) => {
   const body = (req.body ?? {}) as {
     email?: boolean;
     phone?: boolean;

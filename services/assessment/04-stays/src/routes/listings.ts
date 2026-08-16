@@ -35,6 +35,7 @@ import { validateListingPatch, validateCheckInOutTimes } from '../lib/listingPat
 import {
   canManageListing,
   ensureOwnerMembership,
+  isListingOwner,
 } from '../lib/listingAuth.js';
 import {
   listingCalendarCompat,
@@ -48,6 +49,7 @@ import {
 
 const router = Router();
 
+/** Public listing DTO — never includes calendar secrets or door/access codes. */
 function mapListing(row: Record<string, unknown>, extras: Record<string, unknown> = {}) {
   return {
     id: row.id,
@@ -98,18 +100,36 @@ function mapListing(row: Record<string, unknown>, extras: Record<string, unknown
     booking_window_days: row.booking_window_days != null ? Number(row.booking_window_days) : null,
     preparation_time_days:
       row.preparation_time_days != null ? Number(row.preparation_time_days) : null,
-    ical_import_url: row.ical_import_url ?? null,
-    ical_export_token: row.ical_export_token ?? null,
     ical_last_synced_at: row.ical_last_synced_at ?? null,
     pricing_discounts: row.pricing_discounts ?? null,
     require_verified_guest: Boolean(row.require_verified_guest),
     check_in_time: normalizeClockTime(row.check_in_time, DEFAULT_CHECK_IN_TIME),
     check_out_time: normalizeClockTime(row.check_out_time, DEFAULT_CHECK_OUT_TIME),
-    access_instructions: String(row.access_instructions ?? ''),
     avg_rating: row.avg_rating != null ? Number(row.avg_rating) : null,
     review_count: row.review_count != null ? Number(row.review_count) : 0,
     ...extras,
   };
+}
+
+type HostSecretFields = {
+  ical_import_url: string | null;
+  access_instructions: string;
+  ical_export_token?: string | null;
+};
+
+/** Host/cohost-only fields. Export token is owner-only. */
+function hostSecretFields(
+  row: Record<string, unknown>,
+  opts: { includeExportToken: boolean },
+): HostSecretFields {
+  const secrets: HostSecretFields = {
+    ical_import_url: (row.ical_import_url as string | null | undefined) ?? null,
+    access_instructions: String(row.access_instructions ?? ''),
+  };
+  if (opts.includeExportToken) {
+    secrets.ical_export_token = (row.ical_export_token as string | null | undefined) ?? null;
+  }
+  return secrets;
 }
 
 async function mapListingFromDb(
@@ -118,6 +138,22 @@ async function mapListingFromDb(
 ) {
   const cal = await listingCalendarCompat(Number(row.id));
   return mapListing({ ...row, ...cal }, extras);
+}
+
+/** Authenticated host/cohost listing DTO (secrets included per ownership). */
+async function mapListingFromDbForManager(
+  row: Record<string, unknown>,
+  userId: number,
+  extras: Record<string, unknown> = {},
+) {
+  const listingId = Number(row.id);
+  const cal = await listingCalendarCompat(listingId);
+  const merged = { ...row, ...cal };
+  const owner = await isListingOwner(listingId, userId);
+  return {
+    ...mapListing(merged, extras),
+    ...hostSecretFields(merged, { includeExportToken: owner }),
+  };
 }
 
 router.get('/price-histogram', optionalAuth, async (req, res) => {
@@ -255,6 +291,7 @@ router.get('/destinations/suggest', async (req, res) => {
 });
 
 router.get('/mine', requireAuth, async (req, res) => {
+  const userId = req.authUser!.id;
   const rows = await pool.query(
     `SELECT l.*, u.full_name AS host_name,
       COALESCE(AVG(r.rating), 0) AS avg_rating,
@@ -266,24 +303,25 @@ router.get('/mine', requireAuth, async (req, res) => {
      WHERE l.host_id = $1 AND COALESCE(l.listing_status, 'published') <> 'deleted'
      GROUP BY l.id, u.full_name
      ORDER BY l.updated_at DESC`,
-    [req.authUser!.id],
+    [userId],
   );
   return res.json({
     ok: true,
-    data: await Promise.all(rows.rows.map((r) => mapListingFromDb(r))),
+    data: await Promise.all(rows.rows.map((r) => mapListingFromDbForManager(r, userId))),
   });
 });
 
 router.get('/mine/drafts', requireAuth, async (req, res) => {
+  const userId = req.authUser!.id;
   const rows = await pool.query(
     `SELECT l.* FROM stays.listings l
      WHERE l.host_id = $1 AND l.listing_status = 'draft'
      ORDER BY l.updated_at DESC`,
-    [req.authUser!.id],
+    [userId],
   );
   return res.json({
     ok: true,
-    data: await Promise.all(rows.rows.map((r) => mapListingFromDb(r))),
+    data: await Promise.all(rows.rows.map((r) => mapListingFromDbForManager(r, userId))),
   });
 });
 
@@ -409,7 +447,7 @@ router.post('/draft', requireAuth, async (req, res) => {
       const days = Array.isArray(b.blocked_dates) ? b.blocked_dates.map(String) : [];
       await replaceManualBlockedDates(draftId, days);
     }
-    return res.json({ ok: true, data: await mapListingFromDb(row.rows[0]) });
+    return res.json({ ok: true, data: await mapListingFromDbForManager(row.rows[0], req.authUser!.id) });
   }
   const row = await pool.query(
     `INSERT INTO stays.listings (
@@ -456,7 +494,7 @@ router.post('/draft', requireAuth, async (req, res) => {
     const days = Array.isArray(b.blocked_dates) ? b.blocked_dates.map(String) : [];
     await replaceManualBlockedDates(Number(created.id), days);
   }
-  return res.status(201).json({ ok: true, data: await mapListingFromDb(created) });
+  return res.status(201).json({ ok: true, data: await mapListingFromDbForManager(created, req.authUser!.id) });
 });
 
 function asDateStrLegacy(value: unknown): string {
@@ -809,8 +847,30 @@ router.get('/:id', optionalAuth, async (req, res) => {
 
   return res.json({
     ok: true,
-    data: await mapListingFromDb(row.rows[0], { is_wishlisted, host_profile: hostProfile }),
+    data: await (async () => {
+      const extras = { is_wishlisted, host_profile: hostProfile };
+      if (req.authUser && (await canManageListing(id, req.authUser.id))) {
+        return mapListingFromDbForManager(row.rows[0], req.authUser.id, extras);
+      }
+      return mapListingFromDb(row.rows[0], extras);
+    })(),
     reviews: reviews.rows,
+  });
+});
+
+/** Authenticated host/cohost-only secrets (door codes, iCal import URL; export token = owner only). */
+router.get('/:id/host-secrets', requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const userId = req.authUser!.id;
+  if (!(await canManageListing(id, userId))) {
+    return res.status(403).json({ ok: false, error: 'Forbidden' });
+  }
+  const row = await pool.query('SELECT * FROM stays.listings WHERE id = $1', [id]);
+  if (!row.rows[0]) return res.status(404).json({ ok: false, error: 'Not found' });
+  const owner = await isListingOwner(id, userId);
+  return res.json({
+    ok: true,
+    data: hostSecretFields(row.rows[0], { includeExportToken: owner }),
   });
 });
 
@@ -875,7 +935,7 @@ router.post('/:id/publish', requireAuth, async (req, res) => {
      WHERE id = $1 RETURNING *`,
     [id],
   );
-  return res.json({ ok: true, data: await mapListingFromDb(row.rows[0]) });
+  return res.json({ ok: true, data: await mapListingFromDbForManager(row.rows[0], req.authUser!.id) });
 });
 
 /** Unpublish — hide from public search/detail; host can republish later. */
@@ -903,7 +963,7 @@ router.post('/:id/unpublish', requireAuth, async (req, res) => {
      RETURNING *`,
     [id],
   );
-  return res.json({ ok: true, data: await mapListingFromDb(row.rows[0]) });
+  return res.json({ ok: true, data: await mapListingFromDbForManager(row.rows[0], req.authUser!.id) });
 });
 
 router.post('/', requireAuth, async (req, res) => {
@@ -956,7 +1016,7 @@ router.post('/', requireAuth, async (req, res) => {
     const days = Array.isArray(b.instant_book_dates) ? b.instant_book_dates.map(String) : [];
     await replaceInstantBookDates(Number(created.id), days);
   }
-  return res.status(201).json({ ok: true, data: await mapListingFromDb(created) });
+  return res.status(201).json({ ok: true, data: await mapListingFromDbForManager(created, req.authUser!.id) });
 });
 
 router.put('/:id', requireAuth, async (req, res) => {
@@ -1117,20 +1177,31 @@ async function patchListingHandler(
   }
 
   // Listing row only — stays.bookings keeps nightly_price / total_price / policy snapshots.
-  return res.json({ ok: true, data: await mapListingFromDb(row.rows[0]) });
+  return res.json({ ok: true, data: await mapListingFromDbForManager(row.rows[0], req.authUser!.id) });
 }
 
-async function ensureIcalExportToken(listingId: number, userId: number): Promise<string> {
+/**
+ * Retrieve or create the iCal export token — listing owner only (not cohosts).
+ * Pass rotate=true to invalidate the previous token and issue a new one.
+ */
+async function ensureIcalExportToken(
+  listingId: number,
+  userId: number,
+  rotate = false,
+): Promise<string> {
   const { randomUUID } = await import('node:crypto');
+  if (!(await isListingOwner(listingId, userId))) {
+    throw Object.assign(new Error('Forbidden'), { status: 403 });
+  }
   const existing = await pool.query<{ ical_export_token: string | null }>(
     'SELECT ical_export_token FROM stays.listings WHERE id = $1',
     [listingId],
   );
   const row = existing.rows[0];
-  if (!row || !(await canManageListing(listingId, userId))) {
-    throw Object.assign(new Error('Forbidden'), { status: 403 });
+  if (!row) {
+    throw Object.assign(new Error('Not found'), { status: 404 });
   }
-  if (row.ical_export_token) return row.ical_export_token;
+  if (row.ical_export_token && !rotate) return row.ical_export_token;
   const token = randomUUID().replace(/-/g, '');
   await pool.query(
     `UPDATE stays.listings SET ical_export_token = $2, updated_at = NOW() WHERE id = $1`,
@@ -1139,7 +1210,7 @@ async function ensureIcalExportToken(listingId: number, userId: number): Promise
   return token;
 }
 
-/** Public export feed — token auth, no session required */
+/** Public export feed — token auth, no session required. Never includes guest PII. */
 router.get('/:id/ical/export.ics', async (req, res) => {
   const id = Number(req.params.id);
   const token = String(req.query.token ?? '');
@@ -1152,9 +1223,8 @@ router.get('/:id/ical/export.ics', async (req, res) => {
   if (!row || row.ical_export_token !== token) return res.status(404).send('Not found');
 
   const bookings = await pool.query(
-    `SELECT b.id, b.check_in, b.check_out, b.status, u.full_name AS guest_name
+    `SELECT b.id, b.check_in, b.check_out, b.status
      FROM stays.bookings b
-     JOIN stays.users u ON u.id = b.guest_id
      WHERE b.listing_id = $1
        AND b.status IN ('confirmed','checked_in','checked_out')`,
     [id],
@@ -1170,7 +1240,6 @@ router.get('/:id/ical/export.ics', async (req, res) => {
       check_in: String(b.check_in).slice(0, 10),
       check_out: String(b.check_out).slice(0, 10),
       status: String(b.status),
-      guest_name: b.guest_name ? String(b.guest_name) : undefined,
     })),
   });
   res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
@@ -1181,7 +1250,8 @@ router.get('/:id/ical/export.ics', async (req, res) => {
 router.post('/:id/ical/export-link', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
   try {
-    const token = await ensureIcalExportToken(id, req.authUser!.id);
+    const rotate = Boolean((req.body as { rotate?: boolean } | undefined)?.rotate);
+    const token = await ensureIcalExportToken(id, req.authUser!.id, rotate);
     const base = `${req.protocol}://${req.get('host')}`;
     const url = `${base}/api/v1/stays/listings/${id}/ical/export.ics?token=${token}`;
     return res.json({ ok: true, data: { url, token } });
@@ -1193,11 +1263,12 @@ router.post('/:id/ical/export-link', requireAuth, async (req, res) => {
 
 router.post('/:id/ical/import', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
+  const userId = req.authUser!.id;
   const owner = await pool.query('SELECT host_id, ical_import_url FROM stays.listings WHERE id = $1', [
     id,
   ]);
   if (!owner.rows[0]) return res.status(404).json({ ok: false, error: 'Not found' });
-  if (!(await canManageListing(id, req.authUser!.id))) {
+  if (!(await canManageListing(id, userId))) {
     return res.status(403).json({ ok: false, error: 'Forbidden' });
   }
 
@@ -1213,8 +1284,9 @@ router.post('/:id/ical/import', requireAuth, async (req, res) => {
   if (body.sync_now === false) {
     return res.json({
       ok: true,
-      data: await mapListingFromDb(
+      data: await mapListingFromDbForManager(
         (await pool.query('SELECT * FROM stays.listings WHERE id = $1', [id])).rows[0],
+        userId,
       ),
     });
   }
@@ -1225,7 +1297,7 @@ router.post('/:id/ical/import', requireAuth, async (req, res) => {
     const updated = await pool.query('SELECT * FROM stays.listings WHERE id = $1', [id]);
     return res.json({
       ok: true,
-      data: await mapListingFromDb(updated.rows[0]),
+      data: await mapListingFromDbForManager(updated.rows[0], userId),
       imported_nights: result.imported_nights,
     });
   } catch (e) {
@@ -1238,11 +1310,12 @@ router.post('/:id/ical/import', requireAuth, async (req, res) => {
 
 router.post('/:id/ical/sync', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
+  const userId = req.authUser!.id;
   const owner = await pool.query('SELECT host_id, ical_import_url FROM stays.listings WHERE id = $1', [
     id,
   ]);
   if (!owner.rows[0]) return res.status(404).json({ ok: false, error: 'Not found' });
-  if (!(await canManageListing(id, req.authUser!.id))) {
+  if (!(await canManageListing(id, userId))) {
     return res.status(403).json({ ok: false, error: 'Forbidden' });
   }
   if (!owner.rows[0].ical_import_url) {
@@ -1255,7 +1328,7 @@ router.post('/:id/ical/sync', requireAuth, async (req, res) => {
     const updated = await pool.query('SELECT * FROM stays.listings WHERE id = $1', [id]);
     return res.json({
       ok: true,
-      data: await mapListingFromDb(updated.rows[0]),
+      data: await mapListingFromDbForManager(updated.rows[0], userId),
       imported_nights: result.imported_nights,
     });
   } catch (e) {

@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import './bootstrap.js';
 import cors from 'cors';
 import express from 'express';
 import { ensureDatabaseReady, pool } from './db.js';
@@ -18,14 +18,17 @@ import mediaRouter from './routes/media.js';
 import preapprovalsRouter from './routes/preapprovals.js';
 import analyticsRouter from './routes/analytics.js';
 import hostStripeRouter from './routes/hostStripe.js';
+import zarinpalPaymentsRouter from './routes/zarinpalPayments.js';
 import devRouter from './routes/dev.js';
 import { isFlowMonitorSyncEnabled } from './lib/flowOrchestratorSync.js';
+import { demoSandboxAllowed } from './lib/demoSandbox.js';
+import { resolveStaysCorsOrigins, staysCorsOriginDelegate } from './lib/corsOrigins.js';
 
 const app = express();
 const PORT = Number(process.env.STAYS_SERVICE_PORT || 4013);
 const API = '/api/v1/stays';
 
-const apiIndex = {
+const apiIndex: Record<string, unknown> = {
   ok: true,
   service: 'stays-assessment',
   message: 'Stays API is running. Use the paths below (not this URL alone in the browser for data).',
@@ -35,12 +38,20 @@ const apiIndex = {
   bookings: `${API}/bookings`,
   notifications: `${API}/notifications`,
   media: `${API}/media`,
-  demo: `${API}/demo/guide`,
   ui: 'http://localhost:3024/stays/',
 };
+if (demoSandboxAllowed()) {
+  apiIndex.demo = `${API}/demo/guide`;
+  apiIndex.dev = `${API}/dev`;
+}
 
-app.use(cors({ origin: true, credentials: true }));
-
+const corsOrigins = resolveStaysCorsOrigins();
+app.use(
+  cors({
+    origin: staysCorsOriginDelegate,
+    credentials: true,
+  }),
+);
 /** Stripe webhooks need the raw body for signature verification — before json parser. */
 app.post(
   `${API}/webhooks/stripe`,
@@ -86,7 +97,8 @@ app.use(`${API}/media`, mediaRouter);
 app.use(`${API}/preapprovals`, preapprovalsRouter);
 app.use(`${API}/analytics`, analyticsRouter);
 app.use(`${API}/host`, hostStripeRouter);
-if (process.env.NODE_ENV !== 'production') {
+app.use(`${API}/payments/zarinpal`, zarinpalPaymentsRouter);
+if (demoSandboxAllowed()) {
   app.use(`${API}/dev`, devRouter);
 }
 
@@ -157,6 +169,7 @@ async function start() {
     console.log(`Stays assessment API http://localhost:${PORT}`);
     console.log(`  Health: http://localhost:${PORT}/health`);
     console.log(`  API:    http://localhost:${PORT}${API}`);
+    console.log(`  CORS allowlist (${corsOrigins.length}): ${corsOrigins.join(', ') || '(empty — browser Origins rejected)'}`);
     console.log('  Booking FSM timeout sweep: every 60s');
     console.log('  iCal import sync: every 1h');
     // DEBUG: remove after Stripe env diagnosis

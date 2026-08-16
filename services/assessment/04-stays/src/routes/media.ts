@@ -3,12 +3,13 @@
  * Client compresses → requests sign → PUTs data URL → stores public file URL on listing.
  */
 
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth.js';
+import { resolveStaysUploadSecret } from '../lib/uploadSecret.js';
 
 const router = Router();
 
@@ -16,17 +17,26 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 export const MEDIA_UPLOAD_DIR = join(__dirname, '../../uploads');
 mkdirSync(MEDIA_UPLOAD_DIR, { recursive: true });
 
-const SIGN_SECRET = process.env.STAYS_UPLOAD_SECRET || 'stays-demo-upload-secret';
 const SIGN_TTL_MS = 15 * 60 * 1000;
 
 function signPayload(key: string, expires: number, userId: number): string {
-  return createHmac('sha256', SIGN_SECRET).update(`${key}:${expires}:${userId}`).digest('hex');
+  return createHmac('sha256', resolveStaysUploadSecret())
+    .update(`${key}:${expires}:${userId}`)
+    .digest('hex');
 }
 
 function verifySign(key: string, expires: number, userId: number, sig: string): boolean {
   if (!Number.isFinite(expires) || Date.now() > expires) return false;
+  if (typeof sig !== 'string' || sig.length === 0) return false;
   const expected = signPayload(key, expires, userId);
-  return expected === sig;
+  try {
+    const a = Buffer.from(expected, 'utf8');
+    const b = Buffer.from(sig, 'utf8');
+    if (a.length !== b.length) return false;
+    return timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
 }
 
 function extFromContentType(ct: string | undefined, filename?: string): string {

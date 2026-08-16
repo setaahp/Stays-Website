@@ -1,5 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { staysApi, setToken, getToken, type User } from '../api/client';
+import {
+  staysApi,
+  setAuthTokens,
+  clearAuthTokens,
+  getToken,
+  getRefreshToken,
+  hasAuthSession,
+  type User,
+} from '../api/client';
 import { STAYS_NOTIFICATIONS_CHANGED } from '../constants/events';
 
 export type ViewMode = 'guest' | 'host';
@@ -18,7 +26,7 @@ type AuthCtx = {
     username?: string;
     is_host?: boolean;
   }) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   refresh: () => Promise<void>;
   setViewMode: (mode: ViewMode) => Promise<void>;
 };
@@ -54,6 +62,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [viewMode, setViewModeState] = useState<ViewMode>('guest');
 
   const refresh = useCallback(async () => {
+    // Access token is memory-only; on reload we restore via refresh token if present.
+    if (!getToken() && getRefreshToken()) {
+      try {
+        const rotated = await staysApi.refreshSession();
+        setAuthTokens(rotated.access_token ?? rotated.token, rotated.refresh_token ?? null);
+      } catch {
+        clearAuthTokens();
+        setUser(null);
+        setViewModeState('guest');
+        return;
+      }
+    }
     if (!getToken()) {
       setUser(null);
       setViewModeState('guest');
@@ -64,7 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(res.user);
       setViewModeState((prev) => resolveViewMode(res.user, prev));
     } catch {
-      setToken(null);
+      clearAuthTokens();
       setUser(null);
       setViewModeState('guest');
     }
@@ -100,7 +120,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = async (loginId: string, password: string) => {
     const res = await staysApi.login({ login: loginId, password });
-    setToken(res.token);
+    setAuthTokens(res.access_token ?? res.token, res.refresh_token ?? null);
     await refresh();
   };
 
@@ -112,13 +132,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     is_host?: boolean;
   }) => {
     const res = await staysApi.register(data);
-    setToken(res.token);
+    setAuthTokens(res.access_token ?? res.token, res.refresh_token ?? null);
     await refresh();
     // is_host is granted only after first listing publish — never at signup.
   };
 
-  const logout = () => {
-    setToken(null);
+  const logout = async () => {
+    try {
+      if (hasAuthSession()) await staysApi.logout();
+    } catch {
+      /* still clear local session */
+    }
+    clearAuthTokens();
     setUser(null);
     setViewModeState('guest');
   };

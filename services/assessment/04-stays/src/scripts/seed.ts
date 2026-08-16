@@ -1,5 +1,6 @@
 import bcrypt from 'bcrypt';
 import { pool } from '../db.js';
+import { demoSandboxAllowed } from '../lib/demoSandbox.js';
 import { ensureBulkListings } from './seedListings.js';
 import { ensureExperienceServiceListings } from './seedExperiences.js';
 
@@ -30,7 +31,18 @@ async function ensureCuratedCatalog(hostId: number, label: string): Promise<void
   console.log(`[stays] ${label} — seeded curated catalog (${after} listings)`);
 }
 
+/**
+ * Seeds demo users/listings. Hard-gated: PAYMENT_MODE=demo AND NODE_ENV≠production.
+ * Never runs (and never prints stays-demo) in production.
+ */
 export async function seedDemoData(): Promise<void> {
+  if (!demoSandboxAllowed()) {
+    console.log(
+      '[stays] demo seed skipped — requires PAYMENT_MODE=demo and NODE_ENV≠production',
+    );
+    return;
+  }
+
   const testReset = await pool.query(
     `SELECT 1 FROM stays.users WHERE username = 'user_host_01' LIMIT 1`,
   );
@@ -87,5 +99,5 @@ export async function seedDemoData(): Promise<void> {
     console.log('[stays] curated catalog:', counts.rows);
   }
 
-  console.log('[stays] demo ready — password: stays-demo');
+  console.log('[stays] demo ready — password: stays-demo (sandbox only)');
 }

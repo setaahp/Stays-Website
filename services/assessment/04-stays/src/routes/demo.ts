@@ -1,8 +1,11 @@
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { DEMO_LISTING_TITLE_EXPORT } from '../scripts/seedDemoApproval.js';
+import { requireDemoSandbox } from '../middleware/requireDemoSandbox.js';
 
 const router = Router();
+
+router.use(requireDemoSandbox);
 
 /** Single demo path: guest request → host approval → guest payment */
 router.get('/guide', async (_req, res) => {

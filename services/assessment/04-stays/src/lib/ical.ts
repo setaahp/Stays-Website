@@ -3,6 +3,9 @@
  * Pulls VEVENT DTSTART/DTEND (DATE or DATETIME) into blocked night ISO list.
  */
 
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
+
 function pad(n: number) {
   return String(n).padStart(2, '0');
 }
@@ -111,7 +114,7 @@ export function buildListingIcal(opts: {
       `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${isoToIcalDate(b.check_in)}`,
       `DTEND;VALUE=DATE:${isoToIcalDate(b.check_out)}`,
-      `SUMMARY:${escapeIcalText(b.guest_name ? `Reserved — ${b.guest_name}` : `Reserved — ${opts.title}`)}`,
+      `SUMMARY:${escapeIcalText(`Reserved — ${opts.title}`)}`,
       'STATUS:CONFIRMED',
       'TRANSP:OPAQUE',
       'END:VEVENT',
@@ -151,11 +154,118 @@ function escapeIcalText(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
 }
 
+const ALLOWED_ICAL_PORTS = new Set([80, 443]);
+
+/** True for RFC1918 / loopback / link-local / ULA / CGNAT-ish ranges. */
+export function isBlockedIpAddress(ip: string): boolean {
+  const v = ip.trim().toLowerCase();
+  if (!v) return true;
+
+  if (v.includes(':')) {
+    if (v === '::1') return true;
+    if (v.startsWith('fe80:')) return true; // link-local
+    // Unique local fc00::/7
+    if (v.startsWith('fc') || v.startsWith('fd')) return true;
+    // IPv4-mapped ::ffff:a.b.c.d
+    const mapped = v.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+    if (mapped?.[1]) return isBlockedIpAddress(mapped[1]);
+    return false;
+  }
+
+  const parts = v.split('.').map((p) => Number(p));
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    return true;
+  }
+  const [a, b] = parts as [number, number, number, number];
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+  if (a === 198 && (b === 18 || b === 19)) return true; // benchmark
+  return false;
+}
+
+function hostnameLooksLocal(hostname: string): boolean {
+  const h = hostname.trim().toLowerCase().replace(/\.$/, '');
+  if (!h) return true;
+  if (h === 'localhost' || h === 'localhost.localdomain') return true;
+  if (h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) return true;
+  if (h.endsWith('.lan') || h.endsWith('.home') || h.endsWith('.corp')) return true;
+  if (h === 'metadata.google.internal') return true;
+  return false;
+}
+
+/**
+ * Validate host-supplied iCal URL before fetch (SSRF hardening).
+ * Only http(s), standard ports, public DNS resolutions.
+ */
+export async function assertSafeExternalIcalUrl(rawUrl: string): Promise<URL> {
+  let parsed: URL;
+  try {
+    parsed = new URL(String(rawUrl ?? '').trim());
+  } catch {
+    throw new Error('Invalid iCal URL');
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('iCal URL must use http or https');
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('iCal URL must not include credentials');
+  }
+
+  const port = parsed.port
+    ? Number(parsed.port)
+    : parsed.protocol === 'https:'
+      ? 443
+      : 80;
+  if (!ALLOWED_ICAL_PORTS.has(port)) {
+    throw new Error('iCal URL must use port 80 or 443');
+  }
+
+  const hostname = parsed.hostname;
+  if (hostnameLooksLocal(hostname)) {
+    throw new Error('iCal URL host is not allowed');
+  }
+
+  const literalIp = isIP(hostname);
+  if (literalIp) {
+    if (isBlockedIpAddress(hostname)) {
+      throw new Error('iCal URL resolves to a private or reserved address');
+    }
+    return parsed;
+  }
+
+  let records: Array<{ address: string; family: number }>;
+  try {
+    records = await lookup(hostname, { all: true, verbatim: true });
+  } catch {
+    throw new Error('iCal URL host could not be resolved');
+  }
+  if (!records.length) {
+    throw new Error('iCal URL host could not be resolved');
+  }
+  for (const rec of records) {
+    if (isBlockedIpAddress(rec.address)) {
+      throw new Error('iCal URL resolves to a private or reserved address');
+    }
+  }
+
+  return parsed;
+}
+
 export async function fetchExternalIcal(url: string): Promise<string> {
-  const res = await fetch(url, {
+  const safe = await assertSafeExternalIcalUrl(url);
+  const res = await fetch(safe.toString(), {
     headers: { Accept: 'text/calendar, text/plain, */*' },
     signal: AbortSignal.timeout(15_000),
+    redirect: 'error',
   });
   if (!res.ok) throw new Error(`iCal fetch failed (${res.status})`);
-  return res.text();
+  const text = await res.text();
+  if (text.length > 2_000_000) {
+    throw new Error('iCal response too large');
+  }
+  return text;
 }

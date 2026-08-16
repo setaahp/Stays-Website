@@ -24,6 +24,8 @@ export type User = {
   username?: string | null;
   full_name: string;
   is_host: boolean;
+  /** Server DB flag only — never inferred from email on the client. */
+  is_admin?: boolean;
   avatar_url?: string | null;
   email_verified?: boolean;
   phone_verified?: boolean;
@@ -97,6 +99,11 @@ export type Listing = {
     activity_preset?: string;
     activity_custom?: string;
     extra_notes?: string;
+    what_youll_do?: Array<{
+      title: string;
+      description: string;
+      photo_url?: string | null;
+    }>;
   };
   pricing_model?: string;
   service_area?: Record<string, unknown>;
@@ -147,6 +154,9 @@ export type Listing = {
     last_minute_pct?: number;
   } | null;
   require_verified_guest?: boolean;
+  check_in_time?: string | null;
+  check_out_time?: string | null;
+  access_instructions?: string | null;
   host_profile?: HostProfile | null;
 };
 
@@ -356,6 +366,13 @@ export type Booking = {
   paid_at?: string | null;
   /** Host Stripe Connect onboarding is complete and payouts can be received. */
   host_payouts_ready?: boolean;
+  /** Listing clock times (HH:MM) and guest access instructions. */
+  check_in_time?: string | null;
+  check_out_time?: string | null;
+  access_instructions?: string | null;
+  /** ISO instants for listing check-in / check-out (Asia/Tehran wall clock). */
+  check_in_at?: string | null;
+  check_out_at?: string | null;
 };
 
 export type HostPayout = {
@@ -475,6 +492,7 @@ export type Review = {
   reviewer_name?: string;
   reviewer_avatar_url?: string | null;
   reviewer_location?: string | null;
+  reviewer_member_since_year?: number | null;
   stay_nights?: number | null;
   stay_guests?: number | null;
   listing_title?: string;
@@ -563,18 +581,101 @@ export type CancelPreview = {
   was_pending?: boolean;
 };
 
-const TOKEN_KEY = 'stays_auth_token';
+const ACCESS_TOKEN_KEY_LEGACY = 'stays_auth_token';
+const REFRESH_TOKEN_KEY = 'stays_refresh_token';
+
+/**
+ * Access JWT — memory only (cleared on tab close). Not persisted to localStorage.
+ * Refresh JWT remains in localStorage (partial mitigation vs storing both; full httpOnly
+ * cookie migration is the proper long-term fix and needs backend Set-Cookie support).
+ */
+let accessTokenMemory: string | null = null;
+
+function scrubLegacyAccessTokenStorage() {
+  try {
+    localStorage.removeItem(ACCESS_TOKEN_KEY_LEGACY);
+  } catch {
+    /* ignore */
+  }
+}
 
 export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  return accessTokenMemory;
+}
+
+export function getRefreshToken(): string | null {
+  try {
+    return localStorage.getItem(REFRESH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export function setToken(token: string | null) {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+  accessTokenMemory = token;
+  scrubLegacyAccessTokenStorage();
 }
 
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
+export function setRefreshToken(token: string | null) {
+  try {
+    if (token) localStorage.setItem(REFRESH_TOKEN_KEY, token);
+    else localStorage.removeItem(REFRESH_TOKEN_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function setAuthTokens(access: string | null, refresh?: string | null) {
+  setToken(access);
+  if (refresh !== undefined) setRefreshToken(refresh);
+}
+
+export function clearAuthTokens() {
+  setToken(null);
+  setRefreshToken(null);
+}
+
+/** True if either an in-memory access token or a persisted refresh token exists. */
+export function hasAuthSession(): boolean {
+  return Boolean(getToken() || getRefreshToken());
+}
+
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function tryRefreshAccessToken(): Promise<boolean> {
+  const refresh = getRefreshToken();
+  if (!refresh) return false;
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    try {
+      const res = await fetch('/api/v1/stays/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refresh }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        token?: string;
+        access_token?: string;
+        refresh_token?: string;
+      };
+      if (!res.ok || !json.ok) {
+        clearAuthTokens();
+        return false;
+      }
+      const access = json.access_token ?? json.token ?? null;
+      setAuthTokens(access, json.refresh_token ?? refresh);
+      return Boolean(access);
+    } catch {
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
+}
+
+async function api<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
   const token = getToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -583,6 +684,10 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(path, { ...init, headers });
   const json = await res.json().catch(() => ({}));
+  if (res.status === 401 && !retried && !path.includes('/auth/login') && !path.includes('/auth/refresh') && !path.includes('/auth/register')) {
+    const ok = await tryRefreshAccessToken();
+    if (ok) return api<T>(path, init, true);
+  }
   if (!res.ok) {
     const err = new Error(json.error || res.statusText || 'Request failed') as Error & {
       expected_step?: string;
@@ -607,14 +712,44 @@ export const staysApi = {
     username?: string;
     is_host?: boolean;
   }) =>
-    api<{ ok: boolean; token: string; user: User }>('/api/v1/stays/auth/register', {
+    api<{
+      ok: boolean;
+      token: string;
+      access_token?: string;
+      refresh_token?: string;
+      expires_in?: number;
+      user: User;
+    }>('/api/v1/stays/auth/register', {
       method: 'POST',
       body: JSON.stringify(body),
     }),
   login: (body: { login: string; password: string }) =>
-    api<{ ok: boolean; token: string; user: User }>('/api/v1/stays/auth/login', {
+    api<{
+      ok: boolean;
+      token: string;
+      access_token?: string;
+      refresh_token?: string;
+      expires_in?: number;
+      user: User;
+    }>('/api/v1/stays/auth/login', {
       method: 'POST',
       body: JSON.stringify(body),
+    }),
+  logout: () =>
+    api<{ ok: boolean }>('/api/v1/stays/auth/logout', {
+      method: 'POST',
+      body: JSON.stringify({ refresh_token: getRefreshToken() }),
+    }),
+  refreshSession: () =>
+    api<{
+      ok: boolean;
+      token: string;
+      access_token?: string;
+      refresh_token?: string;
+      expires_in?: number;
+    }>('/api/v1/stays/auth/refresh', {
+      method: 'POST',
+      body: JSON.stringify({ refresh_token: getRefreshToken() }),
     }),
   me: () => api<{ ok: boolean; user: User }>('/api/v1/stays/auth/me'),
   updateProfile: (body: {
@@ -1034,18 +1169,6 @@ export const staysApi = {
     }),
   payBooking: (id: number) =>
     api<{ ok: boolean; data: Booking }>(`/api/v1/stays/bookings/${id}/pay`, { method: 'POST', body: '{}' }),
-  checkInBooking: (id: number) =>
-    api<{ ok: boolean; data: Booking }>(`/api/v1/stays/bookings/${id}/check-in`, {
-      method: 'POST',
-      body: '{}',
-    }),
-  checkOutBooking: (id: number) =>
-    api<{ ok: boolean; data: Booking }>(`/api/v1/stays/bookings/${id}/check-out`, {
-      method: 'POST',
-      body: '{}',
-    }),
-  completeBooking: (id: number) =>
-    api<{ ok: boolean; data: Booking }>(`/api/v1/stays/bookings/${id}/complete`, { method: 'POST', body: '{}' }),
   cancelPreview: (id: number) =>
     api<{ ok: boolean } & CancelPreview>(`/api/v1/stays/bookings/${id}/cancel/preview`, {
       method: 'POST',
@@ -1241,6 +1364,19 @@ export const staysApi = {
   ) =>
     api<{ ok: boolean; data: Listing }>(`/api/v1/stays/listings/${id}`, {
       method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  /** Partial listing update (same fields as PUT). Does not alter existing booking snapshots. */
+  patchListing: (
+    id: number,
+    body: Partial<Listing> & {
+      blocked_dates?: string[];
+      ical_blocked_dates?: string[];
+      price_overrides?: Record<string, number>;
+    },
+  ) =>
+    api<{ ok: boolean; data: Listing }>(`/api/v1/stays/listings/${id}`, {
+      method: 'PATCH',
       body: JSON.stringify(body),
     }),
   icalExportLink: (id: number) =>
