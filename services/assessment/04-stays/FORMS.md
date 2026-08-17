@@ -87,4 +87,4 @@ Legacy draft wizard (only with `draftId` / `demo` / `step`): `/host/new-listing`
 | `stays.messaging.reply.form.v1` | `/host/reservations` | reply |
 | `stays.guest.review.form.v1` | `/trips` | `POST /reviews` |
 | `stays.host.review.reply.form.v1` | `/host/reservations` | host reply |
-
+

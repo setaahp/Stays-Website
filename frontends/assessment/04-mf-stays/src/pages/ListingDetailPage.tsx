@@ -602,7 +602,7 @@ export function ListingDetailPage() {
               </section>
             )}
 
-            <ListingDescription text={listing.description} />
+            {isHome && <ListingDescription text={listing.description} />}
 
             {isExperience && <ExperienceWhatYoullDo listing={listing} />}
 
