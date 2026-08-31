@@ -3,6 +3,7 @@ import {
   resolveExperienceItinerary,
   type ExperienceItineraryStep,
 } from '../utils/experienceItinerary';
+import { ListingPhoto } from './ListingPhoto';
 
 type ListingLike = {
   description?: string | null;
@@ -45,7 +46,7 @@ export function ExperienceWhatYoullDo({ listing }: Props) {
               <h3 className="exp-what__title">{step.title}</h3>
               {step.description ? <p className="exp-what__desc">{step.description}</p> : null}
               {step.photo_url ? (
-                <img className="exp-what__photo" src={step.photo_url} alt="" loading="lazy" />
+                <ListingPhoto className="exp-what__photo" src={step.photo_url} alt="" loading="lazy" />
               ) : null}
             </div>
           </li>

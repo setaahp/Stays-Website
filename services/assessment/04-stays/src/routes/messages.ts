@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { pool } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { moderateMessage } from '../lib/bookingHelpers.js';
+import { canManageListing, LISTING_ROLE_MESSAGES } from '../lib/listingAuth.js';
 import { onGuestMessage, onHostMessageReply } from '../lib/processHooks.js';
 import { notifyNewMessage } from '../lib/notificationService.js';
 import {
@@ -351,7 +352,10 @@ router.post('/:listingId/reply', requireAuth, async (req, res) => {
     listingId,
   ]);
   const l = listing.rows[0];
-  if (!l || l.host_id !== req.authUser!.id) {
+  if (
+    !l ||
+    !(await canManageListing(listingId, req.authUser!.id, { role: LISTING_ROLE_MESSAGES }))
+  ) {
     return res.status(403).json({ ok: false, error: 'Forbidden' });
   }
   if (!guest_id || (!text && !attachment_url)) {

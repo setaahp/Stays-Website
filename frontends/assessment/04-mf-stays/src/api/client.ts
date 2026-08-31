@@ -1,3 +1,5 @@
+import { localizeApiError } from '../lib/errorMessages';
+
 export type StayQuote = {
   nights: number;
   subtotal: number;
@@ -152,6 +154,10 @@ export type Listing = {
     early_bird_pct?: number;
     last_minute_days?: number;
     last_minute_pct?: number;
+    group_3_pct?: number;
+    group_5_pct?: number;
+    limited_time_days?: number;
+    limited_time_pct?: number;
   } | null;
   require_verified_guest?: boolean;
   check_in_time?: string | null;
@@ -689,7 +695,9 @@ async function api<T>(path: string, init?: RequestInit, retried = false): Promis
     if (ok) return api<T>(path, init, true);
   }
   if (!res.ok) {
-    const err = new Error(json.error || res.statusText || 'Request failed') as Error & {
+    const rawMessage = json.error || res.statusText || 'Request failed';
+    const apiCode = typeof json.code === 'string' ? json.code : undefined;
+    const err = new Error(localizeApiError(rawMessage, apiCode)) as Error & {
       expected_step?: string;
       code?: string;
       status?: number;
@@ -916,6 +924,7 @@ export const staysApi = {
     offering_type?: string;
     latitude?: number | null;
     longitude?: number | null;
+    pricing_discounts?: Listing['pricing_discounts'];
   }) =>
     api<{ ok: boolean; data: Listing }>('/api/v1/stays/listings/draft', {
       method: 'POST',
@@ -1399,13 +1408,13 @@ export const staysApi = {
   signMediaUpload: (body?: { content_type?: string; filename?: string }) =>
     api<{
       ok: boolean;
-      data: { key: string; upload_url: string; file_url: string; expires_at: string };
+      data: { key: string; upload_url: string; file_url: string; expires_at: string; file_ready?: boolean };
     }>('/api/v1/stays/media/sign', {
       method: 'POST',
       body: JSON.stringify(body ?? { content_type: 'image/jpeg' }),
     }),
   uploadSignedMedia: (uploadUrl: string, data_url: string) =>
-    api<{ ok: boolean; data: { key: string; file_url: string } }>(uploadUrl, {
+    api<{ ok: boolean; data: { key: string; file_url: string; file_ready?: boolean } }>(uploadUrl, {
       method: 'PUT',
       body: JSON.stringify({ data_url }),
     }),

@@ -51,6 +51,20 @@ Starts API (`:4013`) and MF (`:3024`).
 
 From monorepo root: `npm run db:seed-fresh`
 
+## Local media uploads
+
+Host photos are stored on disk at **`services/assessment/04-stays/uploads`**. This is a normal folder next to the service (not temp). It survives API restarts and `tsx watch`. It is **gitignored**, so it does **not** travel with git clone or a new machine unless you copy the folder.
+
+`resetDb` / seed scripts do **not** delete this folder. If the folder is deleted while `listings.photos` still contain `/api/v1/stays/media/files/...` URLs, images 404 until re-uploaded.
+
+On API boot, a WARNING is logged when DB media URLs do not match files on disk.
+
+```powershell
+npm run media:orphans
+```
+
+Prints orphaned records (DB URL, file missing). Does not modify listings.
+
 ## Demo accounts
 
 Password for all: **`stays-demo`**

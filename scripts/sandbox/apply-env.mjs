@@ -4,6 +4,7 @@
  */
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { loadSandboxConfig, REPO_ROOT } from './lib.mjs';
 
 const cfg = loadSandboxConfig();
@@ -16,6 +17,9 @@ const sessionSecret = cfg.SANDBOX_SESSION_SECRET || 'sandbox-session-secret';
 const jwtSecret = cfg.SANDBOX_JWT_SECRET || 'sandbox-jwt-secret';
 const internalSecret = cfg.SANDBOX_INTERNAL_API_SECRET || 'sandbox-internal-secret';
 const flowSecret = cfg.SANDBOX_FLOW_RUNTIME_SECRET || 'sandbox-flow-runtime-secret';
+/** Stays refuses known placeholders — always generate unique local secrets. */
+const staysJwtSecret = randomBytes(32).toString('hex');
+const staysUploadSecret = randomBytes(32).toString('hex');
 
 const pgBase = `postgresql://${user}:${pass}@${host}:${port}`;
 
@@ -129,7 +133,10 @@ INTERNSHIP_REDIS_URL=redis://${host}:${redisPort}
     path: 'services/assessment/04-stays/.env',
     content: `STAYS_SERVICE_PORT=4013
 STAYS_DATABASE_URL=${pgBase}/stays_assessment
-STAYS_JWT_SECRET=stays-assessment-jwt-secret-change-me
+STAYS_JWT_SECRET=${staysJwtSecret}
+STAYS_UPLOAD_SECRET=${staysUploadSecret}
+NODE_ENV=development
+PAYMENT_MODE=demo
 FLOW_ORCHESTRATOR_DATABASE_URL=${pgBase}/flow_orchestrator
 FLOW_ORCHESTRATOR_WORKSPACE_KEY=ministry-of-education
 

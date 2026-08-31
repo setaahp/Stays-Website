@@ -1,15 +1,13 @@
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/LocaleContext';
 import { IconHome, IconServices, IconSparkles, IconX } from '../design-system/icons';
-import { BecomeStayHost } from '../becomeHost/BecomeStayHost';
-import { BecomeExperienceHost } from '../becomeHost/BecomeExperienceHost';
-import { BecomeServiceHost } from '../becomeHost/BecomeServiceHost';
 import { BhIconSlot } from '../becomeHost/shared';
 import { BhStaggerGrid, BH_MORPH, useBhTransition } from '../becomeHost/motion';
 import { HostListingWizard } from './HostListingWizard';
+import { BECOME_HOST_ENTRY, createFlowId, experienceFlowPath, serviceFlowPath, WizardResumeBanner } from '../components/becomeHost';
 
 function HostGate({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -44,8 +42,6 @@ export function BecomeHostChooser() {
     document.body.classList.add('become-host-chooser-lock');
     return () => {
       document.body.classList.remove('become-host-chooser-lock');
-      // Do not remove become-host-open here — child flows still need it while this
-      // route exits under AnimatePresence. Shell / flow mounts own that class.
     };
   }, []);
 
@@ -53,6 +49,42 @@ export function BecomeHostChooser() {
     if (window.history.length > 1) navigate(-1);
     else navigate('/');
   };
+
+  function startStay() {
+    navigate(BECOME_HOST_ENTRY);
+  }
+
+  function startExperience() {
+    navigate(experienceFlowPath(createFlowId(), 'category'));
+  }
+
+  function startService() {
+    navigate(serviceFlowPath(createFlowId(), 'category'));
+  }
+
+  const options = [
+    {
+      key: 'home',
+      icon: IconHome,
+      title: m.nav.newHome,
+      subtitle: 'ثبت اقامتگاه در چند گام ساده',
+      onClick: startStay,
+    },
+    {
+      key: 'experience',
+      icon: IconSparkles,
+      title: m.nav.newExperience,
+      subtitle: 'ایجاد تجربه برای مهمان‌ها',
+      onClick: startExperience,
+    },
+    {
+      key: 'service',
+      icon: IconServices,
+      title: m.nav.newService,
+      subtitle: 'ارائه سرویس به مهمان‌ها',
+      onClick: startService,
+    },
+  ] as const;
 
   return (
     <HostGate>
@@ -75,35 +107,65 @@ export function BecomeHostChooser() {
             {m.nav.becomeHost}
           </h1>
           <p className="bh-chooser__lead">{m.becomeHost.modalBody}</p>
-          <BhStaggerGrid className="bh-chooser__grid bh-chooser__grid--3">
-            <motion.div whileHover={{ y: -3, scale: 1.01 }} whileTap={{ scale: 0.985 }} transition={transition}>
-              <Link to="/host/become/stay" className="bh-chooser__card">
-                <BhIconSlot className="bh-chooser__card-icon">
-                  <IconHome size={16} />
-                </BhIconSlot>
-                <strong>{m.nav.newHome}</strong>
-                <span>ثبت اقامتگاه در چند گام ساده</span>
-              </Link>
-            </motion.div>
-            <motion.div whileHover={{ y: -3, scale: 1.01 }} whileTap={{ scale: 0.985 }} transition={transition}>
-              <Link to="/host/become/experience" className="bh-chooser__card">
-                <BhIconSlot className="bh-chooser__card-icon">
-                  <IconSparkles size={16} />
-                </BhIconSlot>
-                <strong>{m.nav.newExperience}</strong>
-                <span>ایجاد تجربه برای مهمان‌ها</span>
-              </Link>
-            </motion.div>
-            <motion.div whileHover={{ y: -3, scale: 1.01 }} whileTap={{ scale: 0.985 }} transition={transition}>
-              <Link to="/host/become/service" className="bh-chooser__card">
-                <BhIconSlot className="bh-chooser__card-icon">
-                  <IconServices size={16} />
-                </BhIconSlot>
-                <strong>{m.nav.newService}</strong>
-                <span>ارائه سرویس به مهمان‌ها</span>
-              </Link>
-            </motion.div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 16 }}>
+            <WizardResumeBanner flow="stay" />
+            <WizardResumeBanner flow="experience" />
+            <WizardResumeBanner flow="service" />
+          </div>
+          <BhStaggerGrid className="bh-chooser__grid bh-chooser__grid--3 bh-chooser__grid--match-host-type">
+            {options.map(opt => {
+              const Icon = opt.icon;
+              return (
+                <motion.div
+                  key={opt.key}
+                  whileHover={{ y: -3, scale: 1.01 }}
+                  whileTap={{ scale: 0.985 }}
+                  transition={transition}
+                >
+                  <button
+                    type="button"
+                    className="bh-chooser__card bh-chooser__card--lg"
+                    onClick={opt.onClick}
+                  >
+                    <BhIconSlot className="bh-chooser__card-icon">
+                      <Icon size={16} />
+                    </BhIconSlot>
+                    <strong>{opt.title}</strong>
+                    <span>{opt.subtitle}</span>
+                  </button>
+                </motion.div>
+              );
+            })}
           </BhStaggerGrid>
+          <style>{`
+            .bh-chooser-popup:has(.bh-chooser__card--lg) {
+              width: min(960px, 100%);
+              max-height: min(92vh, 780px);
+            }
+            .bh-chooser__grid--match-host-type {
+              gap: 24px !important;
+            }
+            @media (min-width: 640px) {
+              .bh-chooser__grid--match-host-type.bh-chooser__grid--3 {
+                grid-template-columns: 1fr 1fr 1fr;
+              }
+            }
+            .bh-chooser__card--lg {
+              box-sizing: border-box;
+              width: 100%;
+              height: auto !important;
+              min-height: 0 !important;
+              padding: 28px 24px !important;
+              gap: 12px !important;
+              border-radius: 16px !important;
+              justify-content: center;
+              align-items: center;
+              font: inherit;
+              cursor: pointer;
+              appearance: none;
+              -webkit-appearance: none;
+            }
+          `}</style>
         </motion.div>
       </div>
     </HostGate>
@@ -113,30 +175,6 @@ export function BecomeHostChooser() {
 /** @deprecated use BecomeHostChooser — kept for older imports */
 export function BecomeHostPage() {
   return <BecomeHostChooser />;
-}
-
-export function BecomeStayHostPage() {
-  return (
-    <HostGate>
-      <BecomeStayHost />
-    </HostGate>
-  );
-}
-
-export function BecomeExperienceHostPage() {
-  return (
-    <HostGate>
-      <BecomeExperienceHost />
-    </HostGate>
-  );
-}
-
-export function BecomeServiceHostPage() {
-  return (
-    <HostGate>
-      <BecomeServiceHost />
-    </HostGate>
-  );
 }
 
 /** Legacy wizard only when draft/demo/step query is present; otherwise redirect to become-host. */
@@ -151,5 +189,5 @@ export function HostNewListingPage() {
       </HostGate>
     );
   }
-  return <Navigate to="/host/become" replace />;
+  return <Navigate to={BECOME_HOST_ENTRY} replace />;
 }

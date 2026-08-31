@@ -94,7 +94,11 @@ async function uploadAvatar(file: File): Promise<string> {
     filename: file.name || 'avatar.jpg',
   });
   const put = await staysApi.uploadSignedMedia(signed.data.upload_url, dataUrl);
-  return put.data.file_url || signed.data.file_url;
+  const fileUrl = put.data?.file_url;
+  if (!put.ok || !fileUrl) {
+    throw new Error('آپلود تصویر ممکن نشد.');
+  }
+  return fileUrl;
 }
 
 type EditTarget =

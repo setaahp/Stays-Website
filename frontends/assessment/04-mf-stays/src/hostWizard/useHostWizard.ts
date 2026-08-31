@@ -561,12 +561,15 @@ export function useHostWizard(userId: number | undefined) {
         setForm(nextForm);
         persistLocal(nextForm, step, workflowId, draftId);
       }
-      await staysApi.workflowSync(workflowId, { step, data: formToStepPayload(nextForm) });
-      const completed = await staysApi.workflowComplete(workflowId);
-      const listingId = completed.data.listing_id;
-      if (nextForm.offering_type === 'experience') {
-        await ensureExperienceSession(listingId, nextForm);
+      const syncRes = await staysApi.workflowSync(workflowId, {
+        step,
+        data: formToStepPayload(nextForm),
+      });
+      const listingIdBeforeComplete = draftId ?? syncRes.data.listing_id ?? null;
+      if (nextForm.offering_type === 'experience' && listingIdBeforeComplete) {
+        await ensureExperienceSession(listingIdBeforeComplete, nextForm);
       }
+      await staysApi.workflowComplete(workflowId);
       clearWizardState();
       // Pick up is_host=true from completeWorkflow so RequireHost does not lock out.
       await refresh();

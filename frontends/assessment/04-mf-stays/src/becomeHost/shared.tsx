@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import {
@@ -14,6 +14,35 @@ import { BH_QUICK, useBhTransition } from './motion';
 import type { ComponentType } from 'react';
 
 export type IconComp = ComponentType<IconProps>;
+
+/** Sync lock + pending UI so a second click cannot start another publish. */
+export function usePublishGuard() {
+  const [publishing, setPublishing] = useState(false);
+  const lockRef = useRef(false);
+
+  const runPublish = useCallback(async (fn: () => Promise<void>) => {
+    if (lockRef.current) return;
+    lockRef.current = true;
+    setPublishing(true);
+    try {
+      await fn();
+    } finally {
+      lockRef.current = false;
+      setPublishing(false);
+    }
+  }, []);
+
+  return { publishing, runPublish };
+}
+
+export function BhStepError({ children }: { children: ReactNode }) {
+  if (!children) return null;
+  return (
+    <p className="bh-field__error" role="alert" style={{ marginTop: 12, textAlign: 'center' }}>
+      {children}
+    </p>
+  );
+}
 
 /** RTL price field: تومان on the right, value right-aligned, steppers flush left. */
 export function BhPriceInput({

@@ -1,7 +1,7 @@
 import { pool } from '../db.js';
 
-const TARGET_EXPERIENCE_COUNT = 2;
-const TARGET_SERVICE_COUNT = 2;
+const TARGET_EXPERIENCE_COUNT = 3;
+const TARGET_SERVICE_COUNT = 3;
 
 type ExperienceSeed = {
   title: string;
@@ -121,6 +121,44 @@ const CURATED_EXPERIENCES: ExperienceSeed[] = [
       ],
     },
   },
+  {
+    title: 'پیاده‌روی غروب در داربند',
+    description:
+      'مسیر کوهستانی ملایم با چشم‌انداز شهر و غروب. راهنمای محلی، چای و عکس‌برداری در ایستگاه‌های منظره.',
+    city: 'تهران',
+    country: 'ایران',
+    address: 'ورودی دارband، تهران',
+    price: 32,
+    max_guests: 10,
+    duration_minutes: 120,
+    photos: [
+      'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1478131143081-80f7f84ca84d?auto=format&fit=crop&w=1200&q=80',
+    ],
+    instant_book: true,
+    offering_profile: {
+      category: 'outdoor',
+      activity_preset: 'mountain_hike',
+      activity_custom: '',
+      extra_notes: 'کفش مناسب پیاده‌روی بپوشید. آب و میان‌وعده همراه داشته باشید.',
+      what_youll_do: [
+        {
+          title: 'ملاقات در ورودی',
+          description: 'با راهنما آشنا می‌شوید و مسیر و ایمنی را مرور می‌کنید.',
+        },
+        {
+          title: 'پیاده‌روی در مسیر کوه',
+          description: 'مسیر ملایم با توقف برای عکس و استراحت کوتاه.',
+        },
+        {
+          title: 'غروب و چای',
+          description: 'در ایستگاه منظره غروب را تماشا می‌کنید و چای محلی می‌نوشید.',
+        },
+      ],
+    },
+  },
 ];
 
 const CURATED_SERVICES: ServiceSeed[] = [
@@ -176,6 +214,33 @@ const CURATED_SERVICES: ServiceSeed[] = [
       activity_preset: '1br_clean',
       activity_custom: '',
       extra_notes: 'زمان تقریبی ۲ تا ۴ ساعت بسته به متراژ.',
+    },
+  },
+  {
+    title: 'ماساژ آرامش‌بخش در منزل',
+    description: 'ماساژ حرفه‌ای با روغن‌های گیاهی در محل اقامت شما. مناسب رفع خستگی سفر.',
+    city: 'شیراز',
+    country: 'ایران',
+    address: 'مرکز شهر، شیراز',
+    price: 65,
+    max_guests: 2,
+    photos: [
+      'https://images.unsplash.com/photo-1544161515-4ab6ce6db874?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1519823551278-64fa8a0a8d85?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1600334089648-b0d9d2788eb2?auto=format&fit=crop&w=1200&q=80',
+      'https://images.unsplash.com/photo-1596178065880-2315535110b4?auto=format&fit=crop&w=1200&q=80',
+    ],
+    instant_book: true,
+    service_area: { type: 'cities', cities: ['شیراز'] },
+    service_types: [
+      { id: '60m', label: 'ماساژ ۶۰ دقیقه', price: 65 },
+      { id: '90m', label: 'ماساژ ۹۰ دقیقه', price: 95 },
+    ],
+    offering_profile: {
+      category: 'massage',
+      activity_preset: 'relaxation',
+      activity_custom: '',
+      extra_notes: 'تخت ماساژ قابل حمل همراه است. حمام قبل از جلسه توصیه می‌شود.',
     },
   },
 ];

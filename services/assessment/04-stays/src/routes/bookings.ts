@@ -43,6 +43,10 @@ import {
 import { isServiceAvailable, serviceAreaMessage } from '../lib/serviceArea.js';
 import { checkGuestMayBook } from '../lib/guestVerification.js';
 import {
+  applySessionBookingDiscounts,
+  parsePricingDiscountsJson,
+} from '../lib/pricingDiscounts.js';
+import {
   hasSoftLockConflict,
   releaseSoftLock,
   SOFT_LOCK_MINUTES,
@@ -354,7 +358,15 @@ router.post('/', requireAuth, async (req, res) => {
     endDate.setDate(endDate.getDate() + 1);
     const checkOut = endDate.toISOString().slice(0, 10);
     const perPerson = l.price_per_night;
-    const subtotal = perPerson * guestCount;
+    const grossSubtotal = perPerson * guestCount;
+    const discounted = applySessionBookingDiscounts({
+      grossSubtotal,
+      guestCount,
+      sessionStartIso: String(s.starts_at),
+      listingCreatedAt: l.created_at,
+      discounts: parsePricingDiscountsJson(l.pricing_discounts) ?? {},
+    });
+    const subtotal = discounted.subtotal;
     const serviceFee = Math.round(subtotal * 0.12);
     const total = subtotal + serviceFee;
     const qrToken = randomBytes(16).toString('hex');
@@ -461,8 +473,6 @@ router.post('/', requireAuth, async (req, res) => {
       (t: { id?: string }) => String(t.id) === String(service_type),
     ) as { price?: number } | undefined;
     const basePrice = pkg?.price != null ? Number(pkg.price) : l.price_per_night;
-    const serviceFee = Math.round(basePrice * 0.12);
-    const total = basePrice + serviceFee;
 
     const client = await pool.connect();
     try {
@@ -480,6 +490,17 @@ router.post('/', requireAuth, async (req, res) => {
         await client.query('ROLLBACK');
         return res.status(409).json({ ok: false, error: 'This time slot is already booked' });
       }
+
+      const discounted = applySessionBookingDiscounts({
+        grossSubtotal: basePrice,
+        guestCount,
+        sessionStartIso: String(s.starts_at),
+        listingCreatedAt: l.created_at,
+        discounts: parsePricingDiscountsJson(l.pricing_discounts) ?? {},
+      });
+      const subtotal = discounted.subtotal;
+      const serviceFee = Math.round(subtotal * 0.12);
+      const total = subtotal + serviceFee;
 
       const startDate = new Date(s.starts_at).toISOString().slice(0, 10);
       const endDate = new Date(s.ends_at);

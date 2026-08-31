@@ -8,6 +8,7 @@ import {
 } from '../constants';
 import { amenityLabel } from '../../components/AmenityIcon';
 import { buildDescription } from '../validation';
+import { ListingPhoto } from '../../components/ListingPhoto';
 
 type Props = {
   form: HostWizardForm;
@@ -39,7 +40,7 @@ export function ReviewStep({ form }: Props) {
     <div className="host-wizard-review">
       <article className="host-wizard-review__card">
         <div className="host-wizard-review__photo">
-          {cover ? <img src={cover} alt="" /> : <div className="host-wizard-review__photo-empty">بدون عکس</div>}
+          {cover ? <ListingPhoto src={cover} alt="" /> : <div className="host-wizard-review__photo-empty">بدون عکس</div>}
           {envLabel ? <span className="host-wizard-review__badge host-wizard-review__badge--env">{envLabel}</span> : null}
         </div>
         <div className="host-wizard-review__card-body">
@@ -99,7 +100,7 @@ export function ReviewStep({ form }: Props) {
             <h3>گالری ({form.photos.length.toLocaleString('fa-IR')} عکس)</h3>
             <div className="host-wizard-review__gallery">
               {form.photos.slice(0, 6).map((url, i) => (
-                <img key={`${i}-${url.slice(0, 24)}`} src={url} alt="" />
+                <ListingPhoto key={`${i}-${url.slice(0, 24)}`} src={url} alt="" />
               ))}
             </div>
           </>

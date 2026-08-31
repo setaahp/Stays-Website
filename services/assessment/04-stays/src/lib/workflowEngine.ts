@@ -23,6 +23,7 @@ import {
   WorkflowValidationError,
   type WizardFormData,
 } from './workflowValidation.js';
+import { assertListingPublishReady, PublishGateError } from './publishGates.js';
 import {
   awaitFlowMonitorSync,
   mapWorkflowStepToFlowNode,
@@ -504,6 +505,22 @@ export async function completeWorkflow(
 
   if (!session.listing_id) {
     throw new WorkflowValidationError('No draft listing linked to workflow', 'INVALID_STEP');
+  }
+
+  const listingRow = await pool.query(
+    'SELECT * FROM stays.listings WHERE id = $1 AND host_id = $2',
+    [session.listing_id, userId],
+  );
+  const listing = listingRow.rows[0];
+  if (!listing) {
+    throw new WorkflowValidationError('No draft listing linked to workflow', 'INVALID_STEP');
+  }
+
+  try {
+    await assertListingPublishReady(listing);
+  } catch (e) {
+    if (e instanceof PublishGateError) throw e;
+    throw e;
   }
 
   await pool.query(

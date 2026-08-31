@@ -1,6 +1,7 @@
 import './bootstrap.js';
 import cors from 'cors';
 import express from 'express';
+import helmet from 'helmet';
 import { ensureDatabaseReady, pool } from './db.js';
 import { seedDemoData } from './scripts/seed.js';
 import authRouter from './routes/auth.js';
@@ -21,12 +22,26 @@ import hostStripeRouter from './routes/hostStripe.js';
 import zarinpalPaymentsRouter from './routes/zarinpalPayments.js';
 import devRouter from './routes/dev.js';
 import { isFlowMonitorSyncEnabled } from './lib/flowOrchestratorSync.js';
-import { demoSandboxAllowed } from './lib/demoSandbox.js';
+import { demoSandboxAllowed, isProductionNodeEnv } from './lib/demoSandbox.js';
 import { resolveStaysCorsOrigins, staysCorsOriginDelegate } from './lib/corsOrigins.js';
 
 const app = express();
 const PORT = Number(process.env.STAYS_SERVICE_PORT || 4013);
 const API = '/api/v1/stays';
+
+/**
+ * When behind a reverse proxy / load balancer, set STAYS_TRUST_PROXY=1 (or hop count)
+ * so req.ip (and rate limits) use the real client address from X-Forwarded-For.
+ * Leave unset locally to avoid forged X-Forwarded-For spoofing.
+ */
+{
+  const raw = String(process.env.STAYS_TRUST_PROXY ?? '').trim().toLowerCase();
+  if (raw === '1' || raw === 'true') {
+    app.set('trust proxy', 1);
+  } else if (/^\d+$/.test(raw)) {
+    app.set('trust proxy', Number(raw));
+  }
+}
 
 const apiIndex: Record<string, unknown> = {
   ok: true,
@@ -46,6 +61,47 @@ if (demoSandboxAllowed()) {
 }
 
 const corsOrigins = resolveStaysCorsOrigins();
+
+/**
+ * Security headers (helmet defaults keep X-Frame-Options, X-Content-Type-Options,
+ * Referrer-Policy). CORP is cross-origin so mf-stays (:3024) can load media from this API (:4013).
+ * CSP allowlists match FE externals: Vazirmatn fonts, OSM/Carto tiles, Mapbox geocoding, Unsplash.
+ */
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    contentSecurityPolicy: {
+      useDefaults: true,
+      directives: {
+        'default-src': ["'self'"],
+        'base-uri': ["'self'"],
+        'object-src': ["'none'"],
+        'frame-ancestors': ["'self'"],
+        'form-action': ["'self'"],
+        'script-src': ["'self'"],
+        'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        'font-src': ["'self'", 'https://fonts.gstatic.com', 'data:'],
+        'img-src': [
+          "'self'",
+          'data:',
+          'blob:',
+          'https://images.unsplash.com',
+          'https://*.tile.openstreetmap.org',
+          'https://*.basemaps.cartocdn.com',
+        ],
+        'connect-src': [
+          "'self'",
+          ...corsOrigins,
+          'https://api.mapbox.com',
+          'https://events.mapbox.com',
+        ],
+        // Local HTTP / sandbox must not force HTTPS upgrades
+        'upgrade-insecure-requests': null,
+      },
+    },
+  }),
+);
+
 app.use(
   cors({
     origin: staysCorsOriginDelegate,
@@ -63,7 +119,8 @@ app.post(
   },
 );
 
-app.use(express.json({ limit: '4mb' }));
+/** JSON body limit raised for media data_url uploads (up to ~10MB binary ≈ 14MB base64). */
+app.use(express.json({ limit: '15mb' }));
 
 app.get('/health', async (_req, res) => {
   try {
@@ -91,7 +148,10 @@ app.use(`${API}/messages`, messagesRouter);
 app.use(`${API}/hosts`, hostsRouter);
 app.use(`${API}/workflows`, workflowsRouter);
 app.use(`${API}/notifications`, notificationsRouter);
-app.use(`${API}/demo`, demoRouter);
+// Demo/debug HTTP surfaces — never mount under NODE_ENV=production
+if (!isProductionNodeEnv()) {
+  app.use(`${API}/demo`, demoRouter);
+}
 app.use(`${API}/extras`, extrasRouter);
 app.use(`${API}/media`, mediaRouter);
 app.use(`${API}/preapprovals`, preapprovalsRouter);
@@ -110,6 +170,8 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
 async function start() {
   await ensureDatabaseReady();
   await seedDemoData();
+  const { warnIfMediaStoreMismatched } = await import('./lib/mediaStore.js');
+  await warnIfMediaStoreMismatched(pool);
   const { processBookingTimeouts, processStayLifecycleSweep } = await import('./bookingEngine/actions.js');
   const { processMessageReminders } = await import('./lib/messageService.js');
   const { processReviewReveals, processStayCompletionForReviews } = await import('./lib/reviewService.js');
@@ -181,12 +243,10 @@ async function start() {
     console.log(`  CORS allowlist (${corsOrigins.length}): ${corsOrigins.join(', ') || '(empty — browser Origins rejected)'}`);
     console.log('  Booking FSM timeout sweep: every 60s');
     console.log('  iCal import sync: every 1h');
-    // DEBUG: remove after Stripe env diagnosis
-    const sk = process.env.STRIPE_SECRET_KEY?.trim();
-    const wh = process.env.STRIPE_WEBHOOK_SECRET?.trim();
-    console.log(
-      `[stripe debug] cwd=${process.cwd()} STRIPE_SECRET_KEY=${sk ? `set (${sk.slice(0, 7)}…${sk.slice(-4)}, len=${sk.length})` : 'MISSING'} STRIPE_WEBHOOK_SECRET=${wh ? `set (whsec_…, len=${wh.length})` : 'MISSING'}`,
-    );
+    const stripeKeyConfigured = Boolean(process.env.STRIPE_SECRET_KEY?.trim());
+    const stripeWebhookConfigured = Boolean(process.env.STRIPE_WEBHOOK_SECRET?.trim());
+    console.log(`  STRIPE_SECRET_KEY: ${stripeKeyConfigured ? 'configured' : 'MISSING'}`);
+    console.log(`  STRIPE_WEBHOOK_SECRET: ${stripeWebhookConfigured ? 'configured' : 'MISSING'}`);
     if (isFlowMonitorSyncEnabled()) {
       console.log('  Flow monitor sync: ON → instances in workspace (http://localhost:3020/workflow/)');
     } else {

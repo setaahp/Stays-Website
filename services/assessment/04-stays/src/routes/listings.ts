@@ -25,6 +25,7 @@ import { recordListingView, normalizeBookingSource } from '../lib/hostAnalytics.
 import { fetchPriceHistogram } from '../lib/priceHistogram.js';
 import { buildListingSearchWhere, listingSearchOrderBy, parseListingSearchQuery } from '../lib/listingSearchFilters.js';
 import { quoteStayListing, BookingEngineError } from '../bookingEngine/index.js';
+import { assertListingPublishReady, PublishGateError } from '../lib/publishGates.js';
 import {
   DEFAULT_CHECK_IN_TIME,
   DEFAULT_CHECK_OUT_TIME,
@@ -36,6 +37,11 @@ import {
   canManageListing,
   ensureOwnerMembership,
   isListingOwner,
+  LISTING_ROLE_CALENDAR,
+  LISTING_ROLE_MESSAGES,
+  LISTING_ROLE_OWNER,
+  LISTING_ROLE_VIEW,
+  requiredRolesForListingPatch,
 } from '../lib/listingAuth.js';
 import {
   listingCalendarCompat,
@@ -59,6 +65,8 @@ function mapListing(row: Record<string, unknown>, extras: Record<string, unknown
     description: row.description,
     property_type: row.property_type,
     room_type: row.room_type,
+    privacy_type: row.privacy_type ?? null,
+    metadata: row.metadata ?? {},
     city: row.city,
     country: row.country,
     address: row.address,
@@ -364,26 +372,48 @@ router.post('/:id/sessions', requireAuth, async (req, res) => {
     return res.status(400).json({ ok: false, error: 'starts_at and ends_at required' });
   }
   const owner = await pool.query(
-    `SELECT id, offering_type, max_guests FROM stays.listings WHERE id = $1 AND host_id = $2`,
-    [listingId, req.authUser!.id],
+    `SELECT id, offering_type, max_guests, host_id FROM stays.listings WHERE id = $1`,
+    [listingId],
   );
   const l = owner.rows[0];
   if (!l) return res.status(404).json({ ok: false, error: 'Listing not found' });
-  if (l.offering_type !== 'experience') {
-    return res.status(400).json({ ok: false, error: 'Sessions only for experience listings' });
+  if (!(await canManageListing(listingId, req.authUser!.id, { role: LISTING_ROLE_CALENDAR }))) {
+    return res.status(403).json({ ok: false, error: 'Forbidden' });
   }
-  const cap = capacity ?? l.max_guests ?? 8;
-  const row = await pool.query(
-    `INSERT INTO stays.listing_sessions (listing_id, starts_at, ends_at, capacity, label)
-     VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-    [listingId, starts_at, ends_at, cap, label ?? 'Session'],
-  );
-  return res.status(201).json({ ok: true, data: row.rows[0] });
+  const offeringType = String(l.offering_type ?? '');
+  if (offeringType !== 'experience' && offeringType !== 'service') {
+    return res.status(400).json({ ok: false, error: 'Sessions only for experience or service listings' });
+  }
+  // Services book one guest party per slot; experiences use listing max_guests.
+  const cap =
+    offeringType === 'service'
+      ? Math.max(1, Number(capacity) || 1)
+      : capacity ?? l.max_guests ?? 8;
+  try {
+    const row = await pool.query(
+      `INSERT INTO stays.listing_sessions (listing_id, starts_at, ends_at, capacity, label)
+       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+      [listingId, starts_at, ends_at, cap, label ?? 'Session'],
+    );
+    return res.status(201).json({ ok: true, data: row.rows[0] });
+  } catch (err: unknown) {
+    const code = err && typeof err === 'object' && 'code' in err ? String((err as { code: string }).code) : '';
+    if (code === '23505') {
+      return res.status(409).json({ ok: false, error: 'duplicate session time' });
+    }
+    throw err;
+  }
 });
 
 router.post('/draft', requireAuth, async (req, res) => {
   const b = req.body as Record<string, unknown>;
   const draftId = b.id != null ? Number(b.id) : null;
+  const discountsPatch =
+    'pricing_discounts' in b
+      ? b.pricing_discounts == null
+        ? null
+        : parsePricingDiscountsJson(b.pricing_discounts) ?? {}
+      : undefined;
   if (draftId) {
     const owner = await pool.query(
       'SELECT host_id FROM stays.listings WHERE id = $1 AND listing_status = $2',
@@ -392,7 +422,7 @@ router.post('/draft', requireAuth, async (req, res) => {
     if (!owner.rows[0] || owner.rows[0].host_id !== req.authUser!.id) {
       return res.status(403).json({ ok: false, error: 'Forbidden' });
     }
-    const row = await pool.query(
+  const row = await pool.query(
       `UPDATE stays.listings SET
         title = COALESCE($2, title), description = COALESCE($3, description),
         property_type = COALESCE($4, property_type), room_type = COALESCE($5, room_type),
@@ -411,6 +441,9 @@ router.post('/draft', requireAuth, async (req, res) => {
         service_area = COALESCE($25::jsonb, service_area),
         service_types = COALESCE($26::jsonb, service_types),
         duration_minutes = COALESCE($27, duration_minutes),
+        privacy_type = COALESCE($28, privacy_type),
+        metadata = COALESCE($29::jsonb, metadata),
+        pricing_discounts = CASE WHEN $30::boolean THEN $31::jsonb ELSE pricing_discounts END,
         updated_at = NOW()
       WHERE id = $1 RETURNING *`,
       [
@@ -441,6 +474,10 @@ router.post('/draft', requireAuth, async (req, res) => {
         b.service_area != null ? JSON.stringify(b.service_area) : null,
         b.service_types != null ? JSON.stringify(b.service_types) : null,
         b.duration_minutes != null ? Number(b.duration_minutes) : null,
+        b.privacy_type ?? null,
+        b.metadata != null ? JSON.stringify(b.metadata) : null,
+        discountsPatch !== undefined,
+        discountsPatch != null ? JSON.stringify(discountsPatch) : null,
       ],
     );
     if (b.blocked_dates != null) {
@@ -455,8 +492,8 @@ router.post('/draft', requireAuth, async (req, res) => {
       latitude, longitude, price_per_night, cleaning_fee, max_guests, bedrooms, beds, baths,
       amenities, photos, listing_status, is_active, instant_book, cancellation_policy,
       available_from, offering_type, offering_profile, pricing_model,
-      service_area, service_types, duration_minutes
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::jsonb,'draft',false,$19,$20,$21::date,$22,$23::jsonb,$24,$25::jsonb,$26::jsonb,$27)
+      service_area, service_types, duration_minutes, privacy_type, metadata, pricing_discounts
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::jsonb,'draft',false,$19,$20,$21::date,$22,$23::jsonb,$24,$25::jsonb,$26::jsonb,$27,$28,$29::jsonb,$30::jsonb)
     RETURNING *`,
     [
       req.authUser!.id,
@@ -486,6 +523,9 @@ router.post('/draft', requireAuth, async (req, res) => {
       JSON.stringify(b.service_area ?? {}),
       JSON.stringify(b.service_types ?? []),
       b.duration_minutes != null ? Number(b.duration_minutes) : null,
+      b.privacy_type ?? null,
+      JSON.stringify(b.metadata ?? {}),
+      JSON.stringify(discountsPatch ?? {}),
     ],
   );
   const created = row.rows[0];
@@ -577,7 +617,8 @@ router.get('/:id/availability', optionalAuth, async (req, res) => {
   const hostId = Number(listing.rows[0].host_id);
   const isHost =
     viewerId != null &&
-    (viewerId === hostId || (await canManageListing(id, viewerId)));
+    (viewerId === hostId ||
+      (await canManageListing(id, viewerId, { role: LISTING_ROLE_CALENDAR })));
   const status = String(listing.rows[0].listing_status ?? 'published');
   const active = listing.rows[0].is_active !== false;
   if ((!active || status !== 'published') && !isHost) {
@@ -754,7 +795,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
   const isOwner =
     req.authUser != null &&
     (Number(listing.host_id) === req.authUser.id ||
-      (await canManageListing(id, req.authUser.id)));
+      (await canManageListing(id, req.authUser.id, { role: LISTING_ROLE_VIEW })));
   // Public surface: only published + active. Host may still open own listing.
   if ((!active || status !== 'published') && !isOwner) {
     return res.status(404).json({ ok: false, error: 'Listing not found' });
@@ -849,7 +890,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
     ok: true,
     data: await (async () => {
       const extras = { is_wishlisted, host_profile: hostProfile };
-      if (req.authUser && (await canManageListing(id, req.authUser.id))) {
+      if (req.authUser && (await canManageListing(id, req.authUser.id, { role: LISTING_ROLE_VIEW }))) {
         return mapListingFromDbForManager(row.rows[0], req.authUser.id, extras);
       }
       return mapListingFromDb(row.rows[0], extras);
@@ -862,7 +903,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
 router.get('/:id/host-secrets', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
   const userId = req.authUser!.id;
-  if (!(await canManageListing(id, userId))) {
+  if (!(await canManageListing(id, userId, { role: LISTING_ROLE_CALENDAR }))) {
     return res.status(403).json({ ok: false, error: 'Forbidden' });
   }
   const row = await pool.query('SELECT * FROM stays.listings WHERE id = $1', [id]);
@@ -882,51 +923,13 @@ router.post('/:id/publish', requireAuth, async (req, res) => {
   if (!(await canManageListing(id, req.authUser!.id))) {
     return res.status(403).json({ ok: false, error: 'Forbidden' });
   }
-  if (String(l.listing_status ?? '') === 'deleted') {
-    return res.status(400).json({ ok: false, error: 'Listing is deleted' });
-  }
-  if (!l.title?.trim() || !l.city?.trim() || !l.price_per_night) {
-    return res.status(400).json({ ok: false, error: 'title, city, price_per_night required to publish' });
-  }
-  const offering = l.offering_type ?? 'home';
-  const photos = Array.isArray(l.photos) ? l.photos : [];
-  if (photos.length === 0) {
-    return res.status(400).json({ ok: false, error: 'At least one photo required to publish' });
-  }
-  if (offering === 'home' && photos.length < 5) {
-    return res.status(400).json({ ok: false, error: 'Home listings need at least 5 photos to publish' });
-  }
-  if (offering === 'home' && !l.address?.trim()) {
-    return res.status(400).json({ ok: false, error: 'address required for home listings' });
-  }
-  if (offering === 'experience') {
-    const profile = (l.offering_profile ?? {}) as { category?: string; activity_preset?: string; activity_custom?: string };
-    if (!profile.category) {
-      return res.status(400).json({ ok: false, error: 'Experience category required' });
+  try {
+    await assertListingPublishReady({ ...l, id });
+  } catch (e) {
+    if (e instanceof PublishGateError) {
+      return res.status(400).json({ ok: false, error: e.message, code: e.code });
     }
-    if (!profile.activity_preset && !profile.activity_custom?.trim()) {
-      return res.status(400).json({ ok: false, error: 'Experience activity required' });
-    }
-    const sess = await pool.query(
-      `SELECT 1 FROM stays.listing_sessions WHERE listing_id = $1 AND starts_at > NOW() LIMIT 1`,
-      [id],
-    );
-    if (!sess.rowCount) {
-      return res.status(400).json({ ok: false, error: 'Add at least one future session before publishing' });
-    }
-  }
-  if (offering === 'service') {
-    const profile = (l.offering_profile ?? {}) as { category?: string; activity_preset?: string; activity_custom?: string };
-    if (!profile.category) {
-      return res.status(400).json({ ok: false, error: 'Service category required' });
-    }
-    if (!profile.activity_preset && !profile.activity_custom?.trim()) {
-      return res.status(400).json({ ok: false, error: 'Service type required' });
-    }
-    const types = Array.isArray(l.service_types) ? l.service_types : [];
-    if (types.length === 0) {
-      return res.status(400).json({ ok: false, error: 'Define at least one service type' });
-    }
+    throw e;
   }
   await pool.query('UPDATE stays.users SET is_host = true WHERE id = $1', [req.authUser!.id]);
   await ensureOwnerMembership(id, Number(l.host_id));
@@ -966,6 +969,11 @@ router.post('/:id/unpublish', requireAuth, async (req, res) => {
   return res.json({ ok: true, data: await mapListingFromDbForManager(row.rows[0], req.authUser!.id) });
 });
 
+/**
+ * Legacy create — always inserts a draft (never published).
+ * Prefer POST /listings/draft + POST /listings/:id/publish for wizard flows.
+ * Client-supplied listing_status / is_active are ignored.
+ */
 router.post('/', requireAuth, async (req, res) => {
   const b = req.body as Record<string, unknown>;
   const required = ['title', 'city', 'price_per_night'];
@@ -974,13 +982,12 @@ router.post('/', requireAuth, async (req, res) => {
       return res.status(400).json({ ok: false, error: `${k} required` });
     }
   }
-  await pool.query('UPDATE stays.users SET is_host = true WHERE id = $1', [req.authUser!.id]);
   const row = await pool.query(
     `INSERT INTO stays.listings (
       host_id, title, description, property_type, room_type, city, country, address,
       price_per_night, cleaning_fee, max_guests, bedrooms, beds, baths, amenities, photos,
-      instant_book, cancellation_policy, listing_status
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,$17,$18,'published')
+      instant_book, cancellation_policy, listing_status, is_active
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,$17,$18,'draft',false)
     RETURNING *`,
     [
       req.authUser!.id,
@@ -1038,10 +1045,11 @@ async function patchListingHandler(
     [id],
   );
   if (!owner.rows[0]) return res.status(404).json({ ok: false, error: 'Not found' });
-  if (!(await canManageListing(id, req.authUser!.id))) {
+  const b = req.body as Record<string, unknown>;
+  const patchRoles = requiredRolesForListingPatch(b);
+  if (!(await canManageListing(id, req.authUser!.id, { role: patchRoles }))) {
     return res.status(403).json({ ok: false, error: 'Forbidden', code: 'FORBIDDEN' });
   }
-  const b = req.body as Record<string, unknown>;
 
   const basicErr = validateListingPatch(b);
   if (basicErr) {
@@ -1268,7 +1276,7 @@ router.post('/:id/ical/import', requireAuth, async (req, res) => {
     id,
   ]);
   if (!owner.rows[0]) return res.status(404).json({ ok: false, error: 'Not found' });
-  if (!(await canManageListing(id, userId))) {
+  if (!(await canManageListing(id, userId, { role: LISTING_ROLE_CALENDAR }))) {
     return res.status(403).json({ ok: false, error: 'Forbidden' });
   }
 
@@ -1315,7 +1323,7 @@ router.post('/:id/ical/sync', requireAuth, async (req, res) => {
     id,
   ]);
   if (!owner.rows[0]) return res.status(404).json({ ok: false, error: 'Not found' });
-  if (!(await canManageListing(id, userId))) {
+  if (!(await canManageListing(id, userId, { role: LISTING_ROLE_CALENDAR }))) {
     return res.status(403).json({ ok: false, error: 'Forbidden' });
   }
   if (!owner.rows[0].ical_import_url) {

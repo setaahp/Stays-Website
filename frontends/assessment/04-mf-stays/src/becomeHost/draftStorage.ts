@@ -1,5 +1,27 @@
 import { staysApi, type Listing } from '../api/client';
 import type { BecomeOffering } from './publish';
+import {
+  saveListingDraft,
+  sessionToBecomePublishInput,
+  sessionToSaveDraftBody,
+  type WizardFlowKind,
+  type ServerWizardDraftSummary,
+  type WizardSessionSnapshot,
+} from './wizardApiAdapter';
+
+export type { SaveListingDraftBody } from './wizardApiAdapter';
+export {
+  becomePublishInputToListingBody,
+  createListingSession,
+  fetchWizardDraftsForFlow,
+  myDrafts,
+  parseWizardDraftsFromListings,
+  publishListing,
+  saveListingDraft,
+  sessionToBecomePublishInput,
+  sessionToSaveDraftBody,
+  WIZARD_UNMAPPED_SESSION_FIELDS,
+} from './wizardApiAdapter';
 
 export type BecomeDraftKind = BecomeOffering;
 
@@ -14,10 +36,36 @@ export type BecomeDraftRecord<T = unknown> = {
   snapshot: T;
 };
 
+export type { WizardFlowKind, ServerWizardDraftSummary, WizardSessionSnapshot };
+
 const STORAGE_PREFIX = 'stays:bh-draft:v1';
 
 function storageKey(userId: number, kind: BecomeDraftKind): string {
   return `${STORAGE_PREFIX}:${userId}:${kind}`;
+}
+
+function wizardFlowToOffering(flow: WizardFlowKind): BecomeDraftKind {
+  return flow === 'stay' ? 'home' : flow;
+}
+
+export function buildWizardDraftRecord(
+  flow: WizardFlowKind,
+  flowId: string,
+  step: string,
+  session: Record<string, string>,
+  listingId: number | null,
+): BecomeDraftRecord<WizardSessionSnapshot> {
+  const input = sessionToBecomePublishInput(flow, session);
+  return {
+    version: 1,
+    kind: wizardFlowToOffering(flow),
+    updatedAt: new Date().toISOString(),
+    listingId,
+    displayTitle: input.title,
+    displaySubtitle: input.description || '',
+    displayPhoto: input.photos[0]?.url ?? null,
+    snapshot: { flow, flowId, step, session },
+  };
 }
 
 export function loadLocalDraft<T = unknown>(
@@ -76,20 +124,34 @@ export async function findBecomeDraft<T = unknown>(
       .filter((l) => (l.offering_type || 'home') === kind)
       .map(extractWizard)
       .filter((d): d is BecomeDraftRecord => Boolean(d));
+    const remoteListingIds = new Set(
+      (res.data || [])
+        .filter((l) => (l.offering_type || 'home') === kind)
+        .map((l) => l.id),
+    );
     const remote = matches.sort(
-      (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+      (a, B) => new Date(B.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
     )[0] as BecomeDraftRecord<T> | undefined;
+    const localNormalized = local
+      ? {
+          ...local,
+          listingId:
+            local.listingId && !remoteListingIds.has(local.listingId) ? null : local.listingId,
+        }
+      : null;
 
-    if (local && remote) {
-      return new Date(local.updatedAt) >= new Date(remote.updatedAt) ? local : remote;
+    if (localNormalized && remote) {
+      return new Date(localNormalized.updatedAt) >= new Date(remote.updatedAt)
+        ? localNormalized
+        : remote;
     }
-    return local ?? remote ?? null;
+    return localNormalized ?? remote ?? null;
   } catch {
     return local;
   }
 }
 
-/** Persist locally and sync a draft listing on the account (keyed by offering type). */
+/** Persist locally and sync listing draft on the account. */
 export async function persistBecomeDraft<T>(
   userId: number,
   record: BecomeDraftRecord<T>,
@@ -101,17 +163,25 @@ export async function persistBecomeDraft<T>(
   saveLocalDraft(userId, next);
 
   try {
-    const photos = next.displayPhoto ? [next.displayPhoto] : [];
-    const res = await staysApi.saveListingDraft({
-      id: next.listingId ?? undefined,
-      offering_type: next.kind,
-      title: next.displayTitle || 'پیش‌نویس',
-      description: next.displaySubtitle || '',
-      photos,
-      offering_profile: {
-        become_wizard: next,
-      } as Listing['offering_profile'],
-    });
+    const wizardSnap = next.snapshot as WizardSessionSnapshot | undefined;
+    const body =
+      wizardSnap?.session != null
+        ? sessionToSaveDraftBody(wizardSnap.flow, wizardSnap.session, {
+            listingId: next.listingId,
+            wizardRecord: next as BecomeDraftRecord,
+          })
+        : {
+            id: next.listingId ?? undefined,
+            offering_type: next.kind,
+            title: next.displayTitle || 'پیش‌نویس',
+            description: next.displaySubtitle || '',
+            photos: next.displayPhoto ? [next.displayPhoto] : [],
+            offering_profile: {
+              become_wizard: next,
+            } as Listing['offering_profile'],
+          };
+
+    const res = await saveListingDraft(body);
     const listingId = res.data?.id ?? next.listingId;
     const withId = { ...next, listingId: listingId ?? null };
     saveLocalDraft(userId, withId);
@@ -119,6 +189,19 @@ export async function persistBecomeDraft<T>(
   } catch {
     return next;
   }
+}
+
+/** Sync page-wizard session snapshot to server draft listing. */
+export async function persistWizardSession(
+  userId: number,
+  flow: WizardFlowKind,
+  flowId: string,
+  step: string,
+  session: Record<string, string>,
+  listingId: number | null,
+): Promise<BecomeDraftRecord<WizardSessionSnapshot>> {
+  const record = buildWizardDraftRecord(flow, flowId, step, session, listingId);
+  return persistBecomeDraft(userId, record);
 }
 
 export async function clearBecomeDraft(

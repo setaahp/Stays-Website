@@ -41,6 +41,7 @@ const SQL_ORDER = [
   ['flow_orchestrator', 'databases/sandbox-fresh/21-flow-stays-instant-book-dates.sql'],
   ['flow_orchestrator', 'databases/sandbox-fresh/22-flow-stays-zarinpal-payment.sql'],
   ['flow_orchestrator', 'databases/sandbox-fresh/23-flow-stays-become-host-ui.sql'],
+  ['flow_orchestrator', 'databases/sandbox-fresh/24-flow-stays-publish-rules-draft.sql'],
   ['stays_assessment', 'databases/sandbox-fresh/22-stays-zarinpal-registry.sql'],
   ['sso_runtime', 'databases/sandbox-fresh/04-sso-internship-iam-app.sql'],
   ['sso_runtime', 'databases/sandbox-fresh/10-sso-workflow-iam-api.sql'],

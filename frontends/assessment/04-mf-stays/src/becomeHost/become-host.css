@@ -2134,8 +2134,8 @@ body.become-host-open:not(.become-host-chooser-lock) {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--color-primary-hover);
-  color: rgba(255, 255, 255, 0.5);
+  background: #f0efe9;
+  color: #6a6a6a;
 }
 
 .bh-publish__media img {

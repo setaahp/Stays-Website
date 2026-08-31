@@ -266,6 +266,7 @@ export const fa = {
     notChargedYet: 'هنوز مبلغی کم نمی‌شود',
     showAllAmenities: 'نمایش همهٔ {{count}} امکان',
     showAllPhotos: 'همهٔ عکس‌ها',
+    photoUnavailable: 'عکس در دسترس نیست',
     photoTour: 'گشت‌وگذار در عکس‌ها',
     openPhotoTour: 'باز کردن گالری',
     back: 'بازگشت',

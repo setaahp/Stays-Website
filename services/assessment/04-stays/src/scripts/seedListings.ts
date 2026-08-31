@@ -69,7 +69,7 @@ const THEME_PHOTOS: Record<string, string[]> = {
 
 const MIN_LISTING_PHOTOS = 4;
 
-/** Exactly 5 homes: villa · cabin · forest · desert · traditional */
+/** Exactly 3 homes — distinct photo themes (villa · cabin · forest) */
 export const CURATED_HOMES: ListingSeed[] = [
   {
     title: 'ویلای ساحلی لوکس در کیش',
@@ -133,48 +133,6 @@ export const CURATED_HOMES: ListingSeed[] = [
     instant_book: false,
     latitude: 37.2808,
     longitude: 49.5832,
-  },
-  {
-    title: 'کمپ و اقامتگاه کویری شهداد',
-    description:
-      'اقامتگاه کویری نزدیک کلوت‌های شهداد. غروب طلایی، آسمان پرستاره و تجربهٔ سکوت کویر.',
-    property_type: 'house',
-    room_type: 'entire_place',
-    city: 'کرمان',
-    country: 'ایران',
-    address: 'شهداد، کرمان',
-    price_per_night: 85,
-    cleaning_fee: 10,
-    max_guests: 5,
-    bedrooms: 2,
-    beds: 3,
-    baths: 1,
-    amenities: ['wifi', 'parking', 'breakfast', 'heating'],
-    photos: THEME_PHOTOS.desert!,
-    instant_book: true,
-    latitude: 30.4172,
-    longitude: 57.7069,
-  },
-  {
-    title: 'خانهٔ سنتی در بافت تاریخی یزد',
-    description:
-      'خانهٔ سنتی با حیاط مرکزی، بادگیر و فضای اصیل یزدی. نزدیک بافت تاریخی و مناسب تجربهٔ معماری کویری.',
-    property_type: 'house',
-    room_type: 'entire_place',
-    city: 'یزد',
-    country: 'ایران',
-    address: 'بافت تاریخی، یزد',
-    price_per_night: 130,
-    cleaning_fee: 18,
-    max_guests: 6,
-    bedrooms: 3,
-    beds: 4,
-    baths: 2,
-    amenities: ['wifi', 'kitchen', 'ac', 'yard', 'breakfast'],
-    photos: THEME_PHOTOS.traditional!,
-    instant_book: false,
-    latitude: 31.8974,
-    longitude: 54.3569,
   },
 ];
 

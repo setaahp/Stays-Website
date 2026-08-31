@@ -40,6 +40,7 @@ export async function ensureDatabaseReady(): Promise<void> {
     '../database/reforms_v2_iran.sql',
     '../database/reforms_v3_auth_tokens.sql',
     '../database/reforms_v4_admin_privilege_review.sql',
+    '../database/reforms_v5_listing_wizard_metadata.sql',
   ];
   for (const rel of sqlFiles) {
     const sql = readFileSync(join(__dirname, rel), 'utf8');
@@ -65,6 +66,8 @@ export type ListingRow = {
   description: string;
   property_type: string;
   room_type: string;
+  privacy_type?: string | null;
+  metadata?: Record<string, unknown>;
   city: string;
   country: string;
   address: string | null;

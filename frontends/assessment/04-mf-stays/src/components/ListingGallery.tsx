@@ -1,6 +1,7 @@
 import { useEffect, useCallback, useMemo, useState } from 'react';
 import { useI18n } from '../i18n/LocaleContext';
-import { ensureGalleryPhotos, GALLERY_FILLER_PHOTOS } from '../utils/ensureGalleryPhotos';
+import { ensureGalleryPhotos } from '../utils/ensureGalleryPhotos';
+import { ListingPhoto } from './ListingPhoto';
 
 type Props = {
   listingId: number;
@@ -15,26 +16,15 @@ export function ListingGallery({ title, photos }: Props) {
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
-  /** URLs that failed to load — drop them so the mosaic never shows empty tiles */
-  const [broken, setBroken] = useState<Set<string>>(() => new Set());
 
-  const displayPhotos = useMemo(
-    () => ensureGalleryPhotos(photos, broken),
-    [photos, broken],
-  );
+  const displayPhotos = useMemo(() => {
+    const real = (photos ?? []).filter((p): p is string => typeof p === 'string' && p.length > 0);
+    return real.length > 0 ? real : ensureGalleryPhotos(photos);
+  }, [photos]);
 
   const count = displayPhotos.length;
   const mosaic = displayPhotos.slice(0, 5);
   const n = mosaic.length;
-
-  const markBroken = useCallback((src: string) => {
-    setBroken((prev) => {
-      if (prev.has(src)) return prev;
-      const next = new Set(prev);
-      next.add(src);
-      return next;
-    });
-  }, []);
 
   const openAt = (i: number) => {
     setIndex(Math.max(0, Math.min(i, count - 1)));
@@ -68,10 +58,6 @@ export function ListingGallery({ title, photos }: Props) {
       setFullscreen(false);
     }
   };
-
-  useEffect(() => {
-    setBroken(new Set());
-  }, [photos]);
 
   useEffect(() => {
     if (!open) return;
@@ -110,12 +96,11 @@ export function ListingGallery({ title, photos }: Props) {
               onClick={() => openAt(i)}
               aria-label={m.detail.openPhotoTour}
             >
-              <img
+              <ListingPhoto
                 className={i === 0 ? 'detail-gallery__main' : undefined}
                 src={src}
                 alt={i === 0 ? title : ''}
                 loading={i === 0 ? 'eager' : 'lazy'}
-                onError={() => markBroken(src)}
               />
             </button>
           );
@@ -158,13 +143,9 @@ export function ListingGallery({ title, photos }: Props) {
             <button type="button" className="sabat-lightbox__nav sabat-lightbox__nav--prev" onClick={prev} aria-label="قبلی">
               ›
             </button>
-            <img
-              src={displayPhotos[index] ?? GALLERY_FILLER_PHOTOS[0]}
+            <ListingPhoto
+              src={displayPhotos[index]}
               alt={`${title} — ${(index + 1).toLocaleString('fa-IR')}`}
-              onError={() => {
-                const src = displayPhotos[index];
-                if (src) markBroken(src);
-              }}
             />
             <button type="button" className="sabat-lightbox__nav sabat-lightbox__nav--next" onClick={next} aria-label="بعدی">
               ‹
@@ -181,7 +162,7 @@ export function ListingGallery({ title, photos }: Props) {
                 aria-label={`تصویر ${(i + 1).toLocaleString('fa-IR')}`}
                 aria-current={i === index}
               >
-                <img src={p} alt="" onError={() => markBroken(p)} />
+                <ListingPhoto src={p} alt="" />
               </button>
             ))}
           </div>

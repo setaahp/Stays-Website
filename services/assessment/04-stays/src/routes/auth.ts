@@ -16,7 +16,7 @@ import {
   registerIpLimiter,
   verifyUserLimiter,
 } from '../middleware/rateLimits.js';
-import { requireDemoSandbox } from '../middleware/requireDemoSandbox.js';
+import { requireDemoSandbox, requireNonProduction } from '../middleware/requireDemoSandbox.js';
 import { slugUsername, uniqueUsername } from '../lib/username.js';
 import { onProfileActivity } from '../lib/processHooks.js';
 import { INVALID_CREDENTIALS, passwordsMatchAntiEnum } from '../lib/authCredentials.js';
@@ -386,55 +386,61 @@ router.post('/deactivate', requireAuth, async (req, res) => {
  * Demo verification — body may select channels.
  * Empty / legacy body verifies email + phone (keeps flow seeds working).
  * Host identity: `{ identity: true }` or `{ channel: "identity" }`.
- * Gated: PAYMENT_MODE=demo and NODE_ENV !== production.
+ * Hard-blocked in production (404) regardless of PAYMENT_MODE; also needs demo sandbox.
  */
-router.post('/verify', requireDemoSandbox, requireAuth, verifyUserLimiter, async (req, res) => {
-  const body = (req.body ?? {}) as {
-    email?: boolean;
-    phone?: boolean;
-    identity?: boolean;
-    channel?: string;
-  };
+router.post(
+  '/verify',
+  requireNonProduction,
+  requireDemoSandbox,
+  requireAuth,
+  verifyUserLimiter,
+  async (req, res) => {
+    const body = (req.body ?? {}) as {
+      email?: boolean;
+      phone?: boolean;
+      identity?: boolean;
+      channel?: string;
+    };
 
-  let email = body.email === true;
-  let phone = body.phone === true;
-  let identity = body.identity === true;
+    let email = body.email === true;
+    let phone = body.phone === true;
+    let identity = body.identity === true;
 
-  if (body.channel === 'email') email = true;
-  if (body.channel === 'phone') phone = true;
-  if (body.channel === 'identity') identity = true;
+    if (body.channel === 'email') email = true;
+    if (body.channel === 'phone') phone = true;
+    if (body.channel === 'identity') identity = true;
 
-  // Legacy / flow seed: no flags → verify email + phone
-  if (!email && !phone && !identity) {
-    email = true;
-    phone = true;
-  }
+    // Legacy / flow seed: no flags → verify email + phone
+    if (!email && !phone && !identity) {
+      email = true;
+      phone = true;
+    }
 
-  await pool.query(
-    `UPDATE stays.users SET
+    await pool.query(
+      `UPDATE stays.users SET
       email_verified = CASE WHEN $2 THEN true ELSE email_verified END,
       phone_verified = CASE WHEN $3 THEN true ELSE phone_verified END,
       identity_verified = CASE WHEN $4 THEN true ELSE identity_verified END
      WHERE id = $1`,
-    [req.authUser!.id, email, phone, identity],
-  );
-  onProfileActivity(
-    req.authUser!.id,
-    'VERIFY',
-    identity ? 'verify_identity' : email && phone ? 'verify_contact' : 'verify_partial',
-  );
+      [req.authUser!.id, email, phone, identity],
+    );
+    onProfileActivity(
+      req.authUser!.id,
+      'VERIFY',
+      identity ? 'verify_identity' : email && phone ? 'verify_contact' : 'verify_partial',
+    );
 
-  const me = await pool.query(`SELECT ${PROFILE_SELECT} FROM stays.users WHERE id = $1`, [req.authUser!.id]);
-  return res.json({
-    ok: true,
-    message: 'Demo verification applied',
-    user: me.rows[0],
-  });
-});
-
+    const me = await pool.query(`SELECT ${PROFILE_SELECT} FROM stays.users WHERE id = $1`, [req.authUser!.id]);
+    return res.json({
+      ok: true,
+      message: 'Demo verification applied',
+      user: me.rows[0],
+    });
+  },
+);
 /**
  * @deprecated No-op for role flip. is_host is set only on listing publish
- * (completeWorkflow / POST /listings/:id/publish / POST /listings create-published).
+ * (completeWorkflow / POST /listings/:id/publish).
  */
 router.post('/enable-host', requireAuth, async (req, res) => {
   const me = await pool.query(`SELECT ${PROFILE_SELECT} FROM stays.users WHERE id = $1`, [

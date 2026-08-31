@@ -1,6 +1,13 @@
 /**
  * Listing authorization: owner (listings.host_id) OR listing_members.
  * users.is_host is NOT an authorization source.
+ *
+ * Role ↔ operation map:
+ * - host_id (listing owner): always full access
+ * - member role `owner`: full manage (seeded row for host_id)
+ * - member role `calendar`: view + calendar/availability/iCal/sessions
+ * - member role `messages`: view + host messaging reply
+ * - default when opts.role omitted: owner tier only (secure — not all members)
  */
 import type pg from 'pg';
 import { pool } from '../db.js';
@@ -8,6 +15,43 @@ import { pool } from '../db.js';
 type Queryable = pg.Pool | pg.PoolClient;
 
 export type ListingMemberRole = 'owner' | 'calendar' | 'messages';
+
+/** Full manage — publish, unpublish, delete, structural PATCH. */
+export const LISTING_ROLE_OWNER: ListingMemberRole[] = ['owner'];
+
+/** Calendar cohost — availability, blocked dates, iCal, sessions. */
+export const LISTING_ROLE_CALENDAR: ListingMemberRole[] = ['owner', 'calendar'];
+
+/** Messages cohost — host-side guest replies. */
+export const LISTING_ROLE_MESSAGES: ListingMemberRole[] = ['owner', 'messages'];
+
+/** Read draft/unpublished listing + manager DTO. */
+export const LISTING_ROLE_VIEW: ListingMemberRole[] = ['owner', 'calendar', 'messages'];
+
+/** PATCH keys calendar cohosts may change without full manage access. */
+export const LISTING_CALENDAR_PATCH_KEYS = new Set([
+  'blocked_dates',
+  'price_overrides',
+  'instant_book_dates',
+  'ical_blocked_dates',
+  'ical_import_url',
+  'minimum_stay',
+  'maximum_stay',
+  'advance_notice_days',
+  'allow_same_day_booking',
+  'booking_window_days',
+  'preparation_time_days',
+]);
+
+export function isCalendarOnlyListingPatch(body: Record<string, unknown>): boolean {
+  const keys = Object.keys(body);
+  if (keys.length === 0) return false;
+  return keys.every((k) => LISTING_CALENDAR_PATCH_KEYS.has(k));
+}
+
+export function requiredRolesForListingPatch(body: Record<string, unknown>): ListingMemberRole[] {
+  return isCalendarOnlyListingPatch(body) ? LISTING_ROLE_CALENDAR : LISTING_ROLE_OWNER;
+}
 
 export async function isListingOwner(
   listingId: number,
@@ -47,9 +91,12 @@ export async function canManageListing(
   if (await isListingOwner(listingId, userId, client)) return true;
   const member = await getListingMembership(listingId, userId, client);
   if (!member) return false;
-  if (!opts?.role) return true;
-  const allowed = Array.isArray(opts.role) ? opts.role : [opts.role];
-  return allowed.includes(member.role) || member.role === 'owner';
+  const allowed = opts?.role
+    ? Array.isArray(opts.role)
+      ? opts.role
+      : [opts.role]
+    : LISTING_ROLE_OWNER;
+  return allowed.includes(member.role);
 }
 
 export async function assertCanManageListing(

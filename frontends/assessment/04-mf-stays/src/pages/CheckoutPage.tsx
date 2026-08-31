@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { SEARCH_BAR_MORPH_TRANSITION } from '../components/SearchBar';
+import { ListingPhoto } from '../components/ListingPhoto';
 import { staysApi, type Booking, type Listing, type StayQuote } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -536,7 +537,7 @@ export function CheckoutPage() {
             {confirmed.instant ? m.checkout.confirmedBody : m.checkout.requestSentBody}
           </p>
           <div className="zw-checkout-confirm__card">
-            {photo && <img src={photo} alt="" />}
+            {photo && <ListingPhoto src={photo} alt="" />}
             <div>
               <strong>{listing?.title}</strong>
               <p>
@@ -912,7 +913,7 @@ export function CheckoutPage() {
           <div className="zw-detail__aside-stick">
             <div className="zw-checkout-summary booking-sticky">
             <div className="zw-checkout-summary__listing">
-              {photo && <img src={photo} alt="" />}
+              {photo && <ListingPhoto src={photo} alt="" />}
               <div>
                 {guestFavorite && (
                   <span className="zw-checkout-summary__gf">{m.filtersModal.guestFavorite}</span>

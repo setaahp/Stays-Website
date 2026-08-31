@@ -213,7 +213,7 @@ export function autoTitle(form: HostWizardForm): string {
 }
 
 export function suggestTitles(form: HostWizardForm): string[] {
-  const city = form.city.trim() || 'تهران';
+  const city = form.city.trim();
   const typeLabel =
     form.property_type === 'apartment'
       ? 'آپارتمان'
@@ -230,12 +230,19 @@ export function suggestTitles(form: HostWizardForm): string[] {
                 : 'اقامتگاه';
   const room =
     form.room_type === 'entire_place' ? 'کل' : form.room_type === 'private_room' ? 'اتاق دنج' : 'فضای مشترک';
-  const ideas = [
-    `${typeLabel} دنج در ${city}`,
-    `${room} ${typeLabel} نزدیک مرکز`,
-    `${typeLabel} روشن و آرام`,
-    `اقامت دلپذیر در ${city}`,
-  ];
+  const ideas = city
+    ? [
+        `${typeLabel} دنج در ${city}`,
+        `${room} ${typeLabel} نزدیک مرکز`,
+        `${typeLabel} روشن و آرام`,
+        `اقامت دلپذیر در ${city}`,
+      ]
+    : [
+        `${typeLabel} دنج`,
+        `${room} ${typeLabel} نزدیک مرکز`,
+        `${typeLabel} روشن و آرام`,
+        'اقامت دلپذیر',
+      ];
   return [...new Set(ideas.map((t) => t.slice(0, TITLE_MAX_LENGTH)))];
 }
 

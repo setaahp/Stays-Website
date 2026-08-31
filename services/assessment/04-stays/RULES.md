@@ -26,6 +26,7 @@ Runtime may enforce a subset in stays-service; Studio rules document the process
 | `stays.rule.listing.service.activity.v1` | validation | preset یا custom |
 | `stays.rule.listing.service.offerings.v1` | validation | offeringsCount ≥ 1 |
 | `stays.rule.listing.service.legal.v1` | validation | legalAgreed |
+| `stays.rule.listing.service.future-session.v1` | validation | DRAFT — حداقل یک سانس آینده (مثل تجربه) |
 | `stays.rule.listing.edit-owner-only.v1` | guard | فقط مالک آگهی |
 | `stays.rule.listing.public.published-only.v1` | guard | عمومی فقط published |
 | `stays.rule.listing.manage.lifecycle.v1` | guard | unpublish / republish / delete |

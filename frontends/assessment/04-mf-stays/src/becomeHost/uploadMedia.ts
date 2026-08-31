@@ -1,4 +1,5 @@
-import { staysApi } from '../api/client';
+import { hasAuthSession, staysApi } from '../api/client';
+import type { WizardFlow } from '../components/becomeHost/wizardDraft';
 
 const MAX_DIMENSION = 1600;
 const JPEG_QUALITY = 0.72;
@@ -7,6 +8,43 @@ export type HostPhoto = {
   url: string;
   name: string;
 };
+
+const WIZARD_PHOTO_KEY: Record<WizardFlow, string> = {
+  stay: 'bh_photos',
+  service: 'svc_photos',
+  experience: 'exp_photos',
+};
+
+const WIZARD_PHOTO_COUNT_KEY: Record<WizardFlow, string> = {
+  stay: 'bh_photos_count',
+  service: 'svc_photos_count',
+  experience: 'exp_photos_count',
+};
+
+function readStoredPhotos(key: string): HostPhoto[] {
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as HostPhoto[];
+    return Array.isArray(parsed) ? parsed.filter((p) => Boolean(p?.url)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Read uploaded photo URLs persisted for a page-wizard flow. */
+export function getWizardPhotos(flow: WizardFlow): HostPhoto[] {
+  return readStoredPhotos(WIZARD_PHOTO_KEY[flow]);
+}
+
+/** Append uploaded URLs to sessionStorage (pages wire uploadWizardPhotos in a later pass). */
+export function appendWizardPhotos(flow: WizardFlow, photos: HostPhoto[]): void {
+  if (!photos.length) return;
+  const key = WIZARD_PHOTO_KEY[flow];
+  const merged = [...getWizardPhotos(flow), ...photos];
+  sessionStorage.setItem(key, JSON.stringify(merged));
+  sessionStorage.setItem(WIZARD_PHOTO_COUNT_KEY[flow], String(merged.length));
+}
 
 async function compressImage(file: File): Promise<string> {
   const bitmap = await createImageBitmap(file);
@@ -23,8 +61,14 @@ async function compressImage(file: File): Promise<string> {
   return canvas.toDataURL('image/jpeg', JPEG_QUALITY);
 }
 
-/** Compress → signed URL → upload → public file URL. */
+export const WIZARD_UPLOAD_LOGIN_MESSAGE =
+  'برای آپلود عکس باید وارد حساب کاربری شوید. از منوی بالا وارد شوید و دوباره تلاش کنید.';
+
+/** Compress → POST /media/sign → upload → public file URL. */
 export async function uploadHostPhoto(file: File): Promise<HostPhoto> {
+  if (!hasAuthSession()) {
+    throw new Error(WIZARD_UPLOAD_LOGIN_MESSAGE);
+  }
   const dataUrl = await compressImage(file);
   const filename = file.name || 'photo.jpg';
   const signed = await staysApi.signMediaUpload({
@@ -32,8 +76,12 @@ export async function uploadHostPhoto(file: File): Promise<HostPhoto> {
     filename,
   });
   const put = await staysApi.uploadSignedMedia(signed.data.upload_url, dataUrl);
+  const fileUrl = put.data?.file_url;
+  if (!put.ok || !fileUrl) {
+    throw new Error('آپلود تصویر ممکن نشد.');
+  }
   return {
-    url: put.data.file_url || signed.data.file_url,
+    url: fileUrl,
     name: filename,
   };
 }
@@ -62,4 +110,18 @@ export async function uploadHostPhotos(
   }
 
   return { photos, error };
+}
+
+/** Upload files via media/sign and persist URLs on the wizard session for draft/publish sync. */
+export async function uploadWizardPhotos(
+  flow: WizardFlow,
+  files: FileList | File[],
+  remainingSlots: number,
+  onProgress?: (status: string) => void,
+): Promise<{ photos: HostPhoto[]; error: string | null }> {
+  const result = await uploadHostPhotos(files, remainingSlots, onProgress);
+  if (result.photos.length) {
+    appendWizardPhotos(flow, result.photos);
+  }
+  return result;
 }

@@ -10,6 +10,7 @@ import {
 import { IconChevronLeft, IconChevronRight, IconFilter } from './icons/SabatIcons';
 import { useI18n } from '../i18n/LocaleContext';
 import { buildPinnedSearchUrl } from '../utils/pinnedSearch';
+import { ListingPhoto } from './ListingPhoto';
 
 type HomeCategoryNavProps = {
   listings: Listing[];
@@ -107,7 +108,7 @@ export function HomeCategoryNav({
                 >
                   <span className="zw-catnav__card-media">
                     {photo ? (
-                      <img src={photo} alt="" loading="lazy" />
+                      <ListingPhoto src={photo} alt="" loading="lazy" />
                     ) : (
                       <span className="zw-catnav__card-fallback" aria-hidden>
                         <Icon size={28} />

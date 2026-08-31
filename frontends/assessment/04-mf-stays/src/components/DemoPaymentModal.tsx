@@ -51,6 +51,10 @@ export function DemoPaymentModal({ open, bookingId, listingTitle, totalPrice, on
       setError('شماره کارت باید ۱۶ رقم باشد');
       return;
     }
+    if (digits !== DEMO_CARD) {
+      setError('کارت نامعتبر است. از کارت دمو استفاده کنید.');
+      return;
+    }
     setPaying(true);
     setError(null);
     try {

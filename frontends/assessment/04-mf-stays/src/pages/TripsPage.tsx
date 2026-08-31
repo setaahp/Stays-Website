@@ -18,6 +18,7 @@ import {
 import { canGuestPayBooking } from '../utils/canGuestPay';
 import { formatJalaliDateTime, formatJalaliRange } from '../utils/jalaali';
 import { localizeBookingProcessSteps } from '../utils/localizeBookingProcess';
+import { ListingPhoto } from '../components/ListingPhoto';
 import { CancelReservationModal } from '../components/CancelReservationModal';
 import { ensureGalleryPhotos } from '../utils/ensureGalleryPhotos';
 
@@ -355,7 +356,7 @@ function TripCard({
     <article className="zw-trip-card">
       <Link to={`/trips/${trip.id}`} className="zw-trip-card__thumb" aria-hidden={false}>
         {photo ? (
-          <img src={photo} alt="" />
+          <ListingPhoto src={photo} alt="" />
         ) : (
           <span className="zw-trip-card__thumb-fallback" aria-hidden />
         )}

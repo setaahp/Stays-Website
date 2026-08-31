@@ -255,6 +255,45 @@ textarea:focus-visible {
   transform: scale(1);
 }
 
+.zw-photo-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  height: 100%;
+  min-height: 5rem;
+  background: #f0efe9;
+  color: #6a6a6a;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: center;
+  padding: 0.75rem;
+  box-sizing: border-box;
+}
+
+.listing-card__media .zw-photo-missing {
+  position: absolute;
+  inset: 0;
+  opacity: 1;
+  transform: none;
+  min-height: 0;
+}
+
+.detail-gallery__tile .zw-photo-missing,
+.sabat-lightbox__stage .zw-photo-missing,
+.sabat-lightbox__thumb .zw-photo-missing {
+  min-height: 0;
+  height: 100%;
+}
+
+.bh-publish__media .zw-photo-missing {
+  height: 224px;
+  background: #f0efe9;
+  color: #6a6a6a;
+}
+
 .listing-card:hover img.is-loaded {
   transform: scale(1.03);
 }

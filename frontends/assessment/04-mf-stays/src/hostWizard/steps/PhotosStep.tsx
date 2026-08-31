@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { staysApi } from '../../api/client';
 import { DEFAULT_PHOTO, PHOTOS_MIN_COUNT } from '../constants';
 import type { HostWizardForm } from '../types';
+import { ListingPhoto } from '../../components/ListingPhoto';
 
 type Props = {
   form: HostWizardForm;
@@ -34,7 +35,11 @@ async function uploadCompressed(dataUrl: string, filename: string): Promise<stri
     filename,
   });
   const put = await staysApi.uploadSignedMedia(signed.data.upload_url, dataUrl);
-  return put.data.file_url || signed.data.file_url;
+  const fileUrl = put.data?.file_url;
+  if (!put.ok || !fileUrl) {
+    throw new Error('آپلود تصویر ممکن نشد.');
+  }
+  return fileUrl;
 }
 
 export function PhotosStep({ form, onChange, error }: Props) {
@@ -177,7 +182,7 @@ export function PhotosStep({ form, onChange, error }: Props) {
                 dragIndex.current = null;
               }}
             >
-              <img src={url} alt={`عکس ${i + 1}`} />
+              <ListingPhoto src={url} alt={`عکس ${i + 1}`} />
               <button
                 type="button"
                 className="host-wizard-photo-thumb__remove"

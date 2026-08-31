@@ -22,11 +22,10 @@ export function ExperienceUpcomingRow({ sessions, onSelect }: Props) {
     <section className="detail-section exp-upcoming" id="upcoming">
       <h2>{m.detail.upcomingAvailability}</h2>
       <div className="exp-upcoming__scroller" role="list">
-        {cards.map((s, i) => {
+        {cards.map((s) => {
           const scarce = isScarceSpots(s.spots_left);
           const n = s.spots_left.toLocaleString(locale === 'fa' ? 'fa-IR' : 'en-US');
           const booked = Math.min(s.spots_booked, 3);
-          const countryHint = i % 3 === 1 ? (locale === 'fa' ? 'تهران' : 'Tehran') : null;
 
           return (
             <button
@@ -54,11 +53,7 @@ export function ExperienceUpcomingRow({ sessions, onSelect }: Props) {
                   </div>
                 ) : null}
                 <p className="exp-upcoming__hint muted">
-                  {booked === 0
-                    ? m.detail.beFirstToBook
-                    : booked === 1 && countryHint
-                      ? t(m.detail.joinGuestFrom, { country: countryHint })
-                      : null}
+                  {booked === 0 ? m.detail.beFirstToBook : null}
                 </p>
               </div>
             </button>

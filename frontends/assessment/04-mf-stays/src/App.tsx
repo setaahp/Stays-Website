@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CurrencyProvider } from './context/CurrencyContext';
@@ -27,6 +28,7 @@ import { HostDashboardPage } from './pages/HostDashboardPage';
 import { HostTodayPage } from './pages/HostTodayPage';
 import { GuestBookingDetailPage, HostBookingDetailPage } from './pages/BookingDetailPage';
 import { ToastProvider } from './components/Toast';
+import { WizardFeedbackProvider } from './components/becomeHost/WizardFeedback';
 import { HostCalendarPage } from './pages/HostCalendarPage';
 import { HostCalendarHubPage } from './pages/HostCalendarHubPage';
 import { HostProfilePage } from './pages/HostProfilePage';
@@ -44,14 +46,62 @@ import {
 } from './pages/AccountPages';
 import { HelpPage, GiftCardsPage, CohostPage, ReferHostPage } from './pages/AirbnbExtrasPages';
 import { FeaturePlaceholderPage } from './pages/FeaturePlaceholderPage';
-import {
-  BecomeExperienceHostPage,
-  BecomeHostChooser,
-  BecomeServiceHostPage,
-  BecomeStayHostPage,
-  HostNewListingPage,
-} from './pages/BecomeHostPage';
+import { BecomeHostChooser, HostNewListingPage } from './pages/BecomeHostPage';
+import { BecomeHostFlowRedirect } from './components/becomeHost/BecomeHostFlowRedirect';
 import { BecomeHostShell } from './becomeHost/BecomeHostShell';
+import { BecomeHostAddressPage } from './pages/BecomeHostAddressPage';
+import { AboutYourPlacePage } from './pages/AboutYourPlacePage';
+import { StructurePage } from './pages/StructurePage';
+import { PrivacyTypePage } from './pages/PrivacyTypePage';
+import { LocationPage } from './pages/LocationPage';
+import { FloorPlanPage } from './pages/FloorPlanPage';
+import { BathroomsPage } from './pages/BathroomsPage';
+import { OccupancyPage } from './pages/OccupancyPage';
+import { StandOutPage } from './pages/StandOutPage';
+import { AmenitiesPage } from './pages/AmenitiesPage';
+import { PhotosPage } from './pages/PhotosPage';
+import { TitlePage } from './pages/TitlePage';
+import { DescriptionPage } from './pages/DescriptionPage';
+import { FinishSetupPage } from './pages/FinishSetupPage';
+import { InstantBookPage } from './pages/InstantBookPage';
+import { PricingPage } from './pages/PricingPage';
+import { DiscountPage } from './pages/DiscountPage';
+import { LegalPage } from './pages/LegalPage';
+import { KnowYourCustomerPage } from './pages/KnowYourCustomerPage';
+import { ServiceCategoryPage } from './pages/ServiceCategoryPage';
+import { ServiceLocationPage } from './pages/ServiceLocationPage';
+import { ServiceIntroPage } from './pages/ServiceIntroPage';
+import { ServiceHostExperiencePage } from './pages/ServiceHostExperiencePage';
+import { ServiceHostQualificationsPage } from './pages/ServiceHostQualificationsPage';
+import { ServiceOnlineProfilesPage } from './pages/ServiceOnlineProfilesPage';
+import { ServiceBusinessTypePage } from './pages/ServiceBusinessTypePage';
+import { ServiceLocationStep2Page } from './pages/ServiceLocationStep2Page';
+import { ServiceOfferingsIntroPage } from './pages/ServiceOfferingsIntroPage';
+import { ServiceHostPhotosPage } from './pages/ServiceHostPhotosPage';
+import { ServiceOfferingsPage } from './pages/ServiceOfferingsPage';
+import { ServiceAvailabilityPage } from './pages/ServiceAvailabilityPage';
+import { ServiceDiscountsPage } from './pages/ServiceDiscountsPage';
+import { ServiceLegalQuestionsPage } from './pages/ServiceLegalQuestionsPage';
+import { ServiceDescriptionPage } from './pages/ServiceDescriptionPage';
+import { ServiceReviewPage } from './pages/ServiceReviewPage';
+import { ExperienceCategoryPage } from './pages/ExperienceCategoryPage';
+import { ExperienceSubcategoryPage } from './pages/ExperienceSubcategoryPage';
+import { ExperienceLocationPage } from './pages/ExperienceLocationPage';
+import { ExperienceIntroPage } from './pages/ExperienceIntroPage';
+import { ExperienceHostExperiencePage } from './pages/ExperienceHostExperiencePage';
+import { ExperienceHostQualificationsPage } from './pages/ExperienceHostQualificationsPage';
+import { ExperienceOnlineProfilesPage } from './pages/ExperienceOnlineProfilesPage';
+import { ExperienceBusinessTypePage } from './pages/ExperienceBusinessTypePage';
+import { ExperienceLocationStep2Page } from './pages/ExperienceLocationStep2Page';
+import { ExperienceAgendaPage } from './pages/ExperienceAgendaPage';
+import { ExperienceGroupSizePage } from './pages/ExperienceGroupSizePage';
+import { ExperiencePricingPage } from './pages/ExperiencePricingPage';
+import { ExperienceLegalQuestionsPage } from './pages/ExperienceLegalQuestionsPage';
+import { ExperienceIncludedItemsPage } from './pages/ExperienceIncludedItemsPage';
+import { ExperienceDiscountsPage } from './pages/ExperienceDiscountsPage';
+import { ExperienceHostPhotosPage } from './pages/ExperienceHostPhotosPage';
+import { ExperienceDescriptionPage } from './pages/ExperienceDescriptionPage';
+import { ExperienceReviewPage } from './pages/ExperienceReviewPage';
 
 /** UI route is singular `/listing/:id`; plural `/listings/:id` is a common miss (matches API path). */
 function RedirectPluralListing({ photos = false }: { photos?: boolean }) {
@@ -64,8 +114,20 @@ function AppShell() {
   const { isHostMode } = useAuth();
   const isHome = pathname === '/';
   const hideChrome =
-    pathname.startsWith('/host/become') || pathname.startsWith('/host/new-listing');
+    pathname.startsWith('/host/become') ||
+    pathname.startsWith('/host/new-listing') ||
+    pathname.startsWith('/become-a-host') ||
+    pathname.startsWith('/services/become-a-host') ||
+    pathname.startsWith('/experiences/become-a-host');
   const showHostNav = isHostMode && !hideChrome;
+
+  useEffect(() => {
+    if (hideChrome) return;
+    // Defensive cleanup: if a wizard/chooser class leaks, header/search can remain hidden.
+    document.body.classList.remove('become-host-open', 'become-host-chooser-lock', 'host-wizard-open');
+    document.body.style.removeProperty('overflow');
+    document.documentElement.style.removeProperty('overflow');
+  }, [hideChrome]);
 
   return (
     <SearchFiltersProvider>
@@ -113,13 +175,66 @@ function AppShell() {
         <Route path="/host/cohost" element={<CohostPage />} />
         <Route path="/host/become" element={<BecomeHostShell />}>
           <Route index element={<BecomeHostChooser />} />
-          <Route path="stay" element={<BecomeStayHostPage />} />
-          <Route path="experience" element={<BecomeExperienceHostPage />} />
-          <Route path="service" element={<BecomeServiceHostPage />} />
+          <Route path="stay" element={<Navigate to="/become-a-host/address" replace />} />
+          <Route path="experience" element={<BecomeHostFlowRedirect kind="experience" />} />
+          <Route path="service" element={<BecomeHostFlowRedirect kind="service" />} />
         </Route>
-        <Route path="/become-a-host" element={<Navigate to="/host/become" replace />} />
-        <Route path="/become-a-host/experience" element={<Navigate to="/host/become/experience" replace />} />
-        <Route path="/become-a-host/service" element={<Navigate to="/host/become/service" replace />} />
+        <Route path="/become-a-host" element={<Navigate to="/become-a-host/address" replace />} />
+        <Route path="/become-a-host/address" element={<BecomeHostAddressPage />} />
+        <Route path="/become-a-host/:id/about-your-place" element={<AboutYourPlacePage />} />
+        <Route path="/become-a-host/:id/structure" element={<StructurePage />} />
+        <Route path="/become-a-host/:id/privacy-type" element={<PrivacyTypePage />} />
+        <Route path="/become-a-host/:id/location" element={<LocationPage />} />
+        <Route path="/become-a-host/:id/floor-plan" element={<FloorPlanPage />} />
+        <Route path="/become-a-host/:id/bathrooms" element={<BathroomsPage />} />
+        <Route path="/become-a-host/:id/occupancy" element={<OccupancyPage />} />
+        <Route path="/become-a-host/:id/stand-out" element={<StandOutPage />} />
+        <Route path="/become-a-host/:id/amenities" element={<AmenitiesPage />} />
+        <Route path="/become-a-host/:id/photos" element={<PhotosPage />} />
+        <Route path="/become-a-host/:id/title" element={<TitlePage />} />
+        <Route path="/become-a-host/:id/description" element={<DescriptionPage />} />
+        <Route path="/become-a-host/:id/finish-setup" element={<FinishSetupPage />} />
+        <Route path="/become-a-host/:id/instant-book" element={<InstantBookPage />} />
+        <Route path="/become-a-host/:id/pricing" element={<PricingPage />} />
+        <Route path="/become-a-host/:id/discount" element={<DiscountPage />} />
+        <Route path="/become-a-host/:id/legal" element={<LegalPage />} />
+        <Route path="/become-a-host/:id/know-your-customer" element={<KnowYourCustomerPage />} />
+        <Route path="/services/become-a-host/:id/category" element={<ServiceCategoryPage />} />
+        <Route path="/services/become-a-host/:id/location" element={<ServiceLocationPage />} />
+        <Route path="/services/become-a-host/:id/intro" element={<ServiceIntroPage />} />
+        <Route path="/services/become-a-host/:id/host-experience" element={<ServiceHostExperiencePage />} />
+        <Route path="/services/become-a-host/:id/host-qualifications" element={<ServiceHostQualificationsPage />} />
+        <Route path="/services/become-a-host/:id/online-profiles" element={<ServiceOnlineProfilesPage />} />
+        <Route path="/services/become-a-host/:id/business-type" element={<ServiceBusinessTypePage />} />
+        <Route path="/services/become-a-host/:id/location-step2" element={<ServiceLocationStep2Page />} />
+        <Route path="/services/become-a-host/:id/offerings-intro" element={<ServiceOfferingsIntroPage />} />
+        <Route path="/services/become-a-host/:id/photos" element={<ServiceHostPhotosPage />} />
+        <Route path="/services/become-a-host/:id/offerings" element={<ServiceOfferingsPage />} />
+        <Route path="/services/become-a-host/:id/availability" element={<ServiceAvailabilityPage />} />
+        <Route path="/services/become-a-host/:id/discounts" element={<ServiceDiscountsPage />} />
+        <Route path="/services/become-a-host/:id/legal-questions" element={<ServiceLegalQuestionsPage />} />
+        <Route path="/services/become-a-host/:id/description" element={<ServiceDescriptionPage />} />
+        <Route path="/services/become-a-host/:id/review" element={<ServiceReviewPage />} />
+        <Route path="/experiences/become-a-host/:id/category" element={<ExperienceCategoryPage />} />
+        <Route path="/experiences/become-a-host/:id/subcategory" element={<ExperienceSubcategoryPage />} />
+        <Route path="/experiences/become-a-host/:id/location" element={<ExperienceLocationPage />} />
+        <Route path="/experiences/become-a-host/:id/intro" element={<ExperienceIntroPage />} />
+        <Route path="/experiences/become-a-host/:id/host-experience" element={<ExperienceHostExperiencePage />} />
+        <Route path="/experiences/become-a-host/:id/host-qualifications" element={<ExperienceHostQualificationsPage />} />
+        <Route path="/experiences/become-a-host/:id/online-profiles" element={<ExperienceOnlineProfilesPage />} />
+        <Route path="/experiences/become-a-host/:id/business-type" element={<ExperienceBusinessTypePage />} />
+        <Route path="/experiences/become-a-host/:id/location-step2" element={<ExperienceLocationStep2Page />} />
+        <Route path="/experiences/become-a-host/:id/agenda" element={<ExperienceAgendaPage />} />
+        <Route path="/experiences/become-a-host/:id/group-size" element={<ExperienceGroupSizePage />} />
+        <Route path="/experiences/become-a-host/:id/pricing" element={<ExperiencePricingPage />} />
+        <Route path="/experiences/become-a-host/:id/legal-questions" element={<ExperienceLegalQuestionsPage />} />
+        <Route path="/experiences/become-a-host/:id/included-items" element={<ExperienceIncludedItemsPage />} />
+        <Route path="/experiences/become-a-host/:id/discounts" element={<ExperienceDiscountsPage />} />
+        <Route path="/experiences/become-a-host/:id/photos" element={<ExperienceHostPhotosPage />} />
+        <Route path="/experiences/become-a-host/:id/description" element={<ExperienceDescriptionPage />} />
+        <Route path="/experiences/become-a-host/:id/review" element={<ExperienceReviewPage />} />
+        <Route path="/become-a-host/experience" element={<BecomeHostFlowRedirect kind="experience" />} />
+        <Route path="/become-a-host/service" element={<BecomeHostFlowRedirect kind="service" />} />
         <Route path="/host/new-listing" element={<HostNewListingPage />} />
         <Route
           path="/host/today"
@@ -193,9 +308,11 @@ export default function App() {
       <CurrencyProvider>
         <AuthProvider>
           <ToastProvider>
-            <BrowserRouter basename="/stays">
-              <AppShell />
-            </BrowserRouter>
+            <WizardFeedbackProvider>
+              <BrowserRouter basename="/stays">
+                <AppShell />
+              </BrowserRouter>
+            </WizardFeedbackProvider>
           </ToastProvider>
         </AuthProvider>
       </CurrencyProvider>

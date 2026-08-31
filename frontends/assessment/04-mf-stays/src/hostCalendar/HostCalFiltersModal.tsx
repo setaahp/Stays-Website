@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Listing } from '../api/client';
+import { ListingPhoto } from '../components/ListingPhoto';
 import { IconSearch, IconX } from '../design-system/icons';
 import {
   DEFAULT_AVAIL_FILTERS,
@@ -131,7 +132,7 @@ export function HostCalFiltersModal({ open, onClose, listings, value, onSave, lo
                           onChange={() => toggleListing(l.id)}
                         />
                         <span className="hac-check-row__thumb" aria-hidden>
-                          {l.photos?.[0] ? <img src={l.photos[0]} alt="" /> : null}
+                          {l.photos?.[0] ? <ListingPhoto src={l.photos[0]} alt="" /> : null}
                         </span>
                         <span className="hac-check-row__text">
                           <strong>{l.title}</strong>

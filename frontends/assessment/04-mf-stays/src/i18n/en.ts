@@ -268,6 +268,7 @@ export const en: LocaleKey = {
     notChargedYet: 'You won’t be charged yet',
     showAllAmenities: 'Show all {{count}} amenities',
     showAllPhotos: 'Show all photos',
+    photoUnavailable: 'Photo unavailable',
     photoTour: 'Photo tour',
     openPhotoTour: 'Open gallery',
     back: 'Back',

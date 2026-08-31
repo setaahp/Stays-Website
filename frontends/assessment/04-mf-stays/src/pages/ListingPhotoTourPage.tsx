@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { staysApi } from '../api/client';
 import { useI18n } from '../i18n/LocaleContext';
 import { buildPhotoTourSections } from '../utils/photoTour';
+import { ListingPhoto } from '../components/ListingPhoto';
 
 const FALLBACK = 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=1200&q=80';
 
@@ -90,7 +91,7 @@ export function ListingPhotoTourPage() {
                     id={`photo-${i}`}
                     className={`photo-tour__cell${photo.wide ? ' photo-tour__cell--wide' : ''}`}
                   >
-                    <img
+                    <ListingPhoto
                       src={photo.url}
                       alt={`${section.label} — ${title}`}
                       loading={i < 3 ? 'eager' : 'lazy'}

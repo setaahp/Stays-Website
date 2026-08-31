@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { staysApi, type WishlistCollection } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/LocaleContext';
+import { ListingPhoto } from '../components/ListingPhoto';
 
 function CollectionCover({ photos }: { photos: string[] }) {
   const shots = photos.slice(0, 4);
@@ -10,12 +11,12 @@ function CollectionCover({ photos }: { photos: string[] }) {
     return <span className="wishlist-collection-card__placeholder">♡</span>;
   }
   if (shots.length === 1) {
-    return <img src={shots[0]} alt="" />;
+    return <ListingPhoto src={shots[0]} alt="" />;
   }
   return (
     <div className={`wishlist-collage wishlist-collage--${Math.min(shots.length, 4)}`}>
       {shots.map((src, i) => (
-        <img key={`${src}-${i}`} src={src} alt="" />
+        <ListingPhoto key={`${src}-${i}`} src={src} alt="" />
       ))}
     </div>
   );

@@ -17,6 +17,7 @@
 
 اسناد تکمیلی:
 
+- [DEPLOYMENT_CHECKLIST.md](../services/assessment/04-stays/DEPLOYMENT_CHECKLIST.md) — env و گیت‌های demo برای production
 - [BECOME_HOST.md](../services/assessment/04-stays/BECOME_HOST.md) — فلو/فرم/قوانین/فرایند میزبان شوید
 - [FLOWS.md](../services/assessment/04-stays/FLOWS.md) — کاتالوگ فلوها در Workflow Studio
 - [FORMS.md](../services/assessment/04-stays/FORMS.md) — فرم‌های مرتبط با فلو
@@ -162,6 +163,7 @@ npm run sandbox:seed
 | لیست خالی | `npm run db:seed-fresh` از ریشه monorepo |
 | لغو رزرو کار نمی‌کند | preview باید POST باشد — نسخهٔ فعلی client اصلاح شده |
 | پورت اشغال | `npm run dev:stack:check` در پوشه stays |
+| عکس لیستینگ ۴۰۴ / شکسته | فایل‌ها در `services/assessment/04-stays/uploads` هستند (پایدار روی دیسک، gitignored). اگر پوشه خالی شد در حالی که URL در DB مانده: `npm run media:orphans` |
 
 عیب‌یابی عمومی پلتفرم: [11-troubleshooting.md](11-troubleshooting.md)
 

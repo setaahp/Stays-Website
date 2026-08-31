@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { staysApi, type Booking, type Listing } from '../api/client';
 import { loadLocalDraft } from '../becomeHost/draftStorage';
+import { BECOME_HOST_ENTRY } from '../components/becomeHost';
 import { ErrorState, LoadingSkeleton } from '../components/PageState';
+import { ListingPhoto } from '../components/ListingPhoto';
 import { useAuth } from '../context/AuthContext';
 import { IconBook, IconCalendarDays, IconLuggage } from '../design-system/icons';
 import { useI18n } from '../i18n/LocaleContext';
@@ -42,7 +44,7 @@ async function resolveCompleteListingHref(userId: number): Promise<string> {
     if (local.listingId) {
       return `/host/new-listing?step=offering&draftId=${local.listingId}`;
     }
-    if (kind === 'home') return '/host/become/stay';
+    if (kind === 'home') return BECOME_HOST_ENTRY;
     if (kind === 'experience') return '/host/become/experience';
     return '/host/become/service';
   }
@@ -333,7 +335,7 @@ function ReservationCard({
       <Link to={`/host/bookings/${booking.id}`} className="htoday__card">
         <div className="htoday__card-media" aria-hidden>
           {photo ? (
-            <img src={photo} alt="" />
+            <ListingPhoto src={photo} alt="" />
           ) : (
             <span className="htoday__card-ph">
               {kind === 'depart' ? <IconLuggage size={22} /> : <IconCalendarDays size={22} />}

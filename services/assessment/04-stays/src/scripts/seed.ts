@@ -3,17 +3,13 @@ import { pool } from '../db.js';
 import { demoSandboxAllowed } from '../lib/demoSandbox.js';
 import { ensureBulkListings, refreshDemoListingPhotos } from './seedListings.js';
 import { ensureExperienceServiceListings } from './seedExperiences.js';
-import { ensureMockHostData } from './seedMockHosts.js';
-import { ensureRichDemoData } from './seedRichData.js';
-import { ensureDemoApprovalFlow } from './seedDemoApproval.js';
 
 const DEMO_PASSWORD = 'stays-demo';
 
+/** Minimal sandbox: one guest + one host, exactly 9 published listings (3×3). */
 const DEMO_USERS = [
   { email: 'guest@stays.demo', username: 'demo_guest', full_name: 'Demo Guest', is_host: false },
   { email: 'host@stays.demo', username: 'demo_host', full_name: 'Arash Moradi', is_host: true },
-  { email: 'host.maryam@stays.demo', username: 'host_maryam', full_name: 'Maryam Kazemi', is_host: true },
-  { email: 'host.reza@stays.demo', username: 'host_reza', full_name: 'Reza Ahmadi', is_host: true },
 ];
 
 async function catalogCount(hostId: number): Promise<number> {
@@ -97,28 +93,19 @@ export async function seedDemoData(): Promise<void> {
     `UPDATE stays.users SET username = 'demo_host' WHERE email = 'host@stays.demo' AND username IS NULL`,
   );
   await pool.query(`UPDATE stays.users SET is_host = false WHERE email = 'guest@stays.demo'`);
-  await pool.query(`UPDATE stays.users SET is_host = true WHERE email IN (
-    'host@stays.demo', 'host.maryam@stays.demo', 'host.reza@stays.demo'
-  )`);
+  await pool.query(`UPDATE stays.users SET is_host = true WHERE email = 'host@stays.demo'`);
 
   const hostId = userIds.get('host@stays.demo');
-  const guestId = userIds.get('guest@stays.demo');
   if (hostId) {
     await ensureCuratedCatalog(hostId, 'demo ready');
-    const demoListingId = await ensureDemoApprovalFlow(hostId);
-    console.log(`[stays] demo approval listing #${demoListingId} (instant_book=false)`);
     const counts = await pool.query<{ offering_type: string; c: number }>(
       `SELECT offering_type, COUNT(*)::int AS c
        FROM stays.listings WHERE host_id = $1
        GROUP BY offering_type ORDER BY offering_type`,
       [hostId],
     );
-    console.log('[stays] curated catalog:', counts.rows);
-  }
-
-  if (guestId) {
-    await ensureMockHostData(hash, guestId);
-    await ensureRichDemoData();
+    const total = counts.rows.reduce((sum, r) => sum + r.c, 0);
+    console.log('[stays] curated catalog:', counts.rows, `(total ${total})`);
   }
 
   console.log('[stays] demo ready — password: stays-demo (sandbox only)');

@@ -1,5 +1,6 @@
 import { Children, isValidElement, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion, type Transition, type Variants } from 'framer-motion';
+import { ListingPhoto } from '../components/ListingPhoto';
 
 /** Soft morph between full-screen steps. */
 export const BH_MORPH: Transition = {
@@ -231,7 +232,7 @@ export function BhPhotoThumb({
       exit={{ opacity: 0, scale: 0.9, y: 8 }}
       transition={layoutT}
     >
-      <img src={url} alt={name} />
+      <ListingPhoto src={url} alt={name} />
       {cover ? <span className="bh-photo__badge">اصلی</span> : null}
       <button type="button" className="bh-photo__remove" onClick={onRemove} aria-label={removeLabel}>
         {RemoveIcon}

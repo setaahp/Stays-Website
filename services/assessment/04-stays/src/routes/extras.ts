@@ -2,7 +2,7 @@ import { randomBytes } from 'crypto';
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
-import { adminActionLimiter } from '../middleware/rateLimits.js';
+import { adminActionLimiter, referHitIpLimiter } from '../middleware/rateLimits.js';
 import { acceptCohostInvite } from '../lib/listingAuth.js';
 
 const router = Router();
@@ -209,7 +209,7 @@ router.get('/refer', requireAuth, async (req, res) => {
   });
 });
 
-router.post('/refer/hit', async (req, res) => {
+router.post('/refer/hit', referHitIpLimiter, async (req, res) => {
   const code = String((req.body as { code?: string }).code || '').trim().toUpperCase();
   if (!code) return res.status(400).json({ ok: false, error: 'کد لازم است' });
   await pool.query(

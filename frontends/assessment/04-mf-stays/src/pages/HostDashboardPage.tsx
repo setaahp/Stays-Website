@@ -5,6 +5,7 @@ import { staysApi, type Booking, type Listing } from '../api/client';
 import { DashCollapsible } from '../components/DashCollapsible';
 import { HostAnalyticsPanel } from '../components/HostAnalyticsPanel';
 import { ListingEditModal } from '../components/ListingEditModal';
+import { ListingPhoto } from '../components/ListingPhoto';
 import { EmptyState, ErrorState, LoadingSkeleton } from '../components/PageState';
 import { SEARCH_BAR_MORPH_TRANSITION } from '../components/SearchBar';
 import { useToast } from '../components/Toast';
@@ -297,7 +298,7 @@ function ListingsSection({
                     className="zw-dash__draft-card"
                   >
                     <span className="zw-dash__draft-card-media" aria-hidden>
-                      {photo ? <img src={photo} alt="" /> : <span className="zw-dash__listing-ph" />}
+                      {photo ? <ListingPhoto src={photo} alt="" /> : <span className="zw-dash__listing-ph" />}
                       <span className="zw-dash__draft-badge">پیش‌نویس</span>
                     </span>
                     <span className="zw-dash__draft-card-body">
@@ -333,7 +334,7 @@ function ListingsSection({
             return (
               <li key={l.id} className="zw-dash__listing-card">
                 <div className="zw-dash__listing-media">
-                  {photo ? <img src={photo} alt="" /> : <span className="zw-dash__listing-ph" />}
+                  {photo ? <ListingPhoto src={photo} alt="" /> : <span className="zw-dash__listing-ph" />}
                   <ListingActionsMenu
                     listing={l}
                     status={status}
@@ -657,7 +658,7 @@ export function HostDashboardPage() {
                       <Link to={`/host/bookings/${b.id}`} className="zw-dash__booking-card">
                         <div className="zw-dash__booking-media" aria-hidden>
                           {photo ? (
-                            <img src={photo} alt="" />
+                            <ListingPhoto src={photo} alt="" />
                           ) : (
                             <span className="zw-dash__guest-avatar">{guestInitial(b.guest_name)}</span>
                           )}

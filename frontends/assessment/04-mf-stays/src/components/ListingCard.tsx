@@ -8,6 +8,7 @@ import { formatSummaryDates } from '../utils/searchDates';
 import { nightsBetween } from '../utils/dates';
 import { isGuestFavorite, propertyTypeLabel } from '../utils/listingDetail';
 import { WishlistHeartButton } from './WishlistHeartButton';
+import { ListingPhoto } from './ListingPhoto';
 
 type Props = {
   listing: Listing;
@@ -202,14 +203,15 @@ export function ListingCard({
           onTouchStart={hasCarousel ? onTouchStart : undefined}
           onTouchEnd={hasCarousel ? onTouchEnd : undefined}
         >
-          <img
-            ref={imgRef}
+          <ListingPhoto
+            imgRef={imgRef}
             src={photos[staticPhoto ? 0 : photoIndex]}
             alt=""
             loading="lazy"
             decoding="async"
             className={imgLoaded ? 'is-loaded' : ''}
             onLoad={() => setImgLoaded(true)}
+            onUnavailable={() => setImgLoaded(true)}
             draggable={false}
           />
 

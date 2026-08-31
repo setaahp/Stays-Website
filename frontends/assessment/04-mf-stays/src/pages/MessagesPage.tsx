@@ -12,6 +12,7 @@ import { STAYS_NOTIFICATIONS_CHANGED } from '../constants/events';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/LocaleContext';
 import { bookingStatusLabel } from '../utils/bookingStatusLabel';
+import { ListingPhoto } from '../components/ListingPhoto';
 import { formatJalaliDateTime, formatJalaliRange } from '../utils/jalaali';
 
 function refreshBadges() {
@@ -475,7 +476,7 @@ export function MessagesPage() {
                     </span>
                   )}
                   {th.listing_photo ? (
-                    <img src={th.listing_photo} alt="" className="zw-messages__listing-chip" />
+                    <ListingPhoto src={th.listing_photo} alt="" className="zw-messages__listing-chip" />
                   ) : (
                     <span className="zw-messages__listing-chip zw-messages__listing-chip--empty" />
                   )}
@@ -534,7 +535,7 @@ export function MessagesPage() {
               {bookingCtx && bookingLink && (
                 <Link to={bookingLink} className="zw-booking-context">
                   {bookingCtx.listing_photo ? (
-                    <img src={bookingCtx.listing_photo} alt="" className="zw-booking-context__photo" />
+                    <ListingPhoto src={bookingCtx.listing_photo} alt="" className="zw-booking-context__photo" />
                   ) : (
                     <span className="zw-booking-context__photo zw-booking-context__photo--empty" />
                   )}

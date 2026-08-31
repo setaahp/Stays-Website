@@ -12,9 +12,20 @@ export type PricingDiscounts = {
   early_bird_pct: number;
   last_minute_days: number;
   last_minute_pct: number;
+  group_3_pct: number;
+  group_5_pct: number;
+  limited_time_days: number;
+  limited_time_pct: number;
 };
 
-export type DiscountKind = 'weekly' | 'monthly' | 'early_bird' | 'last_minute';
+export type DiscountKind =
+  | 'weekly'
+  | 'monthly'
+  | 'early_bird'
+  | 'last_minute'
+  | 'group_3'
+  | 'group_5'
+  | 'limited_time';
 
 export type AppliedDiscount = {
   kind: DiscountKind;
@@ -40,6 +51,10 @@ const DEFAULT_DISCOUNTS: PricingDiscounts = {
   early_bird_pct: 0,
   last_minute_days: 0,
   last_minute_pct: 0,
+  group_3_pct: 0,
+  group_5_pct: 0,
+  limited_time_days: 0,
+  limited_time_pct: 0,
 };
 
 function clampPct(n: number): number {
@@ -97,6 +112,10 @@ export function resolveListingPricingDiscounts(
       l.last_minute_days != null ? asDays(l.last_minute_days, 0) : platform.last_minute_days,
     last_minute_pct:
       l.last_minute_pct != null ? clampPct(Number(l.last_minute_pct)) : platform.last_minute_pct,
+    group_3_pct: l.group_3_pct != null ? clampPct(Number(l.group_3_pct)) : 0,
+    group_5_pct: l.group_5_pct != null ? clampPct(Number(l.group_5_pct)) : 0,
+    limited_time_days: l.limited_time_days != null ? asDays(l.limited_time_days, 0) : 0,
+    limited_time_pct: l.limited_time_pct != null ? clampPct(Number(l.limited_time_pct)) : 0,
   };
 }
 
@@ -111,6 +130,10 @@ export function parsePricingDiscountsJson(raw: unknown): Partial<PricingDiscount
   if ('early_bird_pct' in o) out.early_bird_pct = asPct(o.early_bird_pct, 0);
   if ('last_minute_days' in o) out.last_minute_days = asDays(o.last_minute_days, 0);
   if ('last_minute_pct' in o) out.last_minute_pct = asPct(o.last_minute_pct, 0);
+  if ('group_3_pct' in o) out.group_3_pct = asPct(o.group_3_pct, 0);
+  if ('group_5_pct' in o) out.group_5_pct = asPct(o.group_5_pct, 0);
+  if ('limited_time_days' in o) out.limited_time_days = asDays(o.limited_time_days, 0);
+  if ('limited_time_pct' in o) out.limited_time_pct = asPct(o.limited_time_pct, 0);
   return out;
 }
 
@@ -182,6 +205,63 @@ export function applyStayDiscounts(input: {
     serviceFee,
     occupancyTax,
     total: subtotal + cleaningFee + serviceFee + occupancyTax,
+    applied,
+  };
+}
+
+function daysSince(iso: string, today = todayIso()): number {
+  return -daysUntil(iso, today);
+}
+
+/** Group + timing discounts for experience/service session bookings. */
+export function applySessionBookingDiscounts(input: {
+  grossSubtotal: number;
+  guestCount: number;
+  sessionStartIso: string;
+  listingCreatedAt?: string | Date | null;
+  discounts: Partial<PricingDiscounts> | PricingDiscounts;
+  now?: Date;
+}): { subtotal: number; discountAmount: number; applied: AppliedDiscount[] } {
+  const d = { ...DEFAULT_DISCOUNTS, ...input.discounts };
+  const applied: AppliedDiscount[] = [];
+  let subtotal = input.grossSubtotal;
+  const guests = Math.max(1, input.guestCount);
+
+  let groupPct = 0;
+  let groupKind: DiscountKind | null = null;
+  if (guests >= 5 && d.group_5_pct > 0) {
+    groupPct = d.group_5_pct;
+    groupKind = 'group_5';
+  } else if (guests >= 3 && d.group_3_pct > 0) {
+    groupPct = d.group_3_pct;
+    groupKind = 'group_3';
+  }
+  if (groupKind && groupPct > 0) {
+    applied.push({ kind: groupKind, pct: groupPct });
+    subtotal = Math.round(subtotal * (1 - groupPct / 100));
+  }
+
+  const sessionDay = String(input.sessionStartIso).slice(0, 10);
+  const lead = daysUntil(sessionDay, todayIso(input.now));
+  if (d.early_bird_days > 0 && lead >= d.early_bird_days && d.early_bird_pct > 0) {
+    applied.push({ kind: 'early_bird', pct: d.early_bird_pct });
+    subtotal = Math.round(subtotal * (1 - d.early_bird_pct / 100));
+  } else if (d.limited_time_pct > 0) {
+    const createdDay =
+      input.listingCreatedAt != null
+        ? String(input.listingCreatedAt).slice(0, 10)
+        : todayIso(input.now);
+    const age = daysSince(createdDay, todayIso(input.now));
+    const windowDays = d.limited_time_days > 0 ? d.limited_time_days : 90;
+    if (age >= 0 && age <= windowDays) {
+      applied.push({ kind: 'limited_time', pct: d.limited_time_pct });
+      subtotal = Math.round(subtotal * (1 - d.limited_time_pct / 100));
+    }
+  }
+
+  return {
+    subtotal,
+    discountAmount: Math.max(0, input.grossSubtotal - subtotal),
     applied,
   };
 }

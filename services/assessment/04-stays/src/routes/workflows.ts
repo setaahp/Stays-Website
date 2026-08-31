@@ -14,10 +14,15 @@ import {
 } from '../lib/workflowEngine.js';
 import type { WorkflowStep, WorkflowType } from '../lib/workflowSteps.js';
 import { WorkflowValidationError } from '../lib/workflowValidation.js';
+import { PublishGateError } from '../lib/publishGates.js';
 
 const router = Router();
 
 function mapError(err: unknown, res: import('express').Response): boolean {
+  if (err instanceof PublishGateError) {
+    res.status(400).json({ ok: false, error: err.message, code: err.code });
+    return true;
+  }
   if (err instanceof WorkflowValidationError) {
     const status =
       err.code === 'WRONG_STEP' ? 403

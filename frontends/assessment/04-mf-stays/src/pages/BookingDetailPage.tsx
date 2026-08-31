@@ -16,6 +16,7 @@ import { EmptyState, ErrorState, LoadingSkeleton } from '../components/PageState
 import { useToast } from '../components/Toast';
 import { ProcessTracker } from '../components/ProcessTracker';
 import { CancelReservationModal } from '../components/CancelReservationModal';
+import { ListingPhoto } from '../components/ListingPhoto';
 import { ListingReviewsSection } from '../components/detail/ListingReviewsSection';
 import { staysApi, type Booking, type BookingProcess, type Review } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -240,7 +241,7 @@ function BookingDetailInner({ mode }: Props) {
                 </p>
               )}
               {booking.photos?.[0] && (
-                <img src={booking.photos[0]} alt="" className="zw-booking-detail__photo" />
+                <ListingPhoto src={booking.photos[0]} alt="" className="zw-booking-detail__photo" />
               )}
             </section>
 
