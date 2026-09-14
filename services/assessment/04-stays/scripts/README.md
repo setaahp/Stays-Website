@@ -36,6 +36,17 @@ Or:
 npm run db:reset-test
 ```
 
+## Backup
+
+See **[BACKUP_RUNBOOK.md](../BACKUP_RUNBOOK.md)** for PostgreSQL + `uploads/` backup/restore.
+
+Quick backup:
+
+```bash
+npm run backup
+# or: bash scripts/backup.sh
+```
+
 ## Login after reset
 
 | Role  | Username        | Password     |

@@ -80,8 +80,8 @@ export const CURATED_HOMES: ListingSeed[] = [
     city: 'کیش',
     country: 'ایران',
     address: 'بلوار ساحلی، کیش',
-    price_per_night: 220,
-    cleaning_fee: 25,
+    price_per_night: 4_500_000,
+    cleaning_fee: 350_000,
     max_guests: 8,
     bedrooms: 4,
     beds: 5,
@@ -101,8 +101,8 @@ export const CURATED_HOMES: ListingSeed[] = [
     city: 'ماسوله',
     country: 'ایران',
     address: 'مسیر جنگلی، ماسوله',
-    price_per_night: 95,
-    cleaning_fee: 12,
+    price_per_night: 1_850_000,
+    cleaning_fee: 150_000,
     max_guests: 4,
     bedrooms: 2,
     beds: 2,
@@ -122,8 +122,8 @@ export const CURATED_HOMES: ListingSeed[] = [
     city: 'رشت',
     country: 'ایران',
     address: 'سردار جنگل، رشت',
-    price_per_night: 110,
-    cleaning_fee: 15,
+    price_per_night: 2_200_000,
+    cleaning_fee: 180_000,
     max_guests: 6,
     bedrooms: 3,
     beds: 4,
@@ -202,6 +202,91 @@ export async function ensureBulkListings(hostId: number): Promise<void> {
   }
 
   console.log(`[stays] curated homes: ${TARGET_LISTING_COUNT}`);
+}
+
+/** Upsert curated homes without hard-deleting rows (safe when bookings reference listing ids). */
+export async function upsertCuratedHomes(hostId: number): Promise<void> {
+  const curatedTitles = CURATED_HOMES.map((l) => l.title);
+
+  await pool.query(
+    `UPDATE stays.listings
+     SET listing_status = 'deleted', is_active = false, updated_at = NOW()
+     WHERE host_id = $1 AND offering_type = 'home'
+       AND COALESCE(listing_status, 'published') <> 'deleted'
+       AND NOT (title = ANY($2::text[]))`,
+    [hostId, curatedTitles],
+  );
+
+  for (const l of CURATED_HOMES) {
+    const existing = await pool.query<{ id: number }>(
+      `SELECT id FROM stays.listings
+       WHERE host_id = $1 AND offering_type = 'home' AND title = $2
+       ORDER BY id DESC LIMIT 1`,
+      [hostId, l.title],
+    );
+    const photos = JSON.stringify(ensureMinPhotos(l.photos, l.city));
+    if (existing.rows[0]) {
+      await pool.query(
+        `UPDATE stays.listings SET
+          description = $1, property_type = $2, room_type = $3, city = $4, country = $5, address = $6,
+          price_per_night = $7, cleaning_fee = $8, max_guests = $9, bedrooms = $10, beds = $11, baths = $12,
+          amenities = $13::jsonb, photos = $14::jsonb, instant_book = $15,
+          listing_status = 'published', is_active = true, latitude = $16, longitude = $17, updated_at = NOW()
+         WHERE id = $18`,
+        [
+          l.description,
+          l.property_type,
+          l.room_type,
+          l.city,
+          l.country,
+          l.address,
+          l.price_per_night,
+          l.cleaning_fee,
+          l.max_guests,
+          l.bedrooms,
+          l.beds,
+          l.baths,
+          JSON.stringify(l.amenities),
+          photos,
+          Boolean(l.instant_book),
+          l.latitude ?? null,
+          l.longitude ?? null,
+          existing.rows[0].id,
+        ],
+      );
+      continue;
+    }
+    await pool.query(
+      `INSERT INTO stays.listings (
+        host_id, title, description, property_type, room_type, city, country, address,
+        price_per_night, cleaning_fee, max_guests, bedrooms, beds, baths, amenities, photos,
+        listing_status, is_active, instant_book, offering_type, latitude, longitude
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,'published',true,$17,'home',$18,$19)`,
+      [
+        hostId,
+        l.title,
+        l.description,
+        l.property_type,
+        l.room_type,
+        l.city,
+        l.country,
+        l.address,
+        l.price_per_night,
+        l.cleaning_fee,
+        l.max_guests,
+        l.bedrooms,
+        l.beds,
+        l.baths,
+        JSON.stringify(l.amenities),
+        photos,
+        Boolean(l.instant_book),
+        l.latitude ?? null,
+        l.longitude ?? null,
+      ],
+    );
+  }
+
+  console.log(`[stays] upserted curated homes: ${TARGET_LISTING_COUNT}`);
 }
 
 export async function localizeExistingHomeListings(hostId: number): Promise<void> {

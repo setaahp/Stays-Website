@@ -22,6 +22,7 @@ import {
 } from '../lib/hostSatisfaction.js';
 import { onGuestDiscovery, onHostSessionsManage } from '../lib/processHooks.js';
 import { recordListingView, normalizeBookingSource } from '../lib/hostAnalytics.js';
+import { hostBookingAllowedFromRow, HOST_PAYOUT_READY_SQL } from '../lib/hostPayout.js';
 import { fetchPriceHistogram } from '../lib/priceHistogram.js';
 import { buildListingSearchWhere, listingSearchOrderBy, parseListingSearchQuery } from '../lib/listingSearchFilters.js';
 import { quoteStayListing, BookingEngineError } from '../bookingEngine/index.js';
@@ -111,6 +112,15 @@ function mapListing(row: Record<string, unknown>, extras: Record<string, unknown
     ical_last_synced_at: row.ical_last_synced_at ?? null,
     pricing_discounts: row.pricing_discounts ?? null,
     require_verified_guest: Boolean(row.require_verified_guest),
+    host_payouts_ready:
+      row.host_payouts_ready != null
+        ? Boolean(row.host_payouts_ready)
+        : hostBookingAllowedFromRow({
+            shaba_verification_status:
+              (row.host_shaba_verification_status as string | null | undefined) ?? 'not_submitted',
+          }),
+    host_shaba_verification_status:
+      (row.host_shaba_verification_status as string | null | undefined) ?? 'not_submitted',
     check_in_time: normalizeClockTime(row.check_in_time, DEFAULT_CHECK_IN_TIME),
     check_out_time: normalizeClockTime(row.check_out_time, DEFAULT_CHECK_OUT_TIME),
     avg_rating: row.avg_rating != null ? Number(row.avg_rating) : null,
@@ -341,6 +351,7 @@ router.get('/mine/sessions', requireAuth, async (req, res) => {
      FROM stays.listing_sessions s
      JOIN stays.listings l ON l.id = s.listing_id
      WHERE l.host_id = $1 AND l.offering_type = $2
+       AND COALESCE(l.listing_status, 'published') <> 'deleted'
      ORDER BY s.starts_at ASC`,
     [req.authUser!.id, offering],
   );
@@ -777,6 +788,8 @@ router.get('/:id', optionalAuth, async (req, res) => {
   const id = Number(req.params.id);
   const row = await pool.query(
     `SELECT l.*, u.full_name AS host_name,
+      u.shaba_verification_status AS host_shaba_verification_status,
+      ${HOST_PAYOUT_READY_SQL} AS host_payouts_ready,
       COALESCE(AVG(r.rating), 0) AS avg_rating,
       COUNT(r.id)::int AS review_count
      FROM stays.listings l
@@ -784,7 +797,7 @@ router.get('/:id', optionalAuth, async (req, res) => {
      LEFT JOIN stays.reviews r ON r.listing_id = l.id
        AND r.moderation_status = 'published' AND r.revealed_at IS NOT NULL
      WHERE l.id = $1
-     GROUP BY l.id, u.full_name`,
+     GROUP BY l.id, u.full_name, u.shaba_verification_status`,
     [id],
   );
   if (!row.rows[0]) return res.status(404).json({ ok: false, error: 'Listing not found' });
@@ -792,6 +805,9 @@ router.get('/:id', optionalAuth, async (req, res) => {
   const listing = row.rows[0];
   const status = String(listing.listing_status ?? 'published');
   const active = listing.is_active !== false;
+  if (status === 'deleted') {
+    return res.status(404).json({ ok: false, error: 'Listing not found' });
+  }
   const isOwner =
     req.authUser != null &&
     (Number(listing.host_id) === req.authUser.id ||
@@ -1349,16 +1365,42 @@ router.post('/:id/ical/sync', requireAuth, async (req, res) => {
 
 router.delete('/:id', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
+  if (!Number.isFinite(id) || id <= 0) {
+    return res.status(400).json({ ok: false, error: 'Invalid listing id' });
+  }
   const owner = await pool.query('SELECT host_id, listing_status FROM stays.listings WHERE id = $1', [id]);
   if (!owner.rows[0]) return res.status(404).json({ ok: false, error: 'Not found' });
-  if (!(await canManageListing(id, req.authUser!.id))) {
+  // Owner only (listings.host_id). Calendar/messages cohosts cannot delete.
+  if (!(await isListingOwner(id, req.authUser!.id))) {
     return res.status(403).json({ ok: false, error: 'Forbidden' });
   }
-  // Soft-delete: remove from public + host active lists (can keep row for bookings history).
+  const status = String(owner.rows[0].listing_status ?? '');
+  if (status === 'deleted') {
+    return res.status(400).json({ ok: false, error: 'Listing is deleted' });
+  }
+
+  const blocking = await pool.query(
+    `SELECT 1 FROM stays.bookings
+     WHERE listing_id = $1
+       AND status IN ('confirmed', 'checked_in')
+       AND (check_out > CURRENT_DATE OR status = 'checked_in')
+     LIMIT 1`,
+    [id],
+  );
+  if ((blocking.rowCount ?? 0) > 0) {
+    return res.status(409).json({
+      ok: false,
+      error:
+        'Listing has active or upcoming confirmed bookings. Cancel or manage those reservations first.',
+      code: 'LISTING_HAS_ACTIVE_BOOKINGS',
+    });
+  }
+
+  // Soft-delete: keep the row for booking/payout history; hide from search + host active list.
   await pool.query(
     `UPDATE stays.listings
      SET listing_status = 'deleted', is_active = false, updated_at = NOW()
-     WHERE id = $1`,
+     WHERE id = $1 AND COALESCE(listing_status, 'published') <> 'deleted'`,
     [id],
   );
   return res.json({ ok: true });

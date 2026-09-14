@@ -8,7 +8,7 @@ import pg from 'pg';
 
 const BASE = `http://127.0.0.1:${process.env.STAYS_SERVICE_PORT || 4013}`;
 const API = `${BASE}/api/v1/stays`;
-const DEMO_PASSWORD = 'stays-demo';
+const DEMO_PASSWORD = 'stays-demo1';
 const FLOW_KEY = 'stays.host.become.v1';
 const ORCH_URL = process.env.FLOW_ORCHESTRATOR_DATABASE_URL?.trim();
 

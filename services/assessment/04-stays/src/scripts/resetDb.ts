@@ -43,7 +43,7 @@ async function resetDatabase(): Promise<void> {
 
   console.log('[stays] cleared all tables');
   await seedDemoData();
-  console.log('[stays] fresh demo data loaded — password: stays-demo (sandbox only)');
+  console.log('[stays] fresh demo data loaded — password: stays-demo1 (sandbox only)');
 }
 
 resetDatabase()

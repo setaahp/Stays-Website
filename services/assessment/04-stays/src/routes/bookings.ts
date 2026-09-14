@@ -14,6 +14,7 @@ import {
   freeCancellationBeforeDate,
   nightsBetween,
 } from '../lib/bookingHelpers.js';
+import { isOfferingGuestBookable } from '../lib/demoSandbox.js';
 import { getInventoryHoldStatuses, getPlatformBookingSettings } from '../lib/platformBookingSettings.js';
 import { resolveListingStayRules, validateStayRules } from '../lib/stayRules.js';
 import {
@@ -41,7 +42,8 @@ import {
   normalizeClockTime,
 } from '../lib/staySchedule.js';
 import { isServiceAvailable, serviceAreaMessage } from '../lib/serviceArea.js';
-import { checkGuestMayBook } from '../lib/guestVerification.js';
+import { checkGuestMayBook, checkGuestEmailVerifiedForBooking } from '../lib/guestVerification.js';
+import { checkHostMayAcceptBookings, HOST_PAYOUT_READY_SQL_H } from '../lib/hostPayout.js';
 import {
   applySessionBookingDiscounts,
   parsePricingDiscountsJson,
@@ -84,7 +86,13 @@ function mapBookingError(err: unknown, res: import('express').Response): boolean
     const code = err.code;
     const status =
       code === 'NOT_FOUND' ? 404
-      : code === 'FORBIDDEN' || code === 'GUEST_NOT_VERIFIED' ? 403
+      : code === 'FORBIDDEN' ||
+          code === 'GUEST_NOT_VERIFIED' ||
+          code === 'GUEST_EMAIL_NOT_VERIFIED' ||
+          code === 'HOST_SHABA_NOT_REGISTERED' ||
+          code === 'HOST_SHABA_PENDING' ||
+          code === 'HOST_SHABA_REJECTED'
+        ? 403
       : code === 'UNAUTHORIZED' ? 401
       : code === 'DATE_CONFLICT' ? 409
       : code === 'STRIPE_NOT_CONFIGURED' || code === 'ZARINPAL_NOT_CONFIGURED' ? 503
@@ -248,8 +256,8 @@ router.get('/mine', requireAuth, async (req, res) => {
       SELECT b.*, l.title AS listing_title, l.city, l.photos, l.cancellation_policy, l.offering_type,
         l.check_in_time, l.check_out_time, l.access_instructions,
         h.full_name AS host_name,
-        (h.stripe_account_id IS NOT NULL AND LOWER(COALESCE(h.stripe_onboarding_status, '')) = 'active')
-          AS host_payouts_ready,
+        ${HOST_PAYOUT_READY_SQL_H} AS host_payouts_ready,
+        COALESCE(h.shaba_verification_status, 'not_submitted') AS host_shaba_verification_status,
         ls.starts_at AS session_starts_at, ls.label AS session_label
       FROM stays.bookings b
       JOIN stays.listings l ON l.id = b.listing_id
@@ -276,8 +284,8 @@ router.get('/:id', requireAuth, async (req, res) => {
       l.check_in_time, l.check_out_time, l.access_instructions,
       g.full_name AS guest_name, g.email AS guest_email,
       h.full_name AS host_name,
-      (h.stripe_account_id IS NOT NULL AND LOWER(COALESCE(h.stripe_onboarding_status, '')) = 'active')
-        AS host_payouts_ready,
+      ${HOST_PAYOUT_READY_SQL_H} AS host_payouts_ready,
+      COALESCE(h.shaba_verification_status, 'not_submitted') AS host_shaba_verification_status,
       ls.starts_at AS session_starts_at, ls.label AS session_label
      FROM stays.bookings b
      JOIN stays.listings l ON l.id = b.listing_id
@@ -322,11 +330,28 @@ router.post('/', requireAuth, async (req, res) => {
   if (!l) return res.status(404).json({ ok: false, error: 'Listing not found' });
 
   const offering = (l.offering_type ?? 'home') as string;
+  if (!isOfferingGuestBookable(offering)) {
+    return res.status(403).json({
+      ok: false,
+      error: 'This offering type is not open for booking yet',
+      code: 'OFFERING_NOT_BOOKABLE',
+    });
+  }
   const guestCount = Math.max(1, guests ?? 1);
+
+  const emailGate = await checkGuestEmailVerifiedForBooking(req.authUser!.id);
+  if (!emailGate.ok) {
+    return res.status(403).json({ ok: false, error: emailGate.message, code: emailGate.code });
+  }
 
   const guestGate = await checkGuestMayBook(l, req.authUser!.id);
   if (!guestGate.ok) {
     return res.status(403).json({ ok: false, error: guestGate.message, code: guestGate.code });
+  }
+
+  const hostGate = await checkHostMayAcceptBookings(Number(l.host_id));
+  if (!hostGate.ok) {
+    return res.status(403).json({ ok: false, error: hostGate.message, code: hostGate.code });
   }
 
   if (offering === 'experience' || body.booking_kind === 'experience') {
@@ -620,9 +645,19 @@ router.post('/checkout', requireAuth, paymentIpLimiter, paymentUserLimiter, asyn
     return res.status(400).json({ ok: false, error: 'Cannot book your own listing' });
   }
 
+  const emailGate = await checkGuestEmailVerifiedForBooking(req.authUser!.id);
+  if (!emailGate.ok) {
+    return res.status(403).json({ ok: false, error: emailGate.message, code: emailGate.code });
+  }
+
   const gate = await checkGuestMayBook(l, req.authUser!.id);
   if (!gate.ok) {
     return res.status(403).json({ ok: false, error: gate.message, code: gate.code });
+  }
+
+  const hostGate = await checkHostMayAcceptBookings(Number(l.host_id));
+  if (!hostGate.ok) {
+    return res.status(403).json({ ok: false, error: hostGate.message, code: hostGate.code });
   }
 
   try {

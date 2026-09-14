@@ -164,30 +164,6 @@ router.post('/cohost-invites/accept', requireAuth, async (req, res) => {
   }
 });
 
-/** Demo gift cards */
-router.post('/gift-cards', requireAuth, async (req, res) => {
-  const amount = Number((req.body as { amount?: number }).amount);
-  if (!amount || amount < 100000) {
-    return res.status(400).json({ ok: false, error: 'مبلغ نامعتبر است' });
-  }
-  const code = `SABAT-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-  const row = await pool.query(
-    `INSERT INTO stays.gift_cards (user_id, code, amount, demo)
-     VALUES ($1, $2, $3, true) RETURNING id, code, amount, demo, created_at`,
-    [req.authUser!.id, code, amount],
-  );
-  return res.status(201).json({ ok: true, data: row.rows[0] });
-});
-
-router.get('/gift-cards/mine', requireAuth, async (req, res) => {
-  const rows = await pool.query(
-    `SELECT id, code, amount, demo, created_at FROM stays.gift_cards
-     WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20`,
-    [req.authUser!.id],
-  );
-  return res.json({ ok: true, data: rows.rows });
-});
-
 /** Refer host */
 router.get('/refer', requireAuth, async (req, res) => {
   let row = await pool.query(
@@ -282,6 +258,88 @@ router.get('/admin/privilege-review', requireAuth, async (req, res) => {
      LIMIT 200`,
   );
   return res.json({ ok: true, data: rows.rows });
+});
+
+/**
+ * SHABA review queue — admin only.
+ * Auth: stays.users.is_admin (same guard as PUT /platform). Tighten with RBAC later if needed.
+ */
+router.get('/admin/shaba/pending', requireAuth, adminActionLimiter, async (req, res) => {
+  if (!(await isAdmin(req.authUser!.id))) {
+    return res.status(403).json({ ok: false, error: 'فقط ادمین به این بخش دسترسی دارد' });
+  }
+  const rows = await pool.query(
+    `SELECT id, email, full_name, is_host,
+            shaba_number, shaba_owner_name, shaba_verification_status, shaba_verified_at,
+            updated_at
+     FROM stays.users
+     WHERE shaba_verification_status = 'pending'
+     ORDER BY updated_at ASC NULLS LAST, id ASC
+     LIMIT 200`,
+  );
+  return res.json({ ok: true, data: rows.rows });
+});
+
+/**
+ * Approve or reject host SHABA — admin only.
+ * Body: { status: 'verified' | 'rejected', note?: string }
+ */
+router.put('/users/:id/shaba-verification', requireAuth, adminActionLimiter, async (req, res) => {
+  if (!(await isAdmin(req.authUser!.id))) {
+    return res.status(403).json({ ok: false, error: 'فقط ادمین می‌تواند وضعیت شبا را تغییر دهد' });
+  }
+  const targetId = Number(req.params.id);
+  if (!Number.isFinite(targetId) || targetId <= 0) {
+    return res.status(400).json({ ok: false, error: 'شناسه کاربر نامعتبر است' });
+  }
+  const body = (req.body ?? {}) as { status?: string; note?: string };
+  const status = body.status === 'verified' || body.status === 'rejected' ? body.status : null;
+  if (!status) {
+    return res.status(400).json({ ok: false, error: 'status باید verified یا rejected باشد' });
+  }
+
+  const current = await pool.query<{
+    shaba_number: string | null;
+    shaba_verification_status: string | null;
+  }>(
+    `SELECT shaba_number, shaba_verification_status FROM stays.users WHERE id = $1`,
+    [targetId],
+  );
+  const host = current.rows[0];
+  if (!host) {
+    return res.status(404).json({ ok: false, error: 'کاربر یافت نشد' });
+  }
+  if (!host.shaba_number?.trim()) {
+    return res.status(400).json({ ok: false, error: 'این کاربر شبا ثبت نکرده است' });
+  }
+  if (host.shaba_verification_status !== 'pending') {
+    return res.status(409).json({
+      ok: false,
+      error: 'فقط درخواست‌های در انتظار (pending) قابل بررسی هستند',
+      code: 'SHABA_NOT_PENDING',
+    });
+  }
+
+  const verifiedAt = status === 'verified' ? new Date().toISOString() : null;
+  const updated = await pool.query(
+    `UPDATE stays.users
+     SET shaba_verification_status = $2,
+         shaba_verified_at = $3,
+         updated_at = NOW()
+     WHERE id = $1
+     RETURNING id, email, full_name, shaba_number, shaba_owner_name,
+               shaba_verification_status, shaba_verified_at`,
+    [targetId, status, verifiedAt],
+  );
+
+  return res.json({
+    ok: true,
+    data: {
+      ...updated.rows[0],
+      admin_note: body.note?.trim() || null,
+      reviewed_by: req.authUser!.id,
+    },
+  });
 });
 
 export default router;

@@ -1,12 +1,27 @@
 import bcrypt from 'bcrypt';
 import { pool } from '../db.js';
 import { demoSandboxAllowed } from '../lib/demoSandbox.js';
+import { validatePassword } from '../lib/passwordPolicy.js';
 import { ensureBulkListings, refreshDemoListingPhotos } from './seedListings.js';
 import { ensureExperienceServiceListings } from './seedExperiences.js';
 
-const DEMO_PASSWORD = 'stays-demo';
+/** Shared sandbox password — 8+ chars, letter + digit (passwordPolicy). */
+export const DEMO_PASSWORD = 'stays-demo1';
 
-/** Minimal sandbox: one guest + one host, exactly 9 published listings (3×3). */
+const demoPasswordCheck = validatePassword(DEMO_PASSWORD);
+if (!demoPasswordCheck.ok) {
+  throw new Error(`[stays] DEMO_PASSWORD fails policy: ${demoPasswordCheck.code}`);
+}
+
+/** Extra easy-login guest (pre-verified). Separate from demo_guest. */
+const QUICK_GUEST = {
+  email: 'testguest@stays.demo',
+  username: 'testguest',
+  full_name: 'Test Guest',
+  password: 'Test1234',
+};
+
+/** Minimal sandbox: one guest + one host. Guest is pre-verified for checkout (no OTP/email). */
 const DEMO_USERS = [
   { email: 'guest@stays.demo', username: 'demo_guest', full_name: 'Demo Guest', is_host: false },
   { email: 'host@stays.demo', username: 'demo_host', full_name: 'Arash Moradi', is_host: true },
@@ -35,8 +50,9 @@ async function ensureCuratedCatalog(hostId: number, label: string): Promise<void
 }
 
 /**
- * Seeds demo users/listings. Hard-gated: PAYMENT_MODE=demo AND NODE_ENV≠production.
- * Never runs (and never prints stays-demo) in production.
+ * Seeds demo users/listings. Hard-gated: PAYMENT_MODE=demo AND NODE_ENV≠production
+ * (same as demoSandboxAllowed()). Never runs — and never prints the demo password —
+ * in production.
  */
 export async function seedDemoData(): Promise<void> {
   if (!demoSandboxAllowed()) {
@@ -77,6 +93,7 @@ export async function seedDemoData(): Promise<void> {
       `INSERT INTO stays.users (email, password_hash, full_name, username, is_host)
        VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (email) DO UPDATE SET
+         password_hash = EXCLUDED.password_hash,
          full_name = EXCLUDED.full_name,
          username = COALESCE(stays.users.username, EXCLUDED.username),
          is_host = EXCLUDED.is_host
@@ -95,6 +112,43 @@ export async function seedDemoData(): Promise<void> {
   await pool.query(`UPDATE stays.users SET is_host = false WHERE email = 'guest@stays.demo'`);
   await pool.query(`UPDATE stays.users SET is_host = true WHERE email = 'host@stays.demo'`);
 
+  // Pre-verify demo guest so checkout/booking skips email OTP and phone OTP.
+  await pool.query(
+    `UPDATE stays.users
+     SET email_verified = true,
+         email_verified_at = COALESCE(email_verified_at, NOW()),
+         phone_verified = true,
+         phone = COALESCE(NULLIF(BTRIM(phone), ''), '09120000001')
+     WHERE email = 'guest@stays.demo'`,
+  );
+
+  {
+    const quickCheck = validatePassword(QUICK_GUEST.password);
+    if (!quickCheck.ok) throw new Error(`[stays] QUICK_GUEST password fails policy: ${quickCheck.code}`);
+    const quickHash = await bcrypt.hash(QUICK_GUEST.password, 10);
+    await pool.query(
+      `INSERT INTO stays.users (email, password_hash, full_name, username, is_host)
+       VALUES ($1, $2, $3, $4, false)
+       ON CONFLICT (email) DO UPDATE SET
+         password_hash = EXCLUDED.password_hash,
+         full_name = EXCLUDED.full_name,
+         username = COALESCE(stays.users.username, EXCLUDED.username),
+         is_host = false
+       RETURNING id`,
+      [QUICK_GUEST.email, quickHash, QUICK_GUEST.full_name, QUICK_GUEST.username],
+    );
+    await pool.query(
+      `UPDATE stays.users
+       SET email_verified = true,
+           email_verified_at = COALESCE(email_verified_at, NOW()),
+           phone_verified = true,
+           phone = COALESCE(NULLIF(BTRIM(phone), ''), '09121112233'),
+           is_host = false
+       WHERE email = $1`,
+      [QUICK_GUEST.email],
+    );
+  }
+
   const hostId = userIds.get('host@stays.demo');
   if (hostId) {
     await ensureCuratedCatalog(hostId, 'demo ready');
@@ -108,5 +162,7 @@ export async function seedDemoData(): Promise<void> {
     console.log('[stays] curated catalog:', counts.rows, `(total ${total})`);
   }
 
-  console.log('[stays] demo ready — password: stays-demo (sandbox only)');
+  console.log(
+    `[stays] demo ready — guest ${QUICK_GUEST.email} / ${QUICK_GUEST.username} password: ${QUICK_GUEST.password} (pre-verified, sandbox only)`,
+  );
 }

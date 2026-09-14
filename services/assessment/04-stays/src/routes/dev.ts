@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { pool } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
+import { verifyUserLimiter } from '../middleware/rateLimits.js';
 import { requireDemoSandbox } from '../middleware/requireDemoSandbox.js';
 import { BookingState } from '../bookingEngine/states.js';
 import { bookingFromRow, onBookingUpdated } from '../lib/processHooks.js';
@@ -152,6 +153,22 @@ router.post('/bookings/:id/backdate-stay', requireAuth, async (req, res) => {
   return res.json({
     ok: true,
     data: updated.rows[0],
+    meta: { test_only: true },
+  });
+});
+
+/** TEST ONLY — flips identity_verified for demo checkout / host trust UI. */
+router.post('/verify-identity', requireAuth, verifyUserLimiter, async (req, res) => {
+  const uid = req.authUser!.id;
+  await pool.query(`UPDATE stays.users SET identity_verified = true WHERE id = $1`, [uid]);
+  const me = await pool.query(
+    `SELECT id, email, full_name, email_verified, phone_verified, identity_verified FROM stays.users WHERE id = $1`,
+    [uid],
+  );
+  return res.json({
+    ok: true,
+    message: 'Demo identity verification applied',
+    user: me.rows[0],
     meta: { test_only: true },
   });
 });

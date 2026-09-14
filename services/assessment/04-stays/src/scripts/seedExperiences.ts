@@ -44,7 +44,7 @@ type ServiceSeed = {
   };
 };
 
-const CURATED_EXPERIENCES: ExperienceSeed[] = [
+export const CURATED_EXPERIENCES: ExperienceSeed[] = [
   {
     title: 'کلاس شام ایرانی در خانهٔ محلی',
     description:
@@ -161,7 +161,7 @@ const CURATED_EXPERIENCES: ExperienceSeed[] = [
   },
 ];
 
-const CURATED_SERVICES: ServiceSeed[] = [
+export const CURATED_SERVICES: ServiceSeed[] = [
   {
     title: 'عکاسی پرتره و فضای باز',
     description: 'جلسهٔ عکاسی حرفه‌ای در فضای شهری یا طبیعت. تحویل ادیت‌شده ظرف ۴۸ ساعت.',
@@ -350,6 +350,153 @@ export async function ensureExperienceServiceListings(hostId: number): Promise<v
 
   console.log(
     `[stays] curated offerings: ${TARGET_EXPERIENCE_COUNT} experiences + ${TARGET_SERVICE_COUNT} services`,
+  );
+}
+
+/** Upsert curated experiences/services without hard-deleting listing rows. */
+export async function upsertCuratedOfferings(hostId: number): Promise<void> {
+  const curatedTitles = [
+    ...CURATED_EXPERIENCES.map((e) => e.title),
+    ...CURATED_SERVICES.map((s) => s.title),
+  ];
+
+  await pool.query(
+    `UPDATE stays.listings
+     SET listing_status = 'deleted', is_active = false, updated_at = NOW()
+     WHERE host_id = $1 AND offering_type IN ('experience', 'service')
+       AND COALESCE(listing_status, 'published') <> 'deleted'
+       AND NOT (title = ANY($2::text[]))`,
+    [hostId, curatedTitles],
+  );
+
+  for (const e of CURATED_EXPERIENCES) {
+    const existing = await pool.query<{ id: number }>(
+      `SELECT id FROM stays.listings
+       WHERE host_id = $1 AND offering_type = 'experience' AND title = $2
+       ORDER BY id DESC LIMIT 1`,
+      [hostId, e.title],
+    );
+    if (existing.rows[0]) {
+      await pool.query(
+        `UPDATE stays.listings SET
+          description = $1, city = $2, country = $3, address = $4,
+          price_per_night = $5, max_guests = $6, duration_minutes = $7,
+          photos = $8::jsonb, instant_book = $9, offering_profile = $10::jsonb,
+          listing_status = 'published', is_active = true, updated_at = NOW()
+         WHERE id = $11`,
+        [
+          e.description,
+          e.city,
+          e.country,
+          e.address,
+          e.price,
+          e.max_guests,
+          e.duration_minutes,
+          JSON.stringify(e.photos),
+          e.instant_book,
+          JSON.stringify(e.offering_profile),
+          existing.rows[0].id,
+        ],
+      );
+      continue;
+    }
+    const exp = await pool.query<{ id: number }>(
+      `INSERT INTO stays.listings (
+        host_id, title, description, property_type, room_type, city, country, address,
+        price_per_night, cleaning_fee, max_guests, bedrooms, beds, baths, amenities, photos,
+        listing_status, is_active, instant_book, offering_type, pricing_model, duration_minutes,
+        offering_profile
+      ) VALUES ($1,$2,$3,'experience','entire_place',$4,$5,$6,
+        $7,0,$8,0,0,0,'[]'::jsonb,$9::jsonb,'published',true,$10,'experience','per_person',$11,
+        $12::jsonb)
+      RETURNING id`,
+      [
+        hostId,
+        e.title,
+        e.description,
+        e.city,
+        e.country,
+        e.address,
+        e.price,
+        e.max_guests,
+        JSON.stringify(e.photos),
+        e.instant_book,
+        e.duration_minutes,
+        JSON.stringify(e.offering_profile),
+      ],
+    );
+    await seedSessions(
+      exp.rows[0]!.id,
+      Math.ceil(e.duration_minutes / 60),
+      Math.min(8, e.max_guests),
+      ['نشست صبح', 'نشست بعدازظهر'],
+      2,
+    );
+  }
+
+  for (const s of CURATED_SERVICES) {
+    const existing = await pool.query<{ id: number }>(
+      `SELECT id FROM stays.listings
+       WHERE host_id = $1 AND offering_type = 'service' AND title = $2
+       ORDER BY id DESC LIMIT 1`,
+      [hostId, s.title],
+    );
+    if (existing.rows[0]) {
+      await pool.query(
+        `UPDATE stays.listings SET
+          description = $1, city = $2, country = $3, address = $4,
+          price_per_night = $5, max_guests = $6, photos = $7::jsonb, instant_book = $8,
+          service_area = $9::jsonb, service_types = $10::jsonb, offering_profile = $11::jsonb,
+          listing_status = 'published', is_active = true, updated_at = NOW()
+         WHERE id = $12`,
+        [
+          s.description,
+          s.city,
+          s.country,
+          s.address,
+          s.price,
+          s.max_guests,
+          JSON.stringify(s.photos),
+          s.instant_book,
+          JSON.stringify(s.service_area),
+          JSON.stringify(s.service_types),
+          JSON.stringify(s.offering_profile),
+          existing.rows[0].id,
+        ],
+      );
+      continue;
+    }
+    const svc = await pool.query<{ id: number }>(
+      `INSERT INTO stays.listings (
+        host_id, title, description, property_type, room_type, city, country, address,
+        price_per_night, cleaning_fee, max_guests, amenities, photos,
+        listing_status, is_active, instant_book, offering_type, pricing_model, service_area, service_types,
+        offering_profile
+      ) VALUES ($1,$2,$3,'service','entire_place',$4,$5,$6,
+        $7,0,$8,'[]'::jsonb,$9::jsonb,'published',true,$10,'service','flat_session',
+        $11::jsonb,$12::jsonb,$13::jsonb)
+      RETURNING id`,
+      [
+        hostId,
+        s.title,
+        s.description,
+        s.city,
+        s.country,
+        s.address,
+        s.price,
+        s.max_guests,
+        JSON.stringify(s.photos),
+        s.instant_book,
+        JSON.stringify(s.service_area),
+        JSON.stringify(s.service_types),
+        JSON.stringify(s.offering_profile),
+      ],
+    );
+    await seedSessions(svc.rows[0]!.id, 2, 1, ['نوبت ۹ صبح', 'نوبت ۲ بعدازظهر'], 2);
+  }
+
+  console.log(
+    `[stays] upserted curated offerings: ${TARGET_EXPERIENCE_COUNT} experiences + ${TARGET_SERVICE_COUNT} services`,
   );
 }
 

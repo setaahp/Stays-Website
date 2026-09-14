@@ -3,7 +3,7 @@
  */
 import express from 'express';
 import { requireDemoSandbox } from '../src/middleware/requireDemoSandbox.ts';
-import { demoSandboxAllowed } from '../src/lib/demoSandbox.ts';
+import { demoSandboxAllowed, warnIfPaymentModeDemoInProduction } from '../src/lib/demoSandbox.ts';
 
 async function withEnv(
   env: { NODE_ENV?: string; PAYMENT_MODE?: string },
@@ -57,6 +57,13 @@ async function hitGuide(expectedStatus: number, label: string): Promise<void> {
 await withEnv({ NODE_ENV: 'production', PAYMENT_MODE: 'demo' }, async () => {
   if (demoSandboxAllowed()) throw new Error('production+demo must be blocked');
   await hitGuide(404, 'production + PAYMENT_MODE=demo');
+  let threw = false;
+  try {
+    warnIfPaymentModeDemoInProduction();
+  } catch {
+    threw = true;
+  }
+  if (!threw) throw new Error('production + PAYMENT_MODE=demo must hard-fail boot');
 });
 
 await withEnv({ NODE_ENV: 'development', PAYMENT_MODE: 'stripe' }, async () => {

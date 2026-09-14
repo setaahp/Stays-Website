@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { ensureDatabaseReady, pool } from '../db.js';
-import { buildGeocodeQuery, forwardGeocode, hasMapboxToken } from '../lib/geocoding.js';
+import { buildGeocodeQuery, forwardGeocode, hasGeocoderConfigured } from '../lib/geocoding.js';
 
 const DELAY_MS = 200;
 
@@ -9,8 +9,8 @@ function sleep(ms: number): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  if (!hasMapboxToken()) {
-    console.error('[stays] MAPBOX_ACCESS_TOKEN is required for geocode backfill');
+  if (!hasGeocoderConfigured()) {
+    console.error('[stays] NESHAN_API_KEY (or MAPBOX_ACCESS_TOKEN) is required for geocode backfill');
     process.exit(1);
   }
 

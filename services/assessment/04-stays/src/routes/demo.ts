@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { pool } from '../db.js';
-import { DEMO_LISTING_TITLE_EXPORT } from '../scripts/seedDemoApproval.js';
 import { requireDemoSandbox } from '../middleware/requireDemoSandbox.js';
+import { DEMO_PASSWORD } from '../scripts/seed.js';
+import { DEMO_LISTING_TITLE_EXPORT } from '../scripts/seedDemoApproval.js';
 
 const router = Router();
 
@@ -20,7 +21,7 @@ router.get('/guide', async (_req, res) => {
   return res.json({
     ok: true,
     data: {
-      password: 'stays-demo',
+      password: DEMO_PASSWORD,
       guest: { login: 'demo_guest', email: 'guest@stays.demo' },
       host: { login: 'demo_host', email: 'host@stays.demo' },
       demo_listing_id: row?.id ?? null,

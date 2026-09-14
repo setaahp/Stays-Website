@@ -43,6 +43,7 @@ export async function staysFetch(path, opts = {}) {
   };
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
   const res = await fetch(`${STAYS_API}${path}`, {
+    credentials: 'include',
     ...opts,
     headers,
     body: opts.body != null && typeof opts.body !== 'string' ? JSON.stringify(opts.body) : opts.body,
@@ -54,7 +55,9 @@ export async function staysFetch(path, opts = {}) {
   } catch {
     json = { raw: text };
   }
-  return { res, json, status: res.status };
+  const setCookies =
+    typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
+  return { res, json, status: res.status, setCookies };
 }
 
 export async function ensureStaysUp() {

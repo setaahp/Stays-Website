@@ -8,7 +8,7 @@ import pg from 'pg';
 
 const BASE = `http://127.0.0.1:${process.env.STAYS_SERVICE_PORT || 4013}`;
 const API = `${BASE}/api/v1/stays`;
-const DEMO_PASSWORD = 'stays-demo';
+const DEMO_PASSWORD = 'stays-demo1';
 
 function fail(step, message) {
   console.error(`[integrationTest] FAIL at step ${step}: ${message}`);

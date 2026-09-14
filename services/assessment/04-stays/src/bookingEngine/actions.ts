@@ -27,7 +27,8 @@ import {
 } from '../lib/preapprovalService.js';
 import { normalizeBookingSource } from '../lib/hostAnalytics.js';
 import { releaseSessionSpot } from '../lib/sessionSpots.js';
-import { checkGuestMayBook } from '../lib/guestVerification.js';
+import { checkGuestMayBook, checkGuestEmailVerifiedForBooking } from '../lib/guestVerification.js';
+import { checkHostMayAcceptBookings } from '../lib/hostPayout.js';
 import {
   bookingFromRow,
   onBookingCancelled,
@@ -256,8 +257,14 @@ export async function createStayBooking(input: {
     const locked = lockedListing.rows[0];
     if (!locked) throw new BookingEngineError('Listing not found', 'NOT_FOUND');
 
+    const emailGate = await checkGuestEmailVerifiedForBooking(guestId, client);
+    if (!emailGate.ok) throw new BookingEngineError(emailGate.message, emailGate.code);
+
     const lockedGate = await checkGuestMayBook(locked, guestId, client);
     if (!lockedGate.ok) throw new BookingEngineError(lockedGate.message, lockedGate.code);
+
+    const hostGate = await checkHostMayAcceptBookings(Number(locked.host_id), client);
+    if (!hostGate.ok) throw new BookingEngineError(hostGate.message, hostGate.code);
 
     const blockedDates = await loadBlockedDates(listing.id, client);
     const availableFrom =

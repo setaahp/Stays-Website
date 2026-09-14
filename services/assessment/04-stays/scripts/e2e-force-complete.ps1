@@ -17,7 +17,7 @@ function Get-Auth($url, $token) {
 }
 
 Write-Output "=== STEP 1: GUEST LOGIN ==="
-$loginJson = Post-Json "$API/auth/login" @{ login = "guest@stays.demo"; password = "stays-demo" } $null
+$loginJson = Post-Json "$API/auth/login" @{ login = "guest@stays.demo"; password = "stays-demo1" } $null
 Write-Output $loginJson
 $login = $loginJson | ConvertFrom-Json
 if (-not $login.ok) { throw "Guest login failed" }
@@ -101,7 +101,7 @@ Write-Output $guestReviewJson
 
 Write-Output ""
 Write-Output "=== STEP 7: HOST REVIEW OF GUEST (POST /reviews/guest) ==="
-$hostAuthJson = Post-Json "$API/auth/login" @{ login = "host@stays.demo"; password = "stays-demo" } $null
+$hostAuthJson = Post-Json "$API/auth/login" @{ login = "host@stays.demo"; password = "stays-demo1" } $null
 Write-Output "Host login: $hostAuthJson"
 $hostAuth = $hostAuthJson | ConvertFrom-Json
 $hostAuthToken = $hostAuth.token

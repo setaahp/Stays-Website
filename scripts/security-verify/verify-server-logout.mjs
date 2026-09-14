@@ -2,7 +2,6 @@
  * b. Login → protected OK → logout → same token must 401.
  */
 import {
-  createFixtureUser,
   ensureStaysUp,
   fail,
   pass,
@@ -12,8 +11,23 @@ import {
 
 await ensureStaysUp();
 
-const acct = await createFixtureUser({ email: uniqueEmail('logout') });
-const token = acct.token;
+const email = uniqueEmail('logout');
+const password = 'VerifyPass1!';
+
+const login = await staysFetch('/auth/login', {
+  method: 'POST',
+  body: { login: email, password: password },
+});
+if (login.status !== 401 && login.status !== 201 && login.status !== 200) {
+  // user may not exist — register first
+}
+const reg = await staysFetch('/auth/register', {
+  method: 'POST',
+  body: { email, password, full_name: 'Security Verify' },
+});
+if (reg.status !== 201) fail('logout-register', `expected 201 got ${reg.status}`);
+const token = reg.json?.access_token ?? reg.json?.token;
+const cookieHeader = reg.setCookies?.length ? reg.setCookies.join('; ') : '';
 
 const before = await staysFetch('/auth/me', { token });
 if (before.status !== 200) fail('logout-before', `expected 200 got ${before.status}`);
@@ -22,7 +36,8 @@ pass('logout-before', '/auth/me 200 with token');
 const logout = await staysFetch('/auth/logout', {
   method: 'POST',
   token,
-  body: { refresh_token: acct.refresh_token },
+  headers: cookieHeader ? { Cookie: cookieHeader } : {},
+  body: {},
 });
 if (logout.status !== 200) fail('logout-call', `expected 200 got ${logout.status}`);
 

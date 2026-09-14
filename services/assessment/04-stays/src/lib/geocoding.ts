@@ -15,10 +15,22 @@ type MapboxGeocodeResponse = {
   features?: Array<{ center?: [number, number] }>;
 };
 
-/** Forward-geocode a free-text address via Mapbox (server-side, scripts / batch only). */
+/** Forward-geocode via Neshan when configured, else Mapbox (batch scripts). */
 export async function forwardGeocode(query: string): Promise<{ lat: number; lng: number } | null> {
   const q = query.trim();
-  if (!MAPBOX_TOKEN || !q) return null;
+  if (!q) return null;
+
+  try {
+    const { isNeshanConfigured, neshanForwardGeocode } = await import('./neshan.js');
+    if (isNeshanConfigured()) {
+      const hit = await neshanForwardGeocode(q);
+      return { lat: hit.latitude, lng: hit.longitude };
+    }
+  } catch {
+    /* fall through to Mapbox */
+  }
+
+  if (!MAPBOX_TOKEN) return null;
 
   const params = new URLSearchParams({
     access_token: MAPBOX_TOKEN,
@@ -50,4 +62,8 @@ export async function geocodeListingLocation(parts: {
 
 export function hasMapboxToken(): boolean {
   return !!MAPBOX_TOKEN;
+}
+
+export function hasGeocoderConfigured(): boolean {
+  return Boolean(process.env.NESHAN_API_KEY?.trim()) || hasMapboxToken();
 }

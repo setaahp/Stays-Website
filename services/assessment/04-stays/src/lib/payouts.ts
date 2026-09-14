@@ -12,6 +12,9 @@ export type PayoutRow = {
   created_at: string;
   booking_id: number | null;
   payment_id: number | null;
+  method?: string | null;
+  shaba_number_snapshot?: string | null;
+  bank_tracking_code?: string | null;
 };
 
 /**
@@ -87,13 +90,65 @@ export async function upsertPayoutFromTransfer(input: {
 export async function listHostPayouts(hostId: number): Promise<PayoutRow[]> {
   const rows = await pool.query(
     `SELECT id, host_id, amount, currency, stripe_transfer_id, status, scheduled_for, paid_at,
-            created_at, booking_id, payment_id
+            created_at, booking_id, payment_id, method, shaba_number_snapshot, bank_tracking_code
      FROM stays.payouts
      WHERE host_id = $1
      ORDER BY COALESCE(paid_at, scheduled_for, created_at) DESC, id DESC`,
     [hostId],
   );
   return rows.rows as PayoutRow[];
+}
+
+/** Paid bookings without a settled payout row — manual SHABA settlement v1. */
+const SQL_BOOKING_PAID_AT = `(
+  SELECT p.captured_at FROM stays.payments p
+  WHERE p.booking_id = b.id AND p.status = 'succeeded'
+  ORDER BY p.captured_at DESC NULLS LAST, p.id DESC
+  LIMIT 1
+)`;
+
+export async function sumHostUnsettledEarnings(hostId: number): Promise<number> {
+  const row = await pool.query<{ total: string }>(
+    `SELECT COALESCE(SUM(GREATEST(b.total_price - COALESCE(b.service_fee, 0), 0)), 0)::bigint AS total
+     FROM stays.bookings b
+     JOIN stays.listings l ON l.id = b.listing_id
+     WHERE l.host_id = $1
+       AND ${SQL_BOOKING_PAID_AT} IS NOT NULL
+       AND b.status IN ('confirmed', 'checked_in', 'checked_out', 'completed')
+       AND NOT EXISTS (
+         SELECT 1 FROM stays.payouts p
+         WHERE p.booking_id = b.id
+           AND p.status IN ('paid', 'succeeded', 'processing', 'scheduled', 'pending')
+       )`,
+    [hostId],
+  );
+  return Number(row.rows[0]?.total ?? 0);
+}
+
+export type HostPayoutProfile = {
+  shaba_number: string | null;
+  shaba_owner_name: string | null;
+  shaba_verification_status: string;
+  settlement_mode: 'manual_weekly';
+};
+
+export async function loadHostPayoutProfile(hostId: number): Promise<HostPayoutProfile> {
+  const row = await pool.query<{
+    shaba_number: string | null;
+    shaba_owner_name: string | null;
+    shaba_verification_status: string | null;
+  }>(
+    `SELECT shaba_number, shaba_owner_name, shaba_verification_status
+     FROM stays.users WHERE id = $1`,
+    [hostId],
+  );
+  const u = row.rows[0];
+  return {
+    shaba_number: u?.shaba_number ?? null,
+    shaba_owner_name: u?.shaba_owner_name ?? null,
+    shaba_verification_status: u?.shaba_verification_status ?? 'not_submitted',
+    settlement_mode: 'manual_weekly',
+  };
 }
 
 function monthKey(iso: string | null | undefined): string | null {
@@ -104,12 +159,16 @@ function monthKey(iso: string | null | undefined): string | null {
 }
 
 export async function getHostPayoutLedger(hostId: number) {
-  const payouts = await listHostPayouts(hostId);
+  const [payouts, unsettledTotal, payoutProfile] = await Promise.all([
+    listHostPayouts(hostId),
+    sumHostUnsettledEarnings(hostId),
+    loadHostPayoutProfile(hostId),
+  ]);
   const now = new Date();
   const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
   const paid = payouts.filter((p) => p.status === 'paid' || p.status === 'succeeded');
-  const pending = payouts.filter((p) => p.status === 'pending' || p.status === 'scheduled');
+  const pending = payouts.filter((p) => p.status === 'pending' || p.status === 'scheduled' || p.status === 'processing');
 
   const thisMonthPaid = paid.filter((p) => monthKey(p.paid_at || p.scheduled_for) === thisMonth);
   const thisMonthNet = thisMonthPaid.reduce((s, p) => s + Number(p.amount || 0), 0);
@@ -130,11 +189,13 @@ export async function getHostPayoutLedger(hostId: number) {
 
   return {
     payouts,
+    payout_profile: payoutProfile,
     summary: {
       this_month_net: thisMonthNet,
       this_month_count: thisMonthPaid.length,
       paid_total: paidTotal,
       pending_total: pendingTotal,
+      unsettled_total: unsettledTotal,
       payout_count: payouts.length,
     },
     chart,

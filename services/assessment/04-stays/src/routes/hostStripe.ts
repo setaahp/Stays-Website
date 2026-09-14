@@ -26,27 +26,14 @@ async function userCanAccessPayouts(userId: number): Promise<boolean> {
 
 router.get('/payouts', requireAuth, async (req, res) => {
   const userId = req.authUser!.id;
-  const userRow = await pool.query(
-    `SELECT id, is_host, stripe_account_id, stripe_onboarding_status
-     FROM stays.users WHERE id = $1`,
-    [userId],
-  );
+  const userRow = await pool.query(`SELECT id FROM stays.users WHERE id = $1`, [userId]);
   const user = userRow.rows[0];
   if (!user) return res.status(404).json({ ok: false, error: 'User not found' });
   if (!(await userCanAccessPayouts(userId))) {
     return res.status(403).json({ ok: false, error: 'Host account required' });
   }
   const data = await getHostPayoutLedger(userId);
-  return res.json({
-    ok: true,
-    data: {
-      ...data,
-      stripe: {
-        account_id: user.stripe_account_id ?? null,
-        onboarding_status: user.stripe_onboarding_status ?? null,
-      },
-    },
-  });
+  return res.json({ ok: true, data });
 });
 
 /**

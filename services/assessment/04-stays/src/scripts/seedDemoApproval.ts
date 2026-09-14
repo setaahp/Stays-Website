@@ -42,7 +42,7 @@ export async function ensureDemoApprovalFlow(hostId: number): Promise<number> {
     [
       hostId,
       DEMO_LISTING_TITLE,
-      'Use this listing to test the full flow: guest requests → host approves in Requests queue → guest pays on Trips. Login as demo_guest / demo_host (password stays-demo) and switch roles from the header.',
+      'Use this listing to test the full flow: guest requests → host approves in Requests queue → guest pays on Trips. Login as demo_guest / demo_host (password stays-demo1) and switch roles from the header.',
       89,
       JSON.stringify(DEMO_AMENITIES),
       JSON.stringify(photos),
