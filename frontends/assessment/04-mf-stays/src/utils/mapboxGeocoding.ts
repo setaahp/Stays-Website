@@ -110,49 +110,90 @@ export function geocodePlacesDebounced(
   };
 }
 
+export type ReverseGeocodeDetails = {
+  city: string | null;
+  state: string | null;
+  neighbourhood: string | null;
+  route_name: string | null;
+  place: string | null;
+  formatted_address: string;
+};
+
 export async function reverseGeocodeCity(lat: number, lng: number): Promise<string | null> {
-  if (!MAPBOX_TOKEN) return null;
-  const params = new URLSearchParams({
-    access_token: MAPBOX_TOKEN,
-    types: 'place,locality',
-    limit: '1',
-  });
-  const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${lng},${lat}.json?${params}`;
-  const res = await fetch(url);
-  if (!res.ok) return null;
-  const json = (await res.json()) as { features?: MapboxFeature[] };
-  const f = json.features?.[0];
-  return f?.text ?? null;
+  const details = await reverseGeocodeDetails(lat, lng);
+  return details?.city ?? null;
+}
+
+/** Full Neshan reverse payload for pin placement / address fields. */
+export async function reverseGeocodeDetails(
+  lat: number,
+  lng: number,
+): Promise<ReverseGeocodeDetails | null> {
+  try {
+    const res = await staysApi.geoReverse(lat, lng);
+    return {
+      city: res.city?.trim() || null,
+      state: res.state?.trim() || null,
+      neighbourhood: res.neighbourhood?.trim() || null,
+      route_name: res.route_name?.trim() || null,
+      place: res.place?.trim() || null,
+      formatted_address: String(res.formatted_address ?? '').trim(),
+    };
+  } catch (err) {
+    console.error('[stays] geoReverse failed:', err);
+    return null;
+  }
 }
 
 function buildAddressQuery(parts: {
   address?: string;
   city?: string;
   country?: string;
+  province?: string;
+  neighborhood?: string;
 }): string {
-  return [parts.address, parts.city, parts.country]
+  return [parts.address, parts.neighborhood, parts.city, parts.province, parts.country]
     .map((s) => s?.trim())
     .filter(Boolean)
-    .join(', ');
+    .join(' ');
 }
 
-/** Resolve coordinates from address fields (host wizard submit / publish). */
+export class GeocodeRequestError extends Error {
+  constructor(message: string, readonly cause?: unknown) {
+    super(message);
+    this.name = 'GeocodeRequestError';
+  }
+}
+
+/** Resolve coordinates from address fields via stays → Neshan proxy. */
 export async function geocodeListingLocation(form: {
   address?: string;
   city?: string;
   country?: string;
+  province?: string;
+  neighborhood?: string;
 }): Promise<{ latitude: number; longitude: number } | null> {
   const query = buildAddressQuery(form);
-  if (query.length < 2) return null;
+  if (query.length < 3) return null;
 
-  const results = await geocodePlaces(query);
-  const hit = results.find((r) => r.latitude != null && r.longitude != null);
-  if (!hit?.latitude || !hit?.longitude) return null;
-
-  return {
-    latitude: Number(hit.latitude.toFixed(5)),
-    longitude: Number(hit.longitude.toFixed(5)),
-  };
+  try {
+    const res = await staysApi.geoSearch(query);
+    if (!Number.isFinite(res.latitude) || !Number.isFinite(res.longitude)) {
+      console.error('[stays] geoSearch returned invalid coordinates', res);
+      throw new GeocodeRequestError('geoSearch returned invalid coordinates');
+    }
+    return {
+      latitude: Number(res.latitude.toFixed(5)),
+      longitude: Number(res.longitude.toFixed(5)),
+    };
+  } catch (err) {
+    if (err instanceof GeocodeRequestError) throw err;
+    console.error('[stays] geoSearch failed:', err);
+    throw new GeocodeRequestError(
+      err instanceof Error ? err.message : 'geoSearch failed',
+      err,
+    );
+  }
 }
 
 export { DEBOUNCE_MS as GEOCODE_DEBOUNCE_MS };

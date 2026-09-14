@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useCurrency, type CurrencyCode } from '../context/CurrencyContext';
 import { useI18n, type LocaleCode } from '../i18n/LocaleContext';
+import { isWizardRoute } from './becomeHost/wizardRoutes';
 import { IconGlobe } from './icons/SabatIcons';
 
 /** Globe control: language + presentation currency + link to full page. */
 export function LanguageMenu() {
+  const { pathname } = useLocation();
   const { locale, setLocale, m } = useI18n();
   const { currency, setCurrency } = useCurrency();
+  const wizardLocked = isWizardRoute(pathname);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -67,15 +70,17 @@ export function LanguageMenu() {
           >
             {m.lang.fa}
           </button>
-          <button
-            type="button"
-            role="menuitemradio"
-            aria-checked={locale === 'en'}
-            className={`lang-menu__item${locale === 'en' ? ' is-active' : ''}`}
-            onClick={() => pickLocale('en')}
-          >
-            {m.lang.en}
-          </button>
+          {!wizardLocked && (
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={locale === 'en'}
+              className={`lang-menu__item${locale === 'en' ? ' is-active' : ''}`}
+              onClick={() => pickLocale('en')}
+            >
+              {m.lang.en}
+            </button>
+          )}
           <p className="lang-menu__section muted">{m.currency.title}</p>
           {(['irr', 'usd', 'eur'] as CurrencyCode[]).map((code) => (
             <button

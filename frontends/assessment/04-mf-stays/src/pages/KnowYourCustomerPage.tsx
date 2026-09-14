@@ -1,8 +1,10 @@
-import { useSaveAndExit, useWizardPublish } from '../components/becomeHost';
+import { useSaveAndExit, useWizardPublish, WizardFooterBar } from '../components/becomeHost';
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import iranRegions from '../data/iran-cities.json';
 import { readFlowLocation, readSessionJson, resolveWizardProvinceCity } from '../components/becomeHost/wizardLocation';
+import { WizardBrandLink } from '../components/becomeHost/WizardBrandLink';
+import { validateIranSheba } from '../lib/iranSheba';
 
 type Region = { province: string; cities: string[] };
 
@@ -93,6 +95,7 @@ export function KnowYourCustomerPage() {
     digitsOnly(postalCode).length === 10 &&
     digitsOnly(cardNumber).length === 16 &&
     sheba.length === 26 &&
+    validateIranSheba(sheba) &&
     accountHolder.trim().length > 0;
 
   function handleProvinceChange(nextProvince: string) {
@@ -134,14 +137,7 @@ export function KnowYourCustomerPage() {
       }}
     >
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '24px 40px', flexShrink: 0 }}>
-        <a href="/" aria-label="صفحه اصلی">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
-            <path
-              d="M16 1C9.925 1 5 5.925 5 12c0 3.516 1.613 6.664 4.15 8.78L16 31l6.85-10.22C25.387 18.664 27 15.516 27 12c0-6.075-4.925-11-11-11zm0 15.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"
-              fill="#FF385C"
-            />
-          </svg>
-        </a>
+        <WizardBrandLink size={32} />
         <div style={{ display: 'flex', gap: 12 }}>
           <button type="button" className="kyc-pill-btn">سوالی دارید؟</button>
           <button type="button" className="kyc-pill-btn" onClick={saveAndExit}>ذخیره و خروج</button>
@@ -284,54 +280,14 @@ export function KnowYourCustomerPage() {
             </section>
       </main>
 
-      <footer style={{ position: 'fixed', bottom: 0, left: 0, right: 0, backgroundColor: '#FFFFFF' }}>
-          <div style={{ display: 'flex', gap: 3, height: 4 }}>
-            <div style={{ flex: 1, backgroundColor: '#222222' }} />
-            <div style={{ flex: 1, backgroundColor: '#222222' }} />
-            <div style={{ flex: 1, backgroundColor: '#222222' }} />
-          </div>
-          <div style={{ padding: '20px 40px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <button
-              type="button"
-              onClick={() => navigate(`/become-a-host/${id}/legal`)}
-              style={{
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                fontSize: 15,
-                fontWeight: 600,
-                color: '#222222',
-                textDecoration: 'underline',
-                fontFamily: 'inherit',
-                padding: 0,
-              }}
-            >
-              بازگشت
-            </button>
-            <button
-              type="button"
-              disabled={!canPublish || publishing}
-              onClick={handlePublish}
-              aria-busy={publishing}
-              style={{
-                backgroundColor: canPublish && !publishing ? '#222222' : '#EBEBEB',
-                color: canPublish && !publishing ? '#FFFFFF' : '#B0B0B0',
-                border: 'none',
-                borderRadius: 12,
-                padding: '14px 32px',
-                fontSize: 16,
-                fontWeight: 600,
-                cursor: canPublish && !publishing ? 'pointer' : 'not-allowed',
-                fontFamily: 'inherit',
-                transition: 'background-color .15s',
-              }}
-              onMouseEnter={e => { if (canPublish && !publishing) e.currentTarget.style.backgroundColor = '#333333'; }}
-              onMouseLeave={e => { if (canPublish && !publishing) e.currentTarget.style.backgroundColor = '#222222'; }}
-            >
-              {publishing ? 'در حال ارسال…' : 'انتشار آگهی'}
-            </button>
-          </div>
-        </footer>
+      <WizardFooterBar
+        sidebarWidth={0}
+        progress={{ filled: 3, total: 3 }}
+        onBack={() => navigate(`/become-a-host/${id}/legal`)}
+        onNext={handlePublish}
+        nextLabel={publishing ? 'در حال ارسال…' : 'انتشار آگهی'}
+        nextDisabled={!canPublish || publishing}
+      />
 
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap');

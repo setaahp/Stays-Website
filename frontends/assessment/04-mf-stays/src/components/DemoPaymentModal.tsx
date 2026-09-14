@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { staysApi, type Booking } from '../api/client';
 import { useCurrency } from '../context/CurrencyContext';
 import { useI18n } from '../i18n/LocaleContext';
+import { isDemoChromeEnabled } from '../config/launchScope';
 
 const DEMO_CARD = '4242424242424242';
 
@@ -95,7 +96,9 @@ export function DemoPaymentModal({ open, bookingId, listingTitle, totalPrice, on
           </button>
         </div>
 
+        {isDemoChromeEnabled() && (
         <p className="zw-demo-banner demo-payment-modal__banner">{m.demoPayment.banner}</p>
+        )}
 
         <p className="muted demo-payment-modal__listing">{listingTitle}</p>
         <p className="demo-payment-modal__amount">

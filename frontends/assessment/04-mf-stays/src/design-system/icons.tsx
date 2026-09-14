@@ -89,6 +89,7 @@ import {
   Sun,
   Tag,
   Tent,
+  Trash2,
   TreePalm,
   TreePine,
   Trees,
@@ -191,6 +192,7 @@ export const IconChevronRight = createIcon(ChevronRight, 'IconChevronRight');
 export const IconChevronDown = createIcon(ChevronDown, 'IconChevronDown');
 export const IconChevronUp = createIcon(ChevronUp, 'IconChevronUp');
 export const IconEllipsis = createIcon(Ellipsis, 'IconEllipsis');
+export const IconTrash = createIcon(Trash2, 'IconTrash');
 export const IconHeart = createIcon(Heart, 'IconHeart');
 export const IconStar = createIcon(Star, 'IconStar');
 export const IconMap = createIcon(MapIcon, 'IconMap');

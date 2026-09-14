@@ -142,10 +142,24 @@ function countBathrooms(raw: Record<string, number> | null): number {
 }
 
 function readLatLng(session: Record<string, string>): { latitude: number | null; longitude: number | null } {
-  const loc = readJson<{ lat?: number; lng?: number }>(session, 'bh_location');
-  if (loc && Number.isFinite(loc.lat) && Number.isFinite(loc.lng)) {
-    return { latitude: loc.lat!, longitude: loc.lng! };
+  const loc = readJson<unknown>(session, 'bh_location');
+  if (!loc) return { latitude: null, longitude: null };
+
+  // LocationPage historically saved a tuple `[lat, lng]`; prefer `{ lat, lng }`.
+  if (Array.isArray(loc) && loc.length >= 2) {
+    const lat = Number(loc[0]);
+    const lng = Number(loc[1]);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) return { latitude: lat, longitude: lng };
+    return { latitude: null, longitude: null };
   }
+
+  if (typeof loc === 'object') {
+    const o = loc as { lat?: unknown; lng?: unknown; latitude?: unknown; longitude?: unknown };
+    const lat = Number(o.lat ?? o.latitude);
+    const lng = Number(o.lng ?? o.longitude);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) return { latitude: lat, longitude: lng };
+  }
+
   return { latitude: null, longitude: null };
 }
 

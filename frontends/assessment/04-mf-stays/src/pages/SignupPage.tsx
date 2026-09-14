@@ -2,8 +2,16 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { staysApi } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { validatePassword } from '../lib/passwordPolicy';
+import { USERNAME_MAX_LENGTH, validateUsername } from '../lib/usernamePolicy';
 
 const REF_HIT_KEY = 'sabat_refer_hit';
+
+const USERNAME_MESSAGES = {
+  required: 'نام کاربری الزامی است.',
+  invalid:
+    'نام کاربری باید ۱ تا ۴۰ کاراکتر باشد؛ فقط حروف انگلیسی/فارسی، عدد و خط زیر؛ بدون _ در ابتدا یا انتها.',
+};
 
 export function SignupPage() {
   const { register } = useAuth();
@@ -36,12 +44,27 @@ export function SignupPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    const usernameCheck = validateUsername(username, USERNAME_MESSAGES);
+    if (usernameCheck.ok === false) {
+      setError(usernameCheck.message);
+      return;
+    }
+    const passwordCheck = validatePassword(password, {
+      tooShort: 'رمز عبور باید حداقل ۸ کاراکتر باشد.',
+      tooLong: 'رمز عبور نباید بیش از ۱۲۸ کاراکتر باشد.',
+      needsLetter: 'رمز عبور باید حداقل یک حرف انگلیسی داشته باشد.',
+      needsDigit: 'رمز عبور باید حداقل یک عدد داشته باشد.',
+    });
+    if (passwordCheck.ok === false) {
+      setError(passwordCheck.message);
+      return;
+    }
     try {
       await register({
         email,
         password,
         full_name: fullName,
-        username: username.trim() || undefined,
+        username: usernameCheck.username,
         // is_host is set only after first listing publish — not at signup.
       });
       nav(isHost || params.get('intent') === 'host' ? '/host/become' : '/');
@@ -74,7 +97,13 @@ export function SignupPage() {
               onChange={(e) => setUsername(e.target.value)}
               placeholder="مثلاً sara_travel"
               autoComplete="username"
+              required
+              maxLength={USERNAME_MAX_LENGTH}
+              title={USERNAME_MESSAGES.invalid}
             />
+            <span className="muted" style={{ fontSize: '0.875rem' }}>
+              ۱ تا ۴۰ کاراکتر؛ حروف انگلیسی/فارسی، عدد و خط زیر.
+            </span>
           </label>
           <label className="field">
             ایمیل
@@ -97,7 +126,11 @@ export function SignupPage() {
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="new-password"
               required
+              minLength={8}
             />
+            <span className="muted" style={{ fontSize: '0.875rem' }}>
+              حداقل ۸ کاراکتر، شامل حداقل یک حرف انگلیسی و یک عدد.
+            </span>
           </label>
           <label className="field field--check">
             <input type="checkbox" checked={isHost} onChange={(e) => setIsHost(e.target.checked)} />

@@ -1,8 +1,7 @@
 import { useSaveAndExit, WizardFooterBar } from '../components/becomeHost';
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import {
-  Award,
+import {  Award,
   BookOpen,
   Camera,
   ChevronLeft,
@@ -13,6 +12,7 @@ import {
   User,
   UserCircle,
 } from 'lucide-react';
+import { WizardBrandLink } from '../components/becomeHost/WizardBrandLink';
 
 type Screen = 'intro' | 'picker';
 
@@ -341,16 +341,7 @@ export function ExperienceDescriptionPage() {
   return (
     <div dir="rtl" className="exp-desc-root" style={{ fontFamily: "'Vazirmatn', Tahoma, sans-serif" }}>
       <aside className="exp-desc-sidebar" aria-label="مراحل">
-        <a href="/" className="exp-desc-logo" aria-label="صفحه اصلی">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-            <path
-              d="M16 1C9.925 1 5 5.925 5 12c0 3.516 1.613 6.664 4.15 8.78L16 31l6.85-10.22C25.387 18.664 27 15.516 27 12c0-6.075-4.925-11-11-11zm0 15.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="1.8"
-            />
-          </svg>
-        </a>
+        <WizardBrandLink />
         <div className="exp-desc-sidebar-avatar" aria-hidden>
           {avatarLetter}
         </div>

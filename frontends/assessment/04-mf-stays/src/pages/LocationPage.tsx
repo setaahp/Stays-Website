@@ -1,8 +1,11 @@
-import { useSaveAndExit } from '../components/becomeHost';
+import { useSaveAndExit, WizardFooterBar } from '../components/becomeHost';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { MapContainer, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
+import { WizardBrandLink } from '../components/becomeHost/WizardBrandLink';
+import { ClickToScrollZoom } from '../components/becomeHost/ClickToScrollZoom';
+import { reverseGeocodeDetails } from '../utils/mapboxGeocoding';
 
 /* ── Static city coordinates for Iran ── */
 const CITY_COORDS: Record<string, [number, number]> = {
@@ -34,6 +37,8 @@ const CITY_COORDS: Record<string, [number, number]> = {
 /** Geographic center of Iran — neutral map fallback (not city-specific). */
 const IRAN_MAP_CENTER: [number, number] = [32.4279, 53.688];
 
+const REVERSE_DEBOUNCE_MS = 350;
+
 function getInitialCoords(address: string): [number, number] {
   if (!address.trim()) return IRAN_MAP_CENTER;
   for (const [city, coords] of Object.entries(CITY_COORDS)) {
@@ -42,12 +47,44 @@ function getInitialCoords(address: string): [number, number] {
   return IRAN_MAP_CENTER;
 }
 
-/* ── Component to capture map center on drag end ── */
-function MapDragHandler({ onCenterChange }: { onCenterChange: (lat: number, lng: number) => void }) {
-  useMapEvents({
+function pinLabelFromDetails(details: {
+  formatted_address: string;
+  place: string | null;
+  route_name: string | null;
+  neighbourhood: string | null;
+  city: string | null;
+  state: string | null;
+}): string {
+  const formatted = details.formatted_address.trim();
+  const composed = [details.place, details.route_name, details.neighbourhood, details.city, details.state]
+    .map((s) => s?.trim())
+    .filter((s): s is string => Boolean(s))
+    .filter((s, i, arr) => arr.indexOf(s) === i)
+    .join('، ');
+
+  if (formatted && composed) {
+    return composed.length > formatted.length ? composed : formatted;
+  }
+  return formatted || composed;
+}
+
+/**
+ * Center-pin map: dragging pans the map under a fixed pin.
+ * Clicking a point pans that lat/lng to the center (moves the pin there).
+ */
+function MapPinHandlers({
+  onCenterChange,
+}: {
+  onCenterChange: (lat: number, lng: number) => void;
+}) {
+  const map = useMapEvents({
     dragend: (e) => {
       const center = e.target.getCenter();
       onCenterChange(center.lat, center.lng);
+    },
+    click: (e) => {
+      map.panTo(e.latlng);
+      onCenterChange(e.latlng.lat, e.latlng.lng);
     },
   });
   return null;
@@ -67,20 +104,73 @@ export function LocationPage() {
   const saveAndExit = useSaveAndExit({
     flow: 'stay',
     step: 'location',
-    beforeSave: () => sessionStorage.setItem('bh_location', JSON.stringify(center)),
+    beforeSave: () =>
+      sessionStorage.setItem('bh_location', JSON.stringify({ lat: center[0], lng: center[1] })),
   });
   const navigate = useNavigate();
 
   // Try to get address from sessionStorage (set when address was confirmed)
   const savedAddress = sessionStorage.getItem('bh_address') || '';
-  const [address] = useState(savedAddress);
-  const initialCoords = getInitialCoords(address);
+  const [fallbackAddress] = useState(savedAddress);
+  const initialCoords = (() => {
+    try {
+      const raw = sessionStorage.getItem('bh_location');
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed) && parsed.length >= 2) {
+          const lat = Number(parsed[0]);
+          const lng = Number(parsed[1]);
+          if (Number.isFinite(lat) && Number.isFinite(lng)) return [lat, lng] as [number, number];
+        }
+        if (parsed && typeof parsed === 'object') {
+          const o = parsed as { lat?: unknown; lng?: unknown };
+          const lat = Number(o.lat);
+          const lng = Number(o.lng);
+          if (Number.isFinite(lat) && Number.isFinite(lng)) return [lat, lng] as [number, number];
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+    return getInitialCoords(savedAddress);
+  })();
   const [center, setCenter] = useState<[number, number]>(initialCoords);
+  const [pinAddress, setPinAddress] = useState(savedAddress);
+  const [addressLoading, setAddressLoading] = useState(false);
+  const [wheelZoomActive, setWheelZoomActive] = useState(false);
   const mapRef = useRef<L.Map | null>(null);
+  const reverseSeq = useRef(0);
 
   const handleZoom = useCallback((delta: number) => {
     mapRef.current?.setZoom((mapRef.current.getZoom() || 15) + delta);
   }, []);
+
+  const handleCenterChange = useCallback((lat: number, lng: number) => {
+    setCenter([lat, lng]);
+  }, []);
+
+  // Reverse-geocode after every pin move (click or drag).
+  useEffect(() => {
+    const seq = ++reverseSeq.current;
+    setAddressLoading(true);
+    const timer = window.setTimeout(() => {
+      void reverseGeocodeDetails(center[0], center[1]).then((details) => {
+        if (seq !== reverseSeq.current) return;
+        setAddressLoading(false);
+        if (!details) return;
+        const label = pinLabelFromDetails(details);
+        if (label) setPinAddress(label);
+      });
+    }, REVERSE_DEBOUNCE_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [center]);
+
+  const displayAddress =
+    pinAddress.trim() ||
+    (addressLoading ? 'در حال یافتن آدرس…' : fallbackAddress) ||
+    'آدرس هنوز ثبت نشده';
 
   return (
     <div
@@ -95,11 +185,7 @@ export function LocationPage() {
     >
       {/* ── Header ── */}
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '24px 40px', flexShrink: 0 }}>
-        <a href="/" aria-label="صفحه اصلی">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
-            <path d="M16 1C9.925 1 5 5.925 5 12c0 3.516 1.613 6.664 4.15 8.78L16 31l6.85-10.22C25.387 18.664 27 15.516 27 12c0-6.075-4.925-11-11-11zm0 15.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z" fill="#FF385C" />
-          </svg>
-        </a>
+        <WizardBrandLink size={32} />
         <div style={{ display: 'flex', gap: 12 }}>
           <button className="lp-pill-btn">سوالی دارید؟</button>
           <button className="lp-pill-btn" onClick={saveAndExit}>ذخیره و خروج</button>
@@ -116,7 +202,10 @@ export function LocationPage() {
         </p>
 
         {/* Map container */}
-        <div style={{ position: 'relative', borderRadius: 16, overflow: 'hidden', height: 450 }}>
+        <div
+          className={`lp-map-wrap${wheelZoomActive ? ' is-wheel-active' : ''}`}
+          style={{ position: 'relative', borderRadius: 16, height: 450 }}
+        >
 
           {/* Floating address bar — on top of map */}
           <div style={{
@@ -130,8 +219,16 @@ export function LocationPage() {
               <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
               <circle cx="12" cy="10" r="3" />
             </svg>
-            <span style={{ fontSize: 15, color: '#222', fontWeight: 500, fontFamily: 'inherit' }}>
-              {address || 'آدرس هنوز ثبت نشده'}
+            <span
+              style={{
+                fontSize: 15,
+                color: addressLoading && !pinAddress.trim() ? '#717171' : '#222',
+                fontWeight: 500,
+                fontFamily: 'inherit',
+                lineHeight: 1.45,
+              }}
+            >
+              {displayAddress}
             </span>
           </div>
 
@@ -139,8 +236,9 @@ export function LocationPage() {
           <MapContainer
             center={initialCoords}
             zoom={15}
-            style={{ width: '100%', height: '100%' }}
+            style={{ width: '100%', height: '100%', borderRadius: 16 }}
             zoomControl={false}
+            scrollWheelZoom={false}
             ref={mapRef as React.Ref<L.Map>}
           >
             <TileLayer
@@ -148,8 +246,15 @@ export function LocationPage() {
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
             />
             <DisableZoomControl />
-            <MapDragHandler onCenterChange={(lat, lng) => setCenter([lat, lng])} />
+            <ClickToScrollZoom onActiveChange={setWheelZoomActive} />
+            <MapPinHandlers onCenterChange={handleCenterChange} />
           </MapContainer>
+
+          {!wheelZoomActive && (
+            <div className="zw-map-zoom-hint" aria-hidden="true">
+              برای زوم کلیک کنید
+            </div>
+          )}
 
           {/* Fixed center pin — stays visually centered */}
           <div style={{
@@ -184,11 +289,11 @@ export function LocationPage() {
             fontSize: 13, fontFamily: 'inherit', whiteSpace: 'nowrap',
             boxShadow: '0 2px 8px rgba(0,0,0,0.2)',
           }}>
-            نقشه را برای جابه‌جایی پین بکشید
+            روی نقشه کلیک کنید یا بکشید
           </div>
 
           {/* Custom zoom controls — bottom-left */}
-          <div style={{
+          <div className="zw-map-zoom-controls" style={{
             position: 'absolute', bottom: 24, left: 20, zIndex: 1000,
             display: 'flex', flexDirection: 'column', gap: 4,
           }}>
@@ -219,36 +324,49 @@ export function LocationPage() {
         </p>
       </main>
 
-      {/* ── Footer ── */}
-      <footer style={{ position: 'fixed', bottom: 0, left: 0, right: 0, backgroundColor: '#FFF' }}>
-        <div style={{ display: 'flex', gap: 3, height: 4 }}>
-          <div style={{ flex: 1, backgroundColor: '#222' }} />
-          <div style={{ flex: 1, backgroundColor: '#DDD' }} />
-          <div style={{ flex: 1, backgroundColor: '#DDD' }} />
-        </div>
-        <div style={{ padding: '20px 40px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <button
-            onClick={() => navigate(`/become-a-host/${id}/privacy-type`)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 15, fontWeight: 600, color: '#222', textDecoration: 'underline', fontFamily: 'inherit', padding: 0 }}
-          >
-            بازگشت
-          </button>
-          <button
-            onClick={() => {
-              sessionStorage.setItem('bh_location', JSON.stringify(center));
-              navigate(`/become-a-host/${id}/floor-plan`);
-            }}
-            style={{ backgroundColor: '#222', color: '#FFF', border: 'none', borderRadius: 12, padding: '14px 32px', fontSize: 16, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', transition: 'background-color .15s' }}
-            onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#333'; }}
-            onMouseLeave={e => { e.currentTarget.style.backgroundColor = '#222'; }}
-          >
-            بعدی
-          </button>
-        </div>
-      </footer>
+      <WizardFooterBar
+        sidebarWidth={0}
+        progress={{ filled: 1, total: 3 }}
+        onBack={() => navigate(`/become-a-host/${id}/privacy-type`)}
+        onNext={() => {
+          sessionStorage.setItem(
+            'bh_location',
+            JSON.stringify({ lat: center[0], lng: center[1] }),
+          );
+          if (pinAddress.trim()) sessionStorage.setItem('bh_address', pinAddress.trim());
+          navigate(`/become-a-host/${id}/floor-plan`);
+        }}
+      />
 
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap');
+
+        /*
+         * Do NOT put overflow:hidden on the wrap — while the PAGE scrolls, Chrome
+         * re-composites the clipped layer and OSM tiles tear into hairline stripes
+         * (“خطوط چینی”). Round the Leaflet container itself instead.
+         */
+        .lp-map-wrap {
+          isolation: isolate;
+          border-radius: 16px;
+          overflow: visible;
+          transform: translateZ(0);
+        }
+        .lp-map-wrap .leaflet-container {
+          border-radius: 16px;
+          background: #e5e5e5;
+          transform: translateZ(0);
+        }
+        .lp-map-wrap .leaflet-tile {
+          width: 257px !important;
+          height: 257px !important;
+        }
+        .lp-map-wrap .zw-map-zoom-hint {
+          position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%);
+          z-index: 1100; pointer-events: none; padding: 6px 12px; border-radius: 999px;
+          background: rgba(34,34,34,0.88); color: #fff; font-size: 12px; white-space: nowrap;
+        }
+        .lp-map-wrap.is-wheel-active .zw-map-zoom-hint { display: none; }
 
         .lp-pill-btn {
           border: 1px solid #222;

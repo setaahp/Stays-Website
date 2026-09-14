@@ -25,9 +25,9 @@ export function RoleSwitcher() {
       setBecomeOpen(true);
       return;
     }
-    await setViewMode(role);
     if (role === 'host') nav('/host/today');
     else nav('/');
+    void setViewMode(role);
   };
 
   const startHosting = () => {

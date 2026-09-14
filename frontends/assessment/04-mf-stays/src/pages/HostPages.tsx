@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { staysApi, type Booking, type Listing } from '../api/client';
+import { useToast } from '../components/Toast';
 import { STAYS_NOTIFICATIONS_CHANGED } from '../constants/events';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/LocaleContext';
@@ -315,6 +316,7 @@ export function HostListingsPage() {
 export function HostReservationsPage() {
   const { m, locale } = useI18n();
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [rows, setRows] = useState<Booking[]>([]);
   const [acting, setActing] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -374,8 +376,16 @@ export function HostReservationsPage() {
       setDeclineId(null);
       setDeclineReason('');
       window.dispatchEvent(new Event(STAYS_NOTIFICATIONS_CHANGED));
+      if (action === 'approve') {
+        showToast(m.reservations.approveOk, 'success');
+        setTab('upcoming');
+      } else {
+        showToast(m.reservations.rejectOk, 'success');
+      }
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'عملیات ناموفق بود');
+      const msg = e instanceof Error ? e.message : 'عملیات ناموفق بود';
+      setError(msg);
+      showToast(msg, 'error');
       await reload();
     } finally {
       setActing(null);
@@ -524,9 +534,10 @@ export function HostReservationsPage() {
                           type="button"
                           className="btn btn-primary zw-host-res__approve"
                           disabled={busy}
+                          aria-busy={busy}
                           onClick={() => void decide(b.id, 'approve')}
                         >
-                          {busy ? '…' : m.reservations.approve}
+                          {busy ? m.reservations.approving : m.reservations.approve}
                         </button>
                         <button
                           type="button"

@@ -12,11 +12,13 @@ import { HomePage } from './pages/HomePage';
 import { SearchPage } from './pages/SearchPage';
 import { SearchFiltersProvider } from './context/SearchFiltersContext';
 import { ListingDetailPage } from './pages/ListingDetailPage';
+import { AdminShabaReviewPage } from './pages/AdminShabaReviewPage';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { DetailErrorBoundary } from './components/detail/DetailErrorBoundary';
 import { ListingPhotoTourPage } from './pages/ListingPhotoTourPage';
 import { LoginPage } from './pages/LoginPage';
 import { SignupPage } from './pages/SignupPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { TripsPage } from './pages/TripsPage';
 import { WishlistPage } from './pages/WishlistPage';
 import { WishlistCollectionPage } from './pages/WishlistCollectionPage';
@@ -33,6 +35,7 @@ import { HostCalendarPage } from './pages/HostCalendarPage';
 import { HostCalendarHubPage } from './pages/HostCalendarHubPage';
 import { HostProfilePage } from './pages/HostProfilePage';
 import { HostEarningsPage } from './pages/HostEarningsPage';
+import { HostPayoutSettingsSection } from './pages/HostPayoutSettingsSection';
 import { MessagesPage } from './pages/MessagesPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import {
@@ -45,9 +48,10 @@ import {
   PrivacySection,
 } from './pages/AccountPages';
 import { HelpPage, GiftCardsPage, CohostPage, ReferHostPage } from './pages/AirbnbExtrasPages';
-import { FeaturePlaceholderPage } from './pages/FeaturePlaceholderPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 import { BecomeHostChooser, HostNewListingPage } from './pages/BecomeHostPage';
 import { BecomeHostFlowRedirect } from './components/becomeHost/BecomeHostFlowRedirect';
+import { WizardLocaleLock } from './components/becomeHost/WizardLocaleLock';
 import { BecomeHostShell } from './becomeHost/BecomeHostShell';
 import { BecomeHostAddressPage } from './pages/BecomeHostAddressPage';
 import { AboutYourPlacePage } from './pages/AboutYourPlacePage';
@@ -131,6 +135,7 @@ function AppShell() {
 
   return (
     <SearchFiltersProvider>
+      <WizardLocaleLock />
       {!hideChrome && <Header />}
       {showHostNav && <HostNav />}
       {!hideChrome && <EmailVerificationBanner />}
@@ -142,8 +147,10 @@ function AppShell() {
         <Route path="/listings/:id" element={<RedirectPluralListing />} />
         <Route path="/listings/:id/photos" element={<RedirectPluralListing photos />} />
         <Route path="/checkout" element={<CheckoutPage />} />
+        <Route path="/admin/shaba" element={<AdminShabaReviewPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/trips" element={<TripsPage />} />
         <Route path="/trips/:id" element={<GuestBookingDetailPage />} />
         <Route path="/profile" element={<ProfilePage />} />
@@ -166,7 +173,7 @@ function AppShell() {
           <Route path="login-security" element={<LoginSecuritySection />} />
           <Route path="privacy" element={<PrivacySection />} />
           <Route path="notifications" element={<AccountNotificationsSection />} />
-          <Route path="payments" element={<AccountSettingsPlaceholder section="navPayments" />} />
+          <Route path="payments" element={<HostPayoutSettingsSection />} />
           <Route path="languages" element={<AccountLanguagesSection />} />
         </Route>
         <Route path="/help" element={<HelpPage />} />
@@ -295,7 +302,7 @@ function AppShell() {
         />
         <Route path="/host/earnings" element={<HostEarningsPage />} />
         <Route path="/host/:id" element={<HostProfilePage />} />
-        <Route path="*" element={<FeaturePlaceholderPage />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
       {!isHome && !hideChrome && <Footer />}
     </SearchFiltersProvider>

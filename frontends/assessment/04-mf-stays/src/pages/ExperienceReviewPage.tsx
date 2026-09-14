@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useSaveAndExit, useWizardPublish } from '../components/becomeHost';
 import { resolveExperienceLocationDisplay } from '../components/becomeHost/wizardLocation';
 import { BookOpen, ChevronLeft, ClipboardList, Image as ImageIcon, MapPin } from 'lucide-react';
+import { WizardBrandLink } from '../components/becomeHost/WizardBrandLink';
 
 type Activity = { title?: string; photoUrl?: string };
 type ReviewRow = {
@@ -128,19 +129,6 @@ function getExperienceTitle(): string {
   return 'عنوان تجربه شما';
 }
 
-function AirbnbOutlineLogo() {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-      <path
-        d="M16 1C9.925 1 5 5.925 5 12c0 3.516 1.613 6.664 4.15 8.78L16 31l6.85-10.22C25.387 18.664 27 15.516 27 12c0-6.075-4.925-11-11-11zm0 15.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"
-        fill="none"
-        stroke="#FFFFFF"
-        strokeWidth="1.8"
-      />
-    </svg>
-  );
-}
-
 function RowThumb({ kind, letter }: { kind: ReviewRow['thumb']; letter: string }) {
   if (kind === 'avatar') {
     return (
@@ -234,9 +222,7 @@ export function ExperienceReviewPage() {
   return (
     <div dir="rtl" className="exp-rv-root" style={{ fontFamily: "'Vazirmatn', Tahoma, sans-serif" }}>
       <header className="exp-rv-header">
-        <a href="/" className="exp-rv-logo" aria-label="صفحه اصلی">
-          <AirbnbOutlineLogo />
-        </a>
+        <WizardBrandLink onDark className="exp-rv-logo" />
         <button type="button" className="exp-rv-save-exit" onClick={saveAndExit}>
           ذخیره و خروج
         </button>

@@ -19,6 +19,9 @@ import {
 } from '../utils/cancellationCopy';
 import { formatJalaliShort } from '../utils/jalaali';
 import { DetailModal } from './detail/DetailModal';
+import { GuestEmailVerifyNotice } from './GuestEmailVerifyNotice';
+import { useAuth } from '../context/AuthContext';
+import { guestNeedsEmailVerifyForBooking } from '../utils/guestEmailVerified';
 import { localizeStaySelectionError } from '../utils/localizeStaySelectionError';
 
 type Props = {
@@ -52,6 +55,10 @@ type Props = {
   onBook: (e: FormEvent) => void;
   booking: boolean;
   error: string | null;
+  /** When false, reserve/instant-book is blocked (host SHABA not verified). */
+  hostPayoutsReady?: boolean;
+  hostPayoutBlockedMessage?: string;
+  hostPayoutBlockedHint?: string;
   onSelectDate?: (date: string) => void;
   onClearDates?: () => void;
 };
@@ -89,9 +96,13 @@ export function BookingWidget({
   onBook,
   booking,
   error,
+  hostPayoutsReady = true,
+  hostPayoutBlockedMessage,
+  hostPayoutBlockedHint,
   onSelectDate: onSelectDateProp,
   onClearDates,
 }: Props) {
+  const { user } = useAuth();
   const model = availModel ?? emptyAvailabilityModel();
   const { m, t, locale } = useI18n();
   const { formatPrice } = useCurrency();
@@ -112,6 +123,10 @@ export function BookingWidget({
   const cancelRef = useRef<HTMLDivElement>(null);
   const guests = totalPayingGuests(guestCounts);
   const hasDates = Boolean(checkIn && checkOut);
+  const emailBlocked = guestNeedsEmailVerifyForBooking(user);
+  const shabaBlocked = hostPayoutsReady === false;
+  const bookingBlocked = emailBlocked || shabaBlocked;
+  const blockedMessage = hostPayoutBlockedMessage ?? m.detail.hostShabaNotRegistered;
 
   const localPricing =
     hasDates
@@ -490,16 +505,27 @@ export function BookingWidget({
             )}
           </div>
 
+          {emailBlocked ? <GuestEmailVerifyNotice /> : null}
+
+          {shabaBlocked ? (
+            <div className="zw-booking-gate-notice" role="status">
+              <p className="error">{blockedMessage}</p>
+              <p className="muted">{hostPayoutBlockedHint ?? m.detail.hostShabaNotRegisteredHint}</p>
+            </div>
+          ) : null}
+
           <button
             className="btn btn-primary btn-block btn-reserve zw-booking-reserve"
             type="submit"
-            disabled={booking || Boolean(quoteError && hasDates)}
+            disabled={booking || bookingBlocked || Boolean(quoteError && hasDates)}
           >
             {booking
               ? m.detail.reserving
-              : hasDates
-                ? m.detail.reserve
-                : m.detail.checkAvailability}
+              : bookingBlocked
+                ? m.detail.reserveUnavailable
+                : hasDates
+                  ? m.detail.reserve
+                  : m.detail.checkAvailability}
           </button>
 
           <p className="booking-not-charged muted">{m.detail.notChargedYet}</p>

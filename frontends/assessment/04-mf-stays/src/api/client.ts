@@ -20,6 +20,18 @@ export type StayQuote = {
   applied_discounts: Array<{ kind: string; pct: number }>;
 };
 
+export type ShabaReviewItem = {
+  id: number;
+  email: string;
+  full_name: string | null;
+  is_host?: boolean;
+  shaba_number: string | null;
+  shaba_owner_name: string | null;
+  shaba_verification_status: 'pending' | 'verified' | 'rejected' | 'not_submitted';
+  shaba_verified_at?: string | null;
+  updated_at?: string | null;
+};
+
 export type User = {
   id: number;
   email: string;
@@ -30,6 +42,7 @@ export type User = {
   is_admin?: boolean;
   avatar_url?: string | null;
   email_verified?: boolean;
+  email_verified_at?: string | null;
   phone_verified?: boolean;
   identity_verified?: boolean;
   phone?: string | null;
@@ -44,6 +57,10 @@ export type User = {
   profile_prompts?: Record<string, string> | null;
   profile_intro?: string | null;
   travel_stamps?: TravelStamps | null;
+  shaba_number?: string | null;
+  shaba_owner_name?: string | null;
+  shaba_verified_at?: string | null;
+  shaba_verification_status?: 'not_submitted' | 'pending' | 'verified' | 'rejected';
 };
 
 export type TravelStampPlace = {
@@ -160,6 +177,9 @@ export type Listing = {
     limited_time_pct?: number;
   } | null;
   require_verified_guest?: boolean;
+  /** False unless host shaba_verification_status = verified. */
+  host_payouts_ready?: boolean;
+  host_shaba_verification_status?: 'not_submitted' | 'pending' | 'verified' | 'rejected';
   check_in_time?: string | null;
   check_out_time?: string | null;
   access_instructions?: string | null;
@@ -370,8 +390,9 @@ export type Booking = {
   amends_booking_id?: number | null;
   change_kind?: 'change_dates' | 'extend' | 'shorten' | string | null;
   paid_at?: string | null;
-  /** Host Stripe Connect onboarding is complete and payouts can be received. */
+  /** False unless host shaba_verification_status = verified. */
   host_payouts_ready?: boolean;
+  host_shaba_verification_status?: 'not_submitted' | 'pending' | 'verified' | 'rejected';
   /** Listing clock times (HH:MM) and guest access instructions. */
   check_in_time?: string | null;
   check_out_time?: string | null;
@@ -385,11 +406,22 @@ export type HostPayout = {
   id: number;
   host_id: number;
   amount: number;
-  stripe_transfer_id: string | null;
+  stripe_transfer_id?: string | null;
   status: string;
   scheduled_for: string | null;
   paid_at: string | null;
   created_at: string;
+  booking_id?: number | null;
+  method?: string | null;
+  shaba_number_snapshot?: string | null;
+  bank_tracking_code?: string | null;
+};
+
+export type HostPayoutProfile = {
+  shaba_number: string | null;
+  shaba_owner_name: string | null;
+  shaba_verification_status: 'not_submitted' | 'pending' | 'verified' | 'rejected';
+  settlement_mode: 'manual_weekly';
 };
 
 export type Preapproval = {
@@ -588,89 +620,81 @@ export type CancelPreview = {
 };
 
 const ACCESS_TOKEN_KEY_LEGACY = 'stays_auth_token';
-const REFRESH_TOKEN_KEY = 'stays_refresh_token';
+const REFRESH_TOKEN_KEY_LEGACY = 'stays_refresh_token';
 
 /**
- * Access JWT — memory only (cleared on tab close). Not persisted to localStorage.
- * Refresh JWT remains in localStorage (partial mitigation vs storing both; full httpOnly
- * cookie migration is the proper long-term fix and needs backend Set-Cookie support).
+ * Access JWT — memory only (cleared on tab close).
+ * Refresh JWT — httpOnly cookie (Set-Cookie from login/register/refresh).
  */
 let accessTokenMemory: string | null = null;
 
-function scrubLegacyAccessTokenStorage() {
+function scrubLegacyTokenStorage() {
   try {
     localStorage.removeItem(ACCESS_TOKEN_KEY_LEGACY);
+    localStorage.removeItem(REFRESH_TOKEN_KEY_LEGACY);
   } catch {
     /* ignore */
   }
 }
+
+scrubLegacyTokenStorage();
 
 export function getToken(): string | null {
   return accessTokenMemory;
 }
 
-export function getRefreshToken(): string | null {
-  try {
-    return localStorage.getItem(REFRESH_TOKEN_KEY);
-  } catch {
-    return null;
-  }
+/** @deprecated Refresh token is httpOnly cookie-only. */
+export function getRefreshToken(): null {
+  return null;
 }
 
 export function setToken(token: string | null) {
   accessTokenMemory = token;
-  scrubLegacyAccessTokenStorage();
+  scrubLegacyTokenStorage();
 }
 
-export function setRefreshToken(token: string | null) {
-  try {
-    if (token) localStorage.setItem(REFRESH_TOKEN_KEY, token);
-    else localStorage.removeItem(REFRESH_TOKEN_KEY);
-  } catch {
-    /* ignore */
-  }
+/** @deprecated Refresh token is httpOnly cookie-only. */
+export function setRefreshToken(_token: string | null) {
+  scrubLegacyTokenStorage();
 }
 
-export function setAuthTokens(access: string | null, refresh?: string | null) {
+export function setAuthTokens(access: string | null, _refresh?: string | null) {
   setToken(access);
-  if (refresh !== undefined) setRefreshToken(refresh);
+  scrubLegacyTokenStorage();
 }
 
 export function clearAuthTokens() {
   setToken(null);
-  setRefreshToken(null);
+  scrubLegacyTokenStorage();
 }
 
-/** True if either an in-memory access token or a persisted refresh token exists. */
+/** True when an in-memory access token exists. */
 export function hasAuthSession(): boolean {
-  return Boolean(getToken() || getRefreshToken());
+  return Boolean(getToken());
 }
 
 let refreshInFlight: Promise<boolean> | null = null;
 
 async function tryRefreshAccessToken(): Promise<boolean> {
-  const refresh = getRefreshToken();
-  if (!refresh) return false;
   if (refreshInFlight) return refreshInFlight;
   refreshInFlight = (async () => {
     try {
       const res = await fetch('/api/v1/stays/auth/refresh', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: refresh }),
       });
       const json = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         token?: string;
         access_token?: string;
-        refresh_token?: string;
       };
       if (!res.ok || !json.ok) {
         clearAuthTokens();
         return false;
       }
       const access = json.access_token ?? json.token ?? null;
-      setAuthTokens(access, json.refresh_token ?? refresh);
+      setAuthTokens(access);
       return Boolean(access);
     } catch {
       return false;
@@ -688,9 +712,9 @@ async function api<T>(path: string, init?: RequestInit, retried = false): Promis
     ...(init?.headers as Record<string, string>),
   };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(path, { ...init, headers });
+  const res = await fetch(path, { credentials: 'include', ...init, headers });
   const json = await res.json().catch(() => ({}));
-  if (res.status === 401 && !retried && !path.includes('/auth/login') && !path.includes('/auth/refresh') && !path.includes('/auth/register')) {
+  if (res.status === 401 && !retried && !path.includes('/auth/login') && !path.includes('/auth/refresh') && !path.includes('/auth/register') && !path.includes('/auth/email-otp/')) {
     const ok = await tryRefreshAccessToken();
     if (ok) return api<T>(path, init, true);
   }
@@ -717,7 +741,7 @@ export const staysApi = {
     email: string;
     password: string;
     full_name: string;
-    username?: string;
+    username: string;
     is_host?: boolean;
   }) =>
     api<{
@@ -743,21 +767,56 @@ export const staysApi = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
-  logout: () =>
-    api<{ ok: boolean }>('/api/v1/stays/auth/logout', {
+  sendEmailLoginOtp: (body: { email: string }) =>
+    api<{ ok: boolean; message: string }>('/api/v1/stays/auth/email-otp/send', {
       method: 'POST',
-      body: JSON.stringify({ refresh_token: getRefreshToken() }),
+      body: JSON.stringify(body),
     }),
-  refreshSession: () =>
+  verifyEmailLoginOtp: (body: { email: string; code: string }) =>
     api<{
       ok: boolean;
       token: string;
       access_token?: string;
       refresh_token?: string;
       expires_in?: number;
+      user: User;
+    }>('/api/v1/stays/auth/email-otp/verify', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  geoSearch: (address: string) =>
+    api<{
+      ok: boolean;
+      latitude: number;
+      longitude: number;
+      address: string;
+    }>(`/api/v1/stays/geo/search?${new URLSearchParams({ address })}`),
+  geoReverse: (lat: number, lng: number) =>
+    api<{
+      ok: boolean;
+      latitude: number;
+      longitude: number;
+      formatted_address: string;
+      city: string | null;
+      state: string | null;
+      neighbourhood: string | null;
+      route_name: string | null;
+      place: string | null;
+    }>(`/api/v1/stays/geo/reverse?${new URLSearchParams({ lat: String(lat), lng: String(lng) })}`),
+  logout: () =>
+    api<{ ok: boolean }>('/api/v1/stays/auth/logout', {
+      method: 'POST',
+      body: '{}',
+    }),
+  refreshSession: () =>
+    api<{
+      ok: boolean;
+      token: string;
+      access_token?: string;
+      expires_in?: number;
     }>('/api/v1/stays/auth/refresh', {
       method: 'POST',
-      body: JSON.stringify({ refresh_token: getRefreshToken() }),
+      body: '{}',
     }),
   me: () => api<{ ok: boolean; user: User }>('/api/v1/stays/auth/me'),
   updateProfile: (body: {
@@ -776,14 +835,38 @@ export const staysApi = {
     travel_stamps?: TravelStamps;
   }) =>
     api<{ ok: boolean; user: User }>('/api/v1/stays/auth/profile', { method: 'PUT', body: JSON.stringify(body) }),
+  updatePayoutProfile: (body: { shaba_number: string; shaba_owner_name: string }) =>
+    api<{ ok: boolean; user: User }>('/api/v1/stays/auth/profile/payout', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
   changePassword: (body: { current_password: string; new_password: string; confirm_password: string }) =>
     api<{ ok: boolean }>('/api/v1/stays/auth/password', { method: 'PUT', body: JSON.stringify(body) }),
   deactivateAccount: (body: { confirmation: string }) =>
     api<{ ok: boolean }>('/api/v1/stays/auth/deactivate', { method: 'POST', body: JSON.stringify(body) }),
-  verifyAccount: (body?: { email?: boolean; phone?: boolean; identity?: boolean; channel?: string }) =>
-    api<{ ok: boolean; user?: User }>('/api/v1/stays/auth/verify', {
+  verifyIdentityDemo: () =>
+    api<{ ok: boolean; user?: User }>('/api/v1/stays/dev/verify-identity', {
       method: 'POST',
-      body: JSON.stringify(body ?? {}),
+      body: '{}',
+    }),
+  verifyEmail: (token: string) =>
+    api<{ ok: boolean; message?: string }>(
+      `/api/v1/stays/auth/verify-email?token=${encodeURIComponent(token)}`,
+    ),
+  resendVerificationEmail: () =>
+    api<{ ok: boolean; message?: string }>('/api/v1/stays/auth/resend-verification-email', {
+      method: 'POST',
+      body: '{}',
+    }),
+  sendPhoneOtp: (body: { phone: string }) =>
+    api<{ ok: boolean; message?: string }>('/api/v1/stays/auth/otp/send', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  verifyPhoneOtp: (body: { phone: string; code: string }) =>
+    api<{ ok: boolean; message?: string; user?: User }>('/api/v1/stays/auth/otp/verify', {
+      method: 'POST',
+      body: JSON.stringify(body),
     }),
   enableHost: () =>
     // Deprecated no-op: is_host is set on listing publish only.
@@ -1074,18 +1157,16 @@ export const staysApi = {
       ok: boolean;
       data: {
         payouts: HostPayout[];
+        payout_profile: HostPayoutProfile;
         summary: {
           this_month_net: number;
           this_month_count: number;
           paid_total: number;
           pending_total: number;
+          unsettled_total: number;
           payout_count: number;
         };
         chart: Array<{ month: string; amount: number }>;
-        stripe?: {
-          account_id: string | null;
-          onboarding_status: string | null;
-        };
       };
     }>('/api/v1/stays/host/payouts'),
   hostStripeOnboard: () =>
@@ -1247,6 +1328,13 @@ export const staysApi = {
     api<{ ok: boolean; data: { instant_book_global: boolean } }>('/api/v1/stays/extras/platform', {
       method: 'PUT',
       body: JSON.stringify({ instant_book_global }),
+    }),
+  listPendingShabaReviews: () =>
+    api<{ ok: boolean; data: ShabaReviewItem[] }>('/api/v1/stays/extras/admin/shaba/pending'),
+  reviewHostShaba: (userId: number, status: 'verified' | 'rejected', note?: string) =>
+    api<{ ok: boolean; data: ShabaReviewItem }>(`/api/v1/stays/extras/users/${userId}/shaba-verification`, {
+      method: 'PUT',
+      body: JSON.stringify({ status, note }),
     }),
   createGiftCard: (amount: number) =>
     api<{ ok: boolean; data: GiftCard }>('/api/v1/stays/extras/gift-cards', {

@@ -177,7 +177,7 @@ export function CancelReservationModal({
             </select>
           </label>
 
-          <p className="muted zw-cancel-modal__stripe">{m.trips.stripeRefundNote}</p>
+          <p className="muted zw-cancel-modal__refund-note">{m.trips.refundProcessingNote}</p>
 
           <div className="zw-cancel-modal__actions">
             <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>

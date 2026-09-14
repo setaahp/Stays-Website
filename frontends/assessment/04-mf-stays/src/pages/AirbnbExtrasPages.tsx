@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { ChevronDown, CircleHelp, Gift, Search } from 'lucide-react';
 import { staysApi, type CohostInvite, type GiftCard, type ReferInfo } from '../api/client';
 import { useI18n } from '../i18n/LocaleContext';
+import { isDemoChromeEnabled } from '../config/launchScope';
 
 type FaqCategory = 'booking' | 'payment' | 'hosting' | 'account' | 'safety';
 
@@ -177,8 +178,13 @@ export function GiftCardsPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (!isDemoChromeEnabled()) return;
     staysApi.myGiftCards().then((r) => setMine(r.data)).catch(() => {});
   }, [issued]);
+
+  if (!isDemoChromeEnabled()) {
+    return <Navigate to="/" replace />;
+  }
 
   async function buy() {
     setBusy(true);

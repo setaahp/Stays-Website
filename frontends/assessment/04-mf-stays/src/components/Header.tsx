@@ -4,6 +4,7 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/LocaleContext';
 import { RoleSwitcher } from './RoleSwitcher';
+import { isDemoChromeEnabled } from '../config/launchScope';
 import { ModeSwitchLink } from './ModeSwitchLink';
 import { ProfileDropdown } from './ProfileDropdown';
 import { GuestMenu } from './GuestMenu';
@@ -159,6 +160,7 @@ export function Header() {
 
   return (
     <header ref={headerRef} className={headerClass}>
+      {isDemoChromeEnabled() && (
       <div className="zw-header__demo" role="region" aria-label={m.demo.label}>
         <div className="zw-header__demo-inner">
           <span className="zw-header__demo-label">{m.demo.label}</span>
@@ -168,6 +170,7 @@ export function Header() {
           </span>
         </div>
       </div>
+      )}
 
       <div className="zw-header__bar">
         <Link

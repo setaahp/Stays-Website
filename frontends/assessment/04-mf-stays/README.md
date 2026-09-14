@@ -61,11 +61,13 @@ MF درخواست‌های `/api` را مستقیم به `:4013` پروکسی م
 
 ### حساب‌های دمو
 
-رمز همه: **`stays-demo`**
+فقط sandbox (`PAYMENT_MODE=demo` و `NODE_ENV≠production`). رمز همه: **`stays-demo1`**
+
+`demo_guest` از قبل ایمیل و موبایل تأییدشده دارد — checkout بدون OTP/لینک ایمیل.
 
 | ورود | نقش |
 |------|-----|
-| `demo_guest` / `guest@stays.demo` | مهمان |
+| `demo_guest` / `guest@stays.demo` | مهمان (از پیش تأییدشده) |
 | `demo_host` / `host@stays.demo` | میزبان |
 
 در هدر می‌توانید بدون خروج، نمای Guest / Host را عوض کنید.

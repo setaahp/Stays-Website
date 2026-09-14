@@ -1,7 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { staysApi } from '../../api/client';
 import { publishWizardSession } from '../../becomeHost/publish';
 import { useAuth } from '../../context/AuthContext';
+import { validateIranSheba } from '../../lib/iranSheba';
 import { useWizardFeedback } from './WizardFeedback';
 import {
   clearFlowSessionStorage,
@@ -33,6 +35,10 @@ export function useWizardPublish(flow: WizardFlow) {
       setPublishing(true);
       try {
         persist();
+
+        if (flow === 'stay') {
+          await submitStayKycPayoutIfPresent();
+        }
 
         let listingId = loadWizardDraft(flow)?.listingId ?? null;
         if (user?.id) {
@@ -80,4 +86,33 @@ export function useWizardPublish(flow: WizardFlow) {
   );
 
   return { requestPublish, publishing: publishing || finishedRef.current };
+}
+
+/** KYC collects SHABA in sessionStorage; the listing publish API does not map it. */
+async function submitStayKycPayoutIfPresent(): Promise<void> {
+  let raw: string | null = null;
+  try {
+    raw = sessionStorage.getItem('bh_kyc');
+  } catch {
+    return;
+  }
+  if (!raw) return;
+  let parsed: { sheba?: unknown; accountHolder?: unknown };
+  try {
+    parsed = JSON.parse(raw) as { sheba?: unknown; accountHolder?: unknown };
+  } catch {
+    throw new Error('اطلاعات شبا نامعتبر است.');
+  }
+  const sheba = typeof parsed.sheba === 'string' ? parsed.sheba.trim() : '';
+  const owner = typeof parsed.accountHolder === 'string' ? parsed.accountHolder.trim() : '';
+  if (!sheba || !owner) {
+    throw new Error('شماره شبا و نام صاحب حساب را وارد کنید.');
+  }
+  if (!validateIranSheba(sheba)) {
+    throw new Error('شماره شبا معتبر نیست.');
+  }
+  await staysApi.updatePayoutProfile({
+    shaba_number: sheba,
+    shaba_owner_name: owner,
+  });
 }

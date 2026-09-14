@@ -4,8 +4,6 @@ import {
   setAuthTokens,
   clearAuthTokens,
   getToken,
-  getRefreshToken,
-  hasAuthSession,
   type User,
 } from '../api/client';
 import { STAYS_NOTIFICATIONS_CHANGED } from '../constants/events';
@@ -19,11 +17,12 @@ type AuthCtx = {
   /** Guest vs host UI chrome for the same logged-in user. */
   isHostMode: boolean;
   login: (login: string, password: string) => Promise<void>;
+  loginWithEmailOtp: (email: string, code: string) => Promise<void>;
   register: (data: {
     email: string;
     password: string;
     full_name: string;
-    username?: string;
+    username: string;
     is_host?: boolean;
   }) => Promise<void>;
   logout: () => Promise<void>;
@@ -62,11 +61,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [viewMode, setViewModeState] = useState<ViewMode>('guest');
 
   const refresh = useCallback(async () => {
-    // Access token is memory-only; on reload we restore via refresh token if present.
-    if (!getToken() && getRefreshToken()) {
+    // Access token is memory-only; on reload restore via httpOnly refresh cookie if present.
+    if (!getToken()) {
       try {
         const rotated = await staysApi.refreshSession();
-        setAuthTokens(rotated.access_token ?? rotated.token, rotated.refresh_token ?? null);
+        setAuthTokens(rotated.access_token ?? rotated.token);
       } catch {
         clearAuthTokens();
         setUser(null);
@@ -120,7 +119,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = async (loginId: string, password: string) => {
     const res = await staysApi.login({ login: loginId, password });
-    setAuthTokens(res.access_token ?? res.token, res.refresh_token ?? null);
+    setAuthTokens(res.access_token ?? res.token);
+    await refresh();
+  };
+
+  const loginWithEmailOtp = async (email: string, code: string) => {
+    const res = await staysApi.verifyEmailLoginOtp({ email, code });
+    setAuthTokens(res.access_token ?? res.token);
     await refresh();
   };
 
@@ -128,18 +133,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     email: string;
     password: string;
     full_name: string;
-    username?: string;
+    username: string;
     is_host?: boolean;
   }) => {
     const res = await staysApi.register(data);
-    setAuthTokens(res.access_token ?? res.token, res.refresh_token ?? null);
+    setAuthTokens(res.access_token ?? res.token);
     await refresh();
     // is_host is granted only after first listing publish — never at signup.
   };
 
   const logout = async () => {
     try {
-      if (hasAuthSession()) await staysApi.logout();
+      await staysApi.logout();
     } catch {
       /* still clear local session */
     }
@@ -155,6 +160,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       viewMode,
       isHostMode,
       login,
+      loginWithEmailOtp,
       register,
       logout,
       refresh,

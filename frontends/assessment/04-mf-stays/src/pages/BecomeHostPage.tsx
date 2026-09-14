@@ -6,8 +6,14 @@ import { useI18n } from '../i18n/LocaleContext';
 import { IconHome, IconServices, IconSparkles, IconX } from '../design-system/icons';
 import { BhIconSlot } from '../becomeHost/shared';
 import { BhStaggerGrid, BH_MORPH, useBhTransition } from '../becomeHost/motion';
-import { HostListingWizard } from './HostListingWizard';
-import { BECOME_HOST_ENTRY, createFlowId, experienceFlowPath, serviceFlowPath, WizardResumeBanner } from '../components/becomeHost';
+import {
+  BECOME_HOST_ENTRY,
+  createFlowId,
+  experienceFlowPath,
+  LegacyNewListingRedirect,
+  serviceFlowPath,
+  WizardResumeBanner,
+} from '../components/becomeHost';
 
 function HostGate({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -177,17 +183,19 @@ export function BecomeHostPage() {
   return <BecomeHostChooser />;
 }
 
-/** Legacy wizard only when draft/demo/step query is present; otherwise redirect to become-host. */
+/** Legacy URL — draftId resumes the current page-based wizard; other queries fall through to entry. */
 export function HostNewListingPage() {
   const [params] = useSearchParams();
-  const keep =
-    params.has('draftId') || params.has('demo') || params.has('step') || Boolean(params.get('draft'));
-  if (keep) {
+  const draftRaw = params.get('draftId') ?? params.get('draft');
+  const draftId = draftRaw ? Number(draftRaw) : NaN;
+
+  if (Number.isFinite(draftId) && draftId > 0) {
     return (
       <HostGate>
-        <HostListingWizard />
+        <LegacyNewListingRedirect draftId={draftId} />
       </HostGate>
     );
   }
+
   return <Navigate to={BECOME_HOST_ENTRY} replace />;
 }

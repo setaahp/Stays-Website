@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  AirbnbLogo,
   createFlowId,
   experienceFlowPath,
   filterIranCities,
   serviceFlowPath,
   WizardResumeBanner,
 } from '../components/becomeHost';
+import { WizardBrandLink } from '../components/becomeHost/WizardBrandLink';
 import { IconServices, IconSparkles, IconX } from '../design-system/icons';
 import { BhIconSlot } from '../becomeHost/shared';
 /* ─────────────────────────────────────────────
@@ -662,11 +662,9 @@ export function BecomeHostAddressPage() {
         overflow: 'hidden',
       }}
     >
-      {/* ── Airbnb logo — fixed top-right (RTL) ── */}
+      {/* ── Sabat logo — fixed top-right (RTL) ── */}
       <header style={{ position: 'fixed', top: 0, right: 0, zIndex: 50, padding: '24px 40px' }}>
-        <a href="/" aria-label="صفحه اصلی ساباط">
-          <AirbnbLogo size={32} />
-        </a>
+        <WizardBrandLink size={32} />
       </header>
       {/* ── 2-column grid ── */}
       <div className="bha-grid">

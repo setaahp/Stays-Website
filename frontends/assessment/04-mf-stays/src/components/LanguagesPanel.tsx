@@ -1,5 +1,7 @@
 import { useCurrency, type CurrencyCode } from '../context/CurrencyContext';
 import { useI18n, type LocaleCode } from '../i18n/LocaleContext';
+import { isWizardRoute } from './becomeHost/wizardRoutes';
+import { useLocation } from 'react-router-dom';
 
 const LANG_OPTIONS: Array<{ code: LocaleCode; native: string; hint: string }> = [
   { code: 'fa', native: 'فارسی', hint: 'Persian · RTL' },
@@ -10,8 +12,11 @@ const CURRENCY_OPTIONS: CurrencyCode[] = ['irr', 'usd', 'eur'];
 
 /** Language + currency picker (used in account settings and standalone page). */
 export function LanguagesPanel({ embedded }: { embedded?: boolean }) {
+  const { pathname } = useLocation();
   const { locale, setLocale, m } = useI18n();
   const { currency, setCurrency } = useCurrency();
+  const wizardLocked = isWizardRoute(pathname);
+  const langOptions = wizardLocked ? LANG_OPTIONS.filter((o) => o.code === 'fa') : LANG_OPTIONS;
 
   const currencyLabel = (code: CurrencyCode) => {
     if (code === 'usd') return m.currency.usd;
@@ -29,7 +34,7 @@ export function LanguagesPanel({ embedded }: { embedded?: boolean }) {
       )}
 
       <div className="languages-page__list" role="list">
-        {LANG_OPTIONS.map((opt) => {
+        {langOptions.map((opt) => {
           const active = locale === opt.code;
           return (
             <button

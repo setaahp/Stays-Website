@@ -2,6 +2,8 @@ import { useSaveAndExit, WizardFooterBar } from '../components/becomeHost';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { MapContainer, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import { WizardBrandLink } from '../components/becomeHost/WizardBrandLink';
+import { ClickToScrollZoom } from '../components/becomeHost/ClickToScrollZoom';
 import {
   Check,
   ChevronLeft,
@@ -262,18 +264,20 @@ function PinDropMap({
   height?: number;
 }) {
   const mapRef = useRef<L.Map | null>(null);
+  const [wheelZoomActive, setWheelZoomActive] = useState(false);
 
   const handleZoom = useCallback((delta: number) => {
     mapRef.current?.setZoom((mapRef.current.getZoom() || zoom) + delta);
   }, [zoom]);
 
   return (
-    <div className="svc-ls2-map" style={{ height }}>
+    <div className={`svc-ls2-map${wheelZoomActive ? ' is-wheel-active' : ''}`} style={{ height }}>
       <MapContainer
         center={center}
         zoom={zoom}
         style={{ width: '100%', height: '100%' }}
         zoomControl={false}
+        scrollWheelZoom={false}
         ref={mapRef as React.Ref<L.Map>}
       >
         <TileLayer
@@ -281,15 +285,22 @@ function PinDropMap({
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         />
         <DisableZoomControl />
+        <ClickToScrollZoom onActiveChange={setWheelZoomActive} />
         <MapRecenter center={center} zoom={zoom} />
         <MapDragHandler onCenterChange={(lat, lng) => onCenterChange([lat, lng])} />
       </MapContainer>
+
+      {!wheelZoomActive && (
+        <div className="zw-map-zoom-hint" aria-hidden="true">
+          برای زوم کلیک کنید
+        </div>
+      )}
 
       <div className="svc-ls2-map-pin-overlay">
         <CenterPin size={40} />
       </div>
 
-      <div className="svc-ls2-map-zoom">
+      <div className="svc-ls2-map-zoom zw-map-zoom-controls">
         {[{ label: '+', delta: 1 }, { label: '−', delta: -1 }].map(({ label, delta }) => (
           <button
             key={label}
@@ -627,16 +638,7 @@ export function ServiceLocationStep2Page() {
   return (
     <div dir="rtl" className="svc-ls2-root" style={{ fontFamily: "'Vazirmatn', Tahoma, sans-serif" }}>
       <aside className="svc-ls2-sidebar" aria-label="مراحل">
-        <a href="/" className="svc-ls2-logo" aria-label="صفحه اصلی">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-            <path
-              d="M16 1C9.925 1 5 5.925 5 12c0 3.516 1.613 6.664 4.15 8.78L16 31l6.85-10.22C25.387 18.664 27 15.516 27 12c0-6.075-4.925-11-11-11zm0 15.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="1.8"
-            />
-          </svg>
-        </a>
+        <WizardBrandLink />
 
         <div className="svc-ls2-sidebar-avatar" aria-hidden>
           {avatarLetter}
@@ -881,9 +883,20 @@ export function ServiceLocationStep2Page() {
         .svc-ls2-dropdown-text span { font-size: 13px; color: #717171; }
 
         .svc-ls2-area-map-wrap, .svc-ls2-meet-map-wrap {
-          position: relative; margin-top: 20px; border-radius: 16px; overflow: hidden;
+          position: relative; margin-top: 20px; border-radius: 16px; overflow: visible;
         }
-        .svc-ls2-map { position: relative; border-radius: 16px; overflow: hidden; }
+        .svc-ls2-map {
+          position: relative; border-radius: 16px; overflow: visible;
+          isolation: isolate; transform: translateZ(0);
+        }
+        .svc-ls2-map .leaflet-container { border-radius: 16px; }
+        .svc-ls2-map .leaflet-tile { width: 257px !important; height: 257px !important; }
+        .svc-ls2-map .zw-map-zoom-hint {
+          position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+          z-index: 1100; pointer-events: none; padding: 6px 12px; border-radius: 999px;
+          background: rgba(34,34,34,0.88); color: #fff; font-size: 12px; white-space: nowrap;
+        }
+        .svc-ls2-map.is-wheel-active .zw-map-zoom-hint { display: none; }
         .svc-ls2-map-pin-overlay {
           position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
           z-index: 500; pointer-events: none;

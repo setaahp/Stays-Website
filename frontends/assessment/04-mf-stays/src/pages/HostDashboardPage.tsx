@@ -3,13 +3,14 @@ import { Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { staysApi, type Booking, type Listing } from '../api/client';
 import { DashCollapsible } from '../components/DashCollapsible';
+import { DetailModal } from '../components/detail/DetailModal';
 import { HostAnalyticsPanel } from '../components/HostAnalyticsPanel';
 import { ListingEditModal } from '../components/ListingEditModal';
 import { ListingPhoto } from '../components/ListingPhoto';
 import { EmptyState, ErrorState, LoadingSkeleton } from '../components/PageState';
 import { SEARCH_BAR_MORPH_TRANSITION } from '../components/SearchBar';
 import { useToast } from '../components/Toast';
-import { IconEllipsis } from '../design-system/icons';
+import { IconEllipsis, IconTrash } from '../design-system/icons';
 import { useAuth } from '../context/AuthContext';
 import { usePersistedOpen } from '../hooks/usePersistedOpen';
 import { useI18n } from '../i18n/LocaleContext';
@@ -173,6 +174,7 @@ function ListingActionsMenu({
                   onDelete();
                 }}
               >
+                <IconTrash size="sm" />
                 {m.hostListings.delete}
               </button>
             </li>
@@ -180,6 +182,49 @@ function ListingActionsMenu({
         ) : null}
       </AnimatePresence>
     </div>
+  );
+}
+
+function DeleteListingModal({
+  open,
+  listingTitle,
+  busy,
+  error,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  listingTitle?: string;
+  busy: boolean;
+  error: string | null;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const { m } = useI18n();
+  return (
+    <DetailModal
+      open={open}
+      title={m.hostListings.confirmDeleteTitle}
+      onClose={busy ? () => undefined : onClose}
+      className="zw-dash-delete-modal"
+    >
+      {listingTitle ? <p className="zw-dash-delete-modal__listing">{listingTitle}</p> : null}
+      <p className="zw-dash-delete-modal__body">{m.hostListings.confirmDelete}</p>
+      {error ? <p className="error">{error}</p> : null}
+      <div className="zw-dash-delete-modal__actions">
+        <button type="button" className="btn btn-outline" disabled={busy} onClick={onClose}>
+          {m.hostDash.cancel}
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary zw-dash-delete-modal__confirm"
+          disabled={busy}
+          onClick={() => void onConfirm()}
+        >
+          {busy ? '…' : m.hostListings.confirmDeleteAction}
+        </button>
+      </div>
+    </DetailModal>
   );
 }
 
@@ -192,6 +237,7 @@ function ListingsSection({
   onReload,
   onPlatformToggle,
   onListingUpdated,
+  onDeleted,
 }: {
   listings: Listing[];
   drafts: Listing[];
@@ -201,12 +247,16 @@ function ListingsSection({
   onReload: () => void;
   onPlatformToggle: () => void;
   onListingUpdated: (listing: Listing) => void;
+  onDeleted: (id: number) => void;
 }) {
   const { m } = useI18n();
   const { showToast } = useToast();
   const [editing, setEditing] = useState<Listing | null>(null);
   const [replyId, setReplyId] = useState<number | null>(null);
   const [replyText, setReplyText] = useState('');
+  const [pendingDelete, setPendingDelete] = useState<Listing | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   async function sendReply(id: number) {
     if (!replyText.trim()) return;
@@ -254,14 +304,20 @@ function ListingsSection({
     }
   }
 
-  async function deleteListing(id: number) {
-    if (!window.confirm(m.hostListings.confirmDelete)) return;
+  async function deleteListing() {
+    if (!pendingDelete) return;
+    setDeleteBusy(true);
+    setDeleteError(null);
     try {
-      await staysApi.deleteListing(id);
+      await staysApi.deleteListing(pendingDelete.id);
+      const removedId = pendingDelete.id;
+      setPendingDelete(null);
+      onDeleted(removedId);
       showToast(m.hostListings.deletedOk, 'success');
-      onReload();
     } catch (e) {
-      showToast(e instanceof Error ? e.message : m.hostListings.actionFailed, 'error');
+      setDeleteError(e instanceof Error ? e.message : m.hostListings.actionFailed);
+    } finally {
+      setDeleteBusy(false);
     }
   }
 
@@ -292,7 +348,7 @@ function ListingsSection({
             {drafts.map((l) => {
               const photo = l.photos?.[0];
               return (
-                <li key={l.id}>
+                <li key={l.id} className="zw-dash__draft-item">
                   <Link
                     to={`/host/new-listing?step=offering&draftId=${l.id}`}
                     className="zw-dash__draft-card"
@@ -306,6 +362,17 @@ function ListingsSection({
                       <span className="muted">{l.city || m.hostListings.statusDraft}</span>
                     </span>
                   </Link>
+                  <button
+                    type="button"
+                    className="zw-dash__draft-delete"
+                    aria-label={m.hostListings.delete}
+                    onClick={() => {
+                      setDeleteError(null);
+                      setPendingDelete(l);
+                    }}
+                  >
+                    <IconTrash size="sm" />
+                  </button>
                 </li>
               );
             })}
@@ -341,7 +408,10 @@ function ListingsSection({
                     onEdit={() => setEditing(l)}
                     onUnpublish={() => void unpublishListing(l.id)}
                     onRepublish={() => void republishListing(l.id)}
-                    onDelete={() => void deleteListing(l.id)}
+                    onDelete={() => {
+                      setDeleteError(null);
+                      setPendingDelete(l);
+                    }}
                   />
                 </div>
                 <div className="zw-dash__listing-body">
@@ -349,6 +419,28 @@ function ListingsSection({
                   <p className="zw-dash__listing-meta muted">
                     {statusLabel} · {l.city} · {Number(l.price_per_night).toLocaleString('fa-IR')} تومان/شب
                   </p>
+                  <div className="zw-dash__listing-actions">
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(l)}>
+                      {m.hostDash.edit}
+                    </button>
+                    <Link to={`/listing/${l.id}`} className="btn btn-ghost btn-sm">
+                      {m.hostDash.view}
+                    </Link>
+                    <Link to={`/host/listings/${l.id}/calendar`} className="btn btn-ghost btn-sm">
+                      {m.hostDash.calendar}
+                    </Link>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm zw-dash__listing-delete"
+                      onClick={() => {
+                        setDeleteError(null);
+                        setPendingDelete(l);
+                      }}
+                    >
+                      <IconTrash size="sm" />
+                      {m.hostListings.delete}
+                    </button>
+                  </div>
                   <div className="zw-instant-book">
                     <span className="zw-instant-book__label muted">{m.instantBook.title}</span>
                     <div className="zw-instant-book__options">
@@ -389,6 +481,19 @@ function ListingsSection({
           onListingUpdated(updated);
           setEditing((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev));
         }}
+      />
+
+      <DeleteListingModal
+        open={pendingDelete != null}
+        listingTitle={pendingDelete?.title || m.hostDash.untitledDraft}
+        busy={deleteBusy}
+        error={deleteError}
+        onClose={() => {
+          if (deleteBusy) return;
+          setPendingDelete(null);
+          setDeleteError(null);
+        }}
+        onConfirm={() => void deleteListing()}
       />
 
       <h3 className="zw-dash__subhead">{m.hostDash.reviewsSection}</h3>
@@ -692,6 +797,10 @@ export function HostDashboardPage() {
               onReload={reload}
               onListingUpdated={(updated) => {
                 setListings((prev) => prev.map((l) => (l.id === updated.id ? { ...l, ...updated } : l)));
+              }}
+              onDeleted={(id) => {
+                setListings((prev) => prev.filter((l) => l.id !== id));
+                setDrafts((prev) => prev.filter((l) => l.id !== id));
               }}
               onPlatformToggle={() => {
                 if (!isAdmin) return;

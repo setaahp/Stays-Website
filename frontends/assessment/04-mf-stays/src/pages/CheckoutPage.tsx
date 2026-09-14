@@ -26,46 +26,21 @@ import { isStayInstantBookable, listingInstantNightMarkers } from '../utils/inst
 import { ensureGalleryPhotos } from '../utils/ensureGalleryPhotos';
 import { formatJalaliShort } from '../utils/jalaali';
 import { readBookingSource } from '../utils/bookingSource';
+import { isDemoChromeEnabled } from '../config/launchScope';
 import { isContactVerified } from '../components/VerificationBadges';
+import { GuestEmailVerifyNotice } from '../components/GuestEmailVerifyNotice';
 import { isGuestFavorite } from '../utils/listingDetail';
+import {
+  hostShabaGuestBlockHint,
+  hostShabaGuestBlockMessage,
+} from '../utils/hostShabaGuestMessage';
+import { guestNeedsEmailVerifyForBooking } from '../utils/guestEmailVerified';
 
-type SavedCard = { id: string; brand: string; last4: string; exp: string };
-type PayMode = 'saved' | 'new';
 type PayTiming = 'full_now' | 'authorize';
 type StepId = 'payWhen' | 'payment' | 'message' | 'review';
 
-const SAVED_CARDS_KEY = 'sabat_demo_payment_methods';
+const LEGACY_SAVED_CARDS_KEY = 'sabat_demo_payment_methods';
 const STEP_ORDER: StepId[] = ['payWhen', 'payment', 'message', 'review'];
-
-function loadSavedCards(): SavedCard[] {
-  try {
-    const raw = localStorage.getItem(SAVED_CARDS_KEY);
-    if (!raw) {
-      const seed: SavedCard[] = [{ id: 'demo-visa', brand: 'Visa', last4: '4242', exp: '12/28' }];
-      localStorage.setItem(SAVED_CARDS_KEY, JSON.stringify(seed));
-      return seed;
-    }
-    const parsed = JSON.parse(raw) as SavedCard[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveCards(cards: SavedCard[]) {
-  localStorage.setItem(SAVED_CARDS_KEY, JSON.stringify(cards));
-}
-
-function formatCardInput(value: string): string {
-  const digits = value.replace(/\D/g, '').slice(0, 16);
-  return digits.replace(/(\d{4})(?=\d)/g, '$1 ').trim();
-}
-
-function formatExp(value: string): string {
-  const digits = value.replace(/\D/g, '').slice(0, 4);
-  if (digits.length <= 2) return digits;
-  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-}
 
 function formatDate(iso: string, locale: string) {
   if (!iso) return '';
@@ -205,18 +180,12 @@ export function CheckoutPage() {
   const datesRef = useRef<HTMLDivElement>(null);
   const guestsRef = useRef<HTMLDivElement>(null);
 
-  const [savedCards, setSavedCards] = useState<SavedCard[]>(() => loadSavedCards());
-  const [payMode, setPayMode] = useState<PayMode>(savedCards.length ? 'saved' : 'new');
-  const [selectedCardId, setSelectedCardId] = useState(savedCards[0]?.id ?? '');
-  const [cardNumber, setCardNumber] = useState('4242 4242 4242 4242');
-  const [cardExp, setCardExp] = useState('12/28');
-  const [cardCvc, setCardCvc] = useState('123');
-  const [cardName, setCardName] = useState('');
-  const [saveNewCard, setSaveNewCard] = useState(true);
   const [payTiming, setPayTiming] = useState<PayTiming>('full_now');
 
   const [phone, setPhone] = useState('');
   const [phoneConfirmed, setPhoneConfirmed] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
   const [idVerified, setIdVerified] = useState(false);
   const [verifying, setVerifying] = useState(false);
 
@@ -235,6 +204,14 @@ export function CheckoutPage() {
 
   const guests = totalPayingGuests(guestCounts);
   const lockIdRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.removeItem(LEGACY_SAVED_CARDS_KEY);
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   useEffect(() => {
     if (!user) {
@@ -343,9 +320,17 @@ export function CheckoutPage() {
   const hostName =
     listing?.host_profile?.full_name || listing?.host_name || m.checkout.hostFallback;
   const instant = listing ? isStayInstantBookable(checkIn, checkOut, listing, true) : true;
+  const needsEmailVerified = guestNeedsEmailVerifyForBooking(user);
+  const hostPayoutsReady = listing?.host_payouts_ready !== false;
+  const hostShabaBlockMsg =
+    listing != null ? hostShabaGuestBlockMessage(listing, m.detail) : null;
+  const hostShabaBlockHint = hostShabaGuestBlockHint(
+    listing?.host_shaba_verification_status,
+    m.detail,
+  );
   const messageRequired = isGuestBooker && !instant;
   const needsPolicyAgree = policyNeedsAgreement(listing?.cancellation_policy);
-  const needsId = !idVerified;
+  const needsId = isDemoChromeEnabled() && !idVerified;
   const needsPhone = !phoneConfirmed;
   const photo = ensureGalleryPhotos(listing?.photos ?? [])[0];
   const guestFavorite = isGuestFavorite(listing);
@@ -374,9 +359,21 @@ export function CheckoutPage() {
     setVerifying(true);
     setError(null);
     try {
-      await staysApi.verifyAccount({ phone: true, channel: 'phone' });
-      setPhoneConfirmed(true);
-      await refresh();
+      if (!otpSent) {
+        await staysApi.sendPhoneOtp({ phone: phone.trim() });
+        setOtpSent(true);
+        setOtpCode('');
+      } else {
+        if (!otpCode.trim()) {
+          setError(m.checkout.otpLabel);
+          return;
+        }
+        await staysApi.verifyPhoneOtp({ phone: phone.trim(), code: otpCode.trim() });
+        setPhoneConfirmed(true);
+        setOtpSent(false);
+        setOtpCode('');
+        await refresh();
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : m.checkout.verifyFailed);
     } finally {
@@ -385,10 +382,11 @@ export function CheckoutPage() {
   };
 
   const verifyId = async () => {
+    if (!isDemoChromeEnabled()) return;
     setVerifying(true);
     setError(null);
     try {
-      await staysApi.verifyAccount({ identity: true, channel: 'identity' });
+      await staysApi.verifyIdentityDemo();
       setIdVerified(true);
       await refresh();
     } catch (e) {
@@ -396,22 +394,6 @@ export function CheckoutPage() {
     } finally {
       setVerifying(false);
     }
-  };
-
-  const validatePayment = (): boolean => {
-    if (payMode === 'saved') {
-      if (!selectedCardId) {
-        setError(m.checkout.pickPayment);
-        return false;
-      }
-      return true;
-    }
-    const digits = cardNumber.replace(/\D/g, '');
-    if (digits.length < 16 || cardExp.length < 4 || cardCvc.length < 3) {
-      setError(m.checkout.cardInvalid);
-      return false;
-    }
-    return true;
   };
 
   const markDoneAndAdvance = (step: StepId) => {
@@ -428,7 +410,6 @@ export function CheckoutPage() {
 
   const continueFromPayment = () => {
     setError(null);
-    if (!validatePayment()) return;
     setCompleted((prev) => ({ ...prev, payment: true }));
     setActiveStep(isGuestBooker ? 'message' : 'review');
   };
@@ -446,16 +427,23 @@ export function CheckoutPage() {
     if (!user || !listing || !checkIn || !checkOut) return;
     setError(null);
 
+    if (guestNeedsEmailVerifyForBooking(user)) {
+      setError(m.detail.guestEmailVerifyRequired);
+      setActiveStep('review');
+      return;
+    }
+
+    if (listing.host_payouts_ready === false) {
+      setError(hostShabaBlockMsg ?? m.checkout.hostShabaNotRegistered);
+      return;
+    }
+
     const selfBookOk = assertNotSelfBook(listing.host_id, user.id, m.checkout.cannotBookOwnListing);
     if (!selfBookOk.ok) {
       setError(selfBookOk.error);
       return;
     }
 
-    if (!validatePayment()) {
-      setActiveStep('payment');
-      return;
-    }
     if (needsPhone) {
       setError(m.checkout.phoneConfirmFirst);
       setActiveStep('review');
@@ -479,19 +467,6 @@ export function CheckoutPage() {
 
     setSubmitting(true);
     try {
-      if (payMode === 'new' && saveNewCard) {
-        const digits = cardNumber.replace(/\D/g, '');
-        const next: SavedCard = {
-          id: `card-${Date.now()}`,
-          brand: digits.startsWith('4') ? 'Visa' : 'Card',
-          last4: digits.slice(-4),
-          exp: cardExp,
-        };
-        const cards = [...savedCards.filter((c) => c.last4 !== next.last4), next];
-        saveCards(cards);
-        setSavedCards(cards);
-      }
-
       const res = await staysApi.checkoutStay({
         listing_id: listing.id,
         check_in: checkIn,
@@ -608,16 +583,12 @@ export function CheckoutPage() {
   const ctaLabel = submitting
     ? m.checkout.submitting
     : instant
-      ? m.checkout.confirmPay
+      ? m.checkout.confirmBook
       : m.checkout.requestBook;
 
-  const selectedCard = savedCards.find((c) => c.id === selectedCardId);
   const payWhenSummary =
     payTiming === 'authorize' ? m.checkout.payWhenAuthorizeSummary : m.checkout.payWhenNowSummary;
-  const paymentSummary =
-    payMode === 'saved' && selectedCard
-      ? `${selectedCard.brand} ···· ${selectedCard.last4}`
-      : m.checkout.addPayment;
+  const paymentSummary = m.checkout.paymentDeferredSummary;
   const messageSummary = message.trim()
     ? message.trim().slice(0, 80) + (message.trim().length > 80 ? '…' : '')
     : messageRequired
@@ -644,6 +615,17 @@ export function CheckoutPage() {
   return (
     <div className="container page zw-checkout">
       <h1 className="zw-checkout__title">{pageTitle}</h1>
+
+      {needsEmailVerified ? (
+        <GuestEmailVerifyNotice className="zw-checkout__gate" />
+      ) : null}
+
+      {!hostPayoutsReady ? (
+        <div className="zw-booking-gate-notice zw-checkout__gate" role="status">
+          <p className="error">{hostShabaBlockMsg ?? m.checkout.hostShabaNotRegistered}</p>
+          <p className="muted">{hostShabaBlockHint}</p>
+        </div>
+      ) : null}
 
       <div className="zw-checkout__layout">
         <div className="zw-checkout__main">
@@ -704,94 +686,12 @@ export function CheckoutPage() {
             changeLabel={editLabel}
             onOpen={() => openStep('payment')}
           >
-            <p className="zw-demo-banner">{m.demoPayment.banner}</p>
-
-            {savedCards.length > 0 && (
-              <div className="zw-checkout-pay-list">
-                {savedCards.map((card) => (
-                  <label key={card.id} className="zw-checkout-pay-option">
-                    <input
-                      type="radio"
-                      name="pay-method"
-                      checked={payMode === 'saved' && selectedCardId === card.id}
-                      onChange={() => {
-                        setPayMode('saved');
-                        setSelectedCardId(card.id);
-                      }}
-                    />
-                    <span>
-                      {card.brand} ···· {card.last4}
-                      <span className="muted"> {card.exp}</span>
-                    </span>
-                  </label>
-                ))}
-              </div>
-            )}
-
-            <button
-              type="button"
-              className="zw-checkout-add-pay"
-              onClick={() => setPayMode((p) => (p === 'new' ? (savedCards.length ? 'saved' : 'new') : 'new'))}
-            >
-              {payMode === 'new' ? m.checkout.hideCardForm : m.checkout.addPayment}
-            </button>
-
-            {payMode === 'new' && (
-              <div className="zw-checkout-card-form" aria-label={m.checkout.cardForm}>
-                <label>
-                  <span>{m.checkout.cardNumber}</span>
-                  <input
-                    className="input"
-                    inputMode="numeric"
-                    autoComplete="cc-number"
-                    value={cardNumber}
-                    onChange={(e) => setCardNumber(formatCardInput(e.target.value))}
-                  />
-                </label>
-                <div className="zw-checkout-card-form__row">
-                  <label>
-                    <span>{m.checkout.cardExp}</span>
-                    <input
-                      className="input"
-                      inputMode="numeric"
-                      autoComplete="cc-exp"
-                      placeholder="MM/YY"
-                      value={cardExp}
-                      onChange={(e) => setCardExp(formatExp(e.target.value))}
-                    />
-                  </label>
-                  <label>
-                    <span>{m.checkout.cardCvc}</span>
-                    <input
-                      className="input"
-                      inputMode="numeric"
-                      autoComplete="cc-csc"
-                      value={cardCvc}
-                      onChange={(e) => setCardCvc(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                    />
-                  </label>
-                </div>
-                <label>
-                  <span>{m.checkout.cardName}</span>
-                  <input
-                    className="input"
-                    autoComplete="cc-name"
-                    value={cardName}
-                    onChange={(e) => setCardName(e.target.value)}
-                  />
-                </label>
-                <label className="zw-checkout-check">
-                  <input
-                    type="checkbox"
-                    checked={saveNewCard}
-                    onChange={(e) => setSaveNewCard(e.target.checked)}
-                  />
-                  <span>{m.checkout.saveCard}</span>
-                </label>
-              </div>
-            )}
-
-            {!instant && <p className="muted zw-checkout-auth-note">{m.checkout.authorizeNote}</p>}
+            <div className="zw-checkout-deferred-pay" role="status">
+              <p>
+                <strong>{m.checkout.paymentDeferredLead}</strong>
+              </p>
+              <p className="muted">{m.checkout.paymentDeferredDetail}</p>
+            </div>
 
             <button type="button" className="btn btn-primary" onClick={continueFromPayment}>
               {m.checkout.continue}
@@ -864,16 +764,34 @@ export function CheckoutPage() {
                         className="input"
                         type="tel"
                         value={phone}
+                        disabled={otpSent}
                         onChange={(e) => setPhone(e.target.value)}
                       />
                     </label>
+                    {otpSent && (
+                      <>
+                        <p className="muted">{m.checkout.otpSentHint}</p>
+                        <label>
+                          <span>{m.checkout.otpLabel}</span>
+                          <input
+                            className="input"
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={6}
+                            autoComplete="one-time-code"
+                            value={otpCode}
+                            onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          />
+                        </label>
+                      </>
+                    )}
                     <button
                       type="button"
                       className="btn btn-outline btn-sm"
                       disabled={verifying}
                       onClick={() => void verifyPhone()}
                     >
-                      {m.checkout.confirmPhone}
+                      {otpSent ? m.checkout.verifyOtp : m.checkout.sendOtpCode}
                     </button>
                   </div>
                 )}
@@ -895,14 +813,12 @@ export function CheckoutPage() {
             <button
               type="button"
               className="btn btn-primary btn-block btn-reserve zw-checkout-confirm-btn"
-              disabled={submitting || !checkIn || !checkOut}
+              disabled={submitting || !checkIn || !checkOut || !hostPayoutsReady || needsEmailVerified}
               onClick={() => void onConfirm()}
             >
               {ctaLabel}
             </button>
-            <p className="muted zw-checkout-summary__note">
-              {instant ? m.checkout.chargedNote : m.checkout.authorizeSidebarNote}
-            </p>
+            <p className="muted zw-checkout-summary__note">{m.checkout.reviewPayNote}</p>
           </CheckoutStep>
 
           {error && <p className="error">{error}</p>}

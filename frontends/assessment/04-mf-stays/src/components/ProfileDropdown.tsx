@@ -339,7 +339,8 @@ export function ProfileDropdown() {
                 role="menuitem"
                 onClick={() => {
                   close();
-                  void setViewMode('guest').then(() => navigate('/'));
+                  navigate('/');
+                  void setViewMode('guest');
                 }}
               >
                 <span className="profile-dropdown__item-icon" aria-hidden>
@@ -358,7 +359,8 @@ export function ProfileDropdown() {
                 role="menuitem"
                 onClick={() => {
                   close();
-                  void setViewMode('host').then(() => navigate('/host/today'));
+                  navigate('/host/today');
+                  void setViewMode('host');
                 }}
               >
                 <span className="profile-dropdown__item-icon" aria-hidden>

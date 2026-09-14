@@ -257,14 +257,9 @@ export function ProfileEditPage() {
         <h1 className="zw-prof-edit__title">{m.profile.myProfile}</h1>
         <p className="zw-prof-edit__sub">
           {m.profile.myProfileSub}{' '}
-          <a
-            className="zw-prof-edit__learn"
-            href="https://www.airbnb.com/help/article/1237"
-            target="_blank"
-            rel="noreferrer"
-          >
+          <Link className="zw-prof-edit__learn" to="/help">
             {m.profile.learnMore}
-          </a>
+          </Link>
         </p>
       </header>
 

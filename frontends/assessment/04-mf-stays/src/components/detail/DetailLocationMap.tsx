@@ -3,6 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { IconMaximize2, IconMinus, IconPlus, IconSearch } from '../../design-system/icons';
 import { useI18n } from '../../i18n/LocaleContext';
+import { applyLeafletTileGapFix, bindMapRepaintOnPageScroll } from '../../utils/leafletTileFix';
 
 type Props = {
   latitude: number;
@@ -115,6 +116,9 @@ export function DetailLocationMap({ latitude, longitude, className, variant = 'a
     }
     mapRef.current = map;
 
+    applyLeafletTileGapFix();
+    const unbindScroll = bindMapRepaintOnPageScroll(map);
+
     const ro =
       typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(() => {
@@ -125,6 +129,7 @@ export function DetailLocationMap({ latitude, longitude, className, variant = 'a
     requestAnimationFrame(() => map.invalidateSize({ animate: false }));
 
     return () => {
+      unbindScroll();
       ro?.disconnect();
       map.remove();
       mapRef.current = null;

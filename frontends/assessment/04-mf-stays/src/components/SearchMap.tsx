@@ -1,9 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { Listing } from '../api/client';
 import { useCurrency } from '../context/CurrencyContext';
 import { useI18n } from '../i18n/LocaleContext';
+import { bindClickToScrollZoom } from '../utils/leafletClickToZoom';
+import { applyLeafletTileGapFix, bindMapRepaintOnPageScroll } from '../utils/leafletTileFix';
 
 export type MapBounds = {
   sw_lat: string;
@@ -65,11 +67,13 @@ function pinHtml(priceLabel: string, showUnit: boolean) {
 }
 
 function makePinIcon(priceLabel: string, showUnit: boolean) {
+  const unitExtra = showUnit ? 34 : 0;
+  const width = Math.min(220, Math.max(72, Math.ceil(priceLabel.length * 8.2) + unitExtra + 28));
   return L.divIcon({
     className: 'zw-map-pin',
     html: pinHtml(priceLabel, showUnit),
-    iconSize: [110, 42],
-    iconAnchor: [55, 21],
+    iconSize: [width, 42],
+    iconAnchor: [width / 2, 21],
   });
 }
 
@@ -151,6 +155,7 @@ export function SearchMap({
   const currencyRef = useRef(currency);
   const fitPendingRef = useRef(fitToListings);
   const boundsTimerRef = useRef<number | null>(null);
+  const [wheelZoomActive, setWheelZoomActive] = useState(false);
   const searchAsMoveRef = useRef(searchAsMove);
   const lastFitSigRef = useRef('');
 
@@ -169,7 +174,9 @@ export function SearchMap({
       const active = id === selectedIdRef.current;
       const hovered = id === hoveredIdRef.current;
       applyPinState(marker, active, hovered);
-      marker.setZIndexOffset(active ? 900 : hovered ? 700 : 0);
+      // Leaflet auto z-index is latitude-based (~hundreds); offsets must clear that stack.
+      // Do not set CSS z-index on .zw-map-pin — !important values fight these offsets.
+      marker.setZIndexOffset(active ? 2000 : hovered ? 1500 : 0);
     }
   };
 
@@ -200,7 +207,7 @@ export function SearchMap({
       marker.addTo(layer);
       markersByIdRef.current.set(l.id, marker);
       applyPinState(marker, active, hovered);
-      marker.setZIndexOffset(active ? 900 : hovered ? 700 : 0);
+      marker.setZIndexOffset(active ? 2000 : hovered ? 1500 : 0);
     }
   };
 
@@ -208,18 +215,25 @@ export function SearchMap({
     if (!mapRef.current || mapInstance.current) return;
     const map = L.map(mapRef.current, {
       zoomControl: true,
-      scrollWheelZoom: true,
+      scrollWheelZoom: false,
       zoomAnimation: true,
       fadeAnimation: true,
       markerZoomAnimation: true,
     }).setView(DEFAULT_CENTER, 5);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      subdomains: 'abc',
       maxZoom: 18,
     }).addTo(map);
     layerRef.current = L.layerGroup().addTo(map);
     mapInstance.current = map;
+
+    const wrap = mapRef.current.parentElement;
+    applyLeafletTileGapFix();
+    const zoomBind = wrap
+      ? bindClickToScrollZoom(map, wrap, { onChange: setWheelZoomActive })
+      : null;
+    const unbindScroll = bindMapRepaintOnPageScroll(map);
 
     const emitBounds = () => {
       if (boundsTimerRef.current) window.clearTimeout(boundsTimerRef.current);
@@ -249,6 +263,8 @@ export function SearchMap({
 
     return () => {
       if (boundsTimerRef.current) window.clearTimeout(boundsTimerRef.current);
+      zoomBind?.destroy();
+      unbindScroll();
       ro?.disconnect();
       map.remove();
       mapInstance.current = null;
@@ -291,8 +307,13 @@ export function SearchMap({
   searchAsMoveRef.current = searchAsMove;
 
   return (
-    <div className={`zw-search-map-wrap ${className}`.trim()}>
+    <div className={`zw-search-map-wrap${wheelZoomActive ? ' is-wheel-active' : ''} ${className}`.trim()}>
       <div ref={mapRef} className="zw-search-map" role="application" aria-label={m.search.mapLabel} />
+      {!wheelZoomActive && (
+        <div className="zw-map-zoom-hint" aria-hidden="true">
+          برای زوم کلیک کنید
+        </div>
+      )}
       <div className="zw-search-map__controls">
         <label className="zw-search-map__toggle">
           <input

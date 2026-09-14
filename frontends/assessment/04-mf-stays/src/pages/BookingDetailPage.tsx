@@ -1,5 +1,6 @@
 import {
   bookingStatusLabel,
+  bookingStatusTone,
   canLeaveReview,
   isCancellableStatus,
   isPendingHostDecision,
@@ -19,6 +20,7 @@ import { CancelReservationModal } from '../components/CancelReservationModal';
 import { ListingPhoto } from '../components/ListingPhoto';
 import { ListingReviewsSection } from '../components/detail/ListingReviewsSection';
 import { staysApi, type Booking, type BookingProcess, type Review } from '../api/client';
+import { STAYS_NOTIFICATIONS_CHANGED } from '../constants/events';
 import { useAuth } from '../context/AuthContext';
 import { useCurrency } from '../context/CurrencyContext';
 import { IconChevronLeft } from '../design-system/icons';
@@ -30,6 +32,8 @@ import { useEffect, useState } from 'react';
 type Props = {
   mode: 'host' | 'guest';
 };
+
+type DeclineReason = 'dates_unavailable' | 'not_a_good_fit' | 'other';
 
 function paymentStatusLabel(status: string, m: ReturnType<typeof useI18n>['m']): string {
   if (status === 'waiting_for_payment') return m.bookingDetail.awaitingPayment;
@@ -70,18 +74,27 @@ function BookingDetailInner({ mode }: Props) {
   const [cancelling, setCancelling] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
+  const [acting, setActing] = useState(false);
+  const [declining, setDeclining] = useState(false);
+  const [declineReason, setDeclineReason] = useState<DeclineReason | ''>('');
 
-  const reload = () => {
+  const reload = (opts?: { soft?: boolean }) => {
     if (!user || !bookingId) return;
-    setLoading(true);
-    setError(null);
+    if (!opts?.soft) {
+      setLoading(true);
+      setError(null);
+    }
     Promise.all([staysApi.getBooking(bookingId), staysApi.bookingProcess(bookingId)])
       .then(([bRes, pRes]) => {
         setBooking(bRes.data);
         setProcess(pRes.data);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => setLoading(false));
+      .catch((e) => {
+        if (!opts?.soft) setError(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => {
+        if (!opts?.soft) setLoading(false);
+      });
   };
 
   useEffect(() => {
@@ -147,6 +160,45 @@ function BookingDetailInner({ mode }: Props) {
     setCancelOpen(true);
   }
 
+  async function hostDecide(action: 'approve' | 'reject') {
+    if (!booking) return;
+    setActing(true);
+    setError(null);
+    try {
+      const res = await staysApi.respondToBooking(
+        booking.id,
+        action === 'approve' ? 'accept' : 'reject',
+        action === 'reject' ? { reason: declineReason as DeclineReason } : undefined,
+      );
+      const updated = res.data;
+      window.dispatchEvent(new Event(STAYS_NOTIFICATIONS_CHANGED));
+      setDeclining(false);
+      setDeclineReason('');
+      if (action === 'approve') {
+        showToast(m.reservations.approveOk, 'success');
+      } else {
+        showToast(m.reservations.rejectOk, 'success');
+      }
+      // Trip-change accept may return the original booking id.
+      if (Number(updated.id) !== booking.id) {
+        nav(`/host/bookings/${updated.id}`, { replace: true });
+        return;
+      }
+      setBooking((prev) => (prev ? { ...prev, ...updated, status: updated.status } : updated));
+      void staysApi
+        .bookingProcess(updated.id)
+        .then((r) => setProcess(r.data))
+        .catch(() => {});
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : m.bookingDetail.decideFailed;
+      setError(msg);
+      showToast(msg, 'error');
+      reload({ soft: true });
+    } finally {
+      setActing(false);
+    }
+  }
+
   if (!user) {
     return (
       <div className="container page">
@@ -155,10 +207,13 @@ function BookingDetailInner({ mode }: Props) {
     );
   }
 
-  const backTo = isHostView ? '/host/listings' : '/trips';
+  const backTo = isHostView ? '/host/reservations' : '/trips';
   const backLabel = isHostView ? m.bookingDetail.backHost : m.bookingDetail.backGuest;
   const processSteps = localizeBookingProcessSteps(process);
   const terminal = booking ? isTerminalBookingStatus(booking.status) : false;
+  const hostPending =
+    isHostView && booking != null && isPendingHostDecision(booking.status);
+  const statusTone = booking ? bookingStatusTone(booking.status) : 'neutral';
   const reviewable =
     booking != null &&
     canLeaveReview(booking.status, booking.booking_kind ?? booking.offering_type, booking.check_out);
@@ -189,10 +244,17 @@ function BookingDetailInner({ mode }: Props) {
         </span>
         {backLabel}
       </button>
-      <h1>{m.bookingDetail.title}</h1>
+      <header className="zw-booking-detail__header">
+        <h1>{m.bookingDetail.title}</h1>
+        {booking && !loading && (
+          <span className={`zw-status-chip zw-status-chip--${statusTone}`}>
+            {bookingStatusLabel(booking.status, m.profile.status)}
+          </span>
+        )}
+      </header>
 
       {loading && <LoadingSkeleton rows={5} />}
-      {error && !loading && <ErrorState message={error} onRetry={reload} />}
+      {error && !loading && <ErrorState message={error} onRetry={() => reload()} />}
       {!loading && !error && !booking && <EmptyState title={m.bookingDetail.notFound} />}
 
       {booking && !loading && !error && (
@@ -203,22 +265,95 @@ function BookingDetailInner({ mode }: Props) {
             </p>
           )}
 
+          {hostPending && (
+            <section className="zw-booking-detail__decide" aria-label={m.reservations.requestsTab}>
+              <p className="zw-booking-detail__decide-hint">{m.reservations.pendingLine}</p>
+              {!declining ? (
+                <div className="zw-booking-detail__decide-btns">
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={acting}
+                    aria-busy={acting}
+                    onClick={() => void hostDecide('approve')}
+                  >
+                    {acting ? m.reservations.approving : m.reservations.approve}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    disabled={acting}
+                    onClick={() => {
+                      setDeclining(true);
+                      setDeclineReason('');
+                    }}
+                  >
+                    {m.reservations.reject}
+                  </button>
+                </div>
+              ) : (
+                <div className="zw-booking-detail__decline">
+                  <label className="zw-booking-detail__decline-label" htmlFor="host-decline-reason">
+                    {m.reservations.declineReasonLabel}
+                  </label>
+                  <select
+                    id="host-decline-reason"
+                    className="input"
+                    value={declineReason}
+                    onChange={(e) => setDeclineReason(e.target.value as DeclineReason | '')}
+                    required
+                  >
+                    <option value="">{m.reservations.declineReasonPlaceholder}</option>
+                    <option value="dates_unavailable">{m.reservations.declineDates}</option>
+                    <option value="not_a_good_fit">{m.reservations.declineFit}</option>
+                    <option value="other">{m.reservations.declineOther}</option>
+                  </select>
+                  <div className="zw-booking-detail__decide-btns">
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      disabled={acting}
+                      onClick={() => {
+                        setDeclining(false);
+                        setDeclineReason('');
+                      }}
+                    >
+                      {m.reservations.declineCancel}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={acting || !declineReason}
+                      onClick={() => void hostDecide('reject')}
+                    >
+                      {acting ? '…' : m.reservations.declineConfirm}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
           {/* Review first when deep-linked / eligible — users were missing it at the bottom. */}
           {showHostReviewGuest && (
-            <section className="zw-booking-detail__card zw-booking-detail__review" style={{ marginBottom: 16 }}>
+            <section className="zw-booking-detail__card zw-booking-detail__review">
               <h2>{m.reviews.hostReviewTitle}</h2>
-              <HostReviewGuestForm bookingId={booking.id} onDone={reload} autoFocus={focusReview} />
+              <HostReviewGuestForm
+                bookingId={booking.id}
+                onDone={() => reload({ soft: true })}
+                autoFocus={focusReview}
+              />
             </section>
           )}
 
           {showReview && (
-            <section
-              className="zw-booking-detail__card zw-booking-detail__review"
-              style={{ marginBottom: 16 }}
-              id="guest-review"
-            >
+            <section className="zw-booking-detail__card zw-booking-detail__review" id="guest-review">
               <h2>{m.trips.reviewSubmit}</h2>
-              <GuestReviewForm bookingId={booking.id} onDone={reload} autoFocus={focusReview} />
+              <GuestReviewForm
+                bookingId={booking.id}
+                onDone={() => reload({ soft: true })}
+                autoFocus={focusReview}
+              />
             </section>
           )}
 
@@ -227,22 +362,22 @@ function BookingDetailInner({ mode }: Props) {
           <div className="zw-booking-detail__grid">
             <section className="zw-booking-detail__card">
               <h2>{m.bookingDetail.listing}</h2>
-              <p>
-                <Link to={`/listing/${booking.listing_id}`}>{booking.listing_title}</Link>
-                {booking.city ? ` · ${booking.city}` : ''}
-              </p>
-              <p className="muted" style={{ marginTop: 8, marginBottom: 0 }}>
-                {isHostView ? m.bookingDetail.guestInfo : m.bookingDetail.hostInfo}:{' '}
-                <strong>{isHostView ? booking.guest_name : booking.host_name}</strong>
-              </p>
-              {isHostView && booking.guest_email && (
-                <p className="muted" style={{ marginTop: 6 }}>
-                  {booking.guest_email}
-                </p>
-              )}
-              {booking.photos?.[0] && (
-                <ListingPhoto src={booking.photos[0]} alt="" className="zw-booking-detail__photo" />
-              )}
+              <div className="zw-booking-detail__listing-row">
+                <ListingPhoto src={booking.photos?.[0]} alt="" className="zw-booking-detail__thumb" />
+                <div className="zw-booking-detail__listing-meta">
+                  <p className="zw-booking-detail__listing-title">
+                    <Link to={`/listing/${booking.listing_id}`}>{booking.listing_title}</Link>
+                  </p>
+                  {booking.city ? <p className="muted">{booking.city}</p> : null}
+                  <p className="muted zw-booking-detail__person">
+                    {isHostView ? m.bookingDetail.guestInfo : m.bookingDetail.hostInfo}:{' '}
+                    <strong>{isHostView ? booking.guest_name : booking.host_name}</strong>
+                  </p>
+                  {isHostView && booking.guest_email && (
+                    <p className="muted zw-booking-detail__email">{booking.guest_email}</p>
+                  )}
+                </div>
+              </div>
             </section>
 
             <section className="zw-booking-detail__card">
@@ -256,7 +391,7 @@ function BookingDetailInner({ mode }: Props) {
               <p className="muted">
                 {m.bookingDetail.total}: {formatPrice(Number(booking.total_price))}
               </p>
-              {process?.approval_deadline && (
+              {process?.approval_deadline && hostPending && (
                 <p className="muted">
                   {m.bookingDetail.approvalDeadline}: {formatJalaliDateTime(process.approval_deadline)}
                 </p>
@@ -266,11 +401,11 @@ function BookingDetailInner({ mode }: Props) {
                   {m.bookingDetail.paymentDeadline}: {formatJalaliDateTime(process.payment_deadline)}
                 </p>
               )}
-              <p style={{ marginTop: 12 }}>
+              <p className="zw-booking-detail__dates">
                 {m.bookingDetail.dates}: {formatJalaliShort(booking.check_in)} →{' '}
                 {formatJalaliShort(booking.check_out)}
               </p>
-              <p className="muted" style={{ marginTop: 6 }}>
+              <p className="muted">
                 {booking.guests.toLocaleString('fa-IR')} {m.detail.guests} ·{' '}
                 {booking.nights.toLocaleString('fa-IR')} {m.bookingDetail.nights}
               </p>
@@ -280,7 +415,7 @@ function BookingDetailInner({ mode }: Props) {
           {processSteps.length > 0 && (
             <section className="zw-booking-detail__timeline">
               <h2>{m.bookingDetail.timeline}</h2>
-              <ProcessTracker steps={processSteps} />
+              <ProcessTracker steps={processSteps} compact />
             </section>
           )}
 
@@ -334,7 +469,7 @@ function BookingDetailInner({ mode }: Props) {
                 booking={booking}
                 onSubmitted={() => {
                   showToast(m.tripChange.submitted, 'success');
-                  reload();
+                  reload({ soft: true });
                 }}
               />
             )}
@@ -360,7 +495,7 @@ function BookingDetailInner({ mode }: Props) {
               onCancelled={() => {
                 showToast(m.bookingDetail.cancelled, 'success');
                 setCancelling(false);
-                reload();
+                reload({ soft: true });
               }}
             />
           )}
@@ -382,11 +517,10 @@ function BookingDetailInner({ mode }: Props) {
           )}
 
           {showListingReviews && (
-            <div className="zw-booking-detail__listing-reviews" style={{ marginTop: 28 }}>
+            <div className="zw-booking-detail__listing-reviews">
               <ListingReviewsSection reviews={listingReviews} avgRating={listingAvgRating} />
             </div>
           )}
-
         </>
       )}
     </div>

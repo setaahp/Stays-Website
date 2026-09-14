@@ -1,3 +1,5 @@
+import { isOfferingGuestBookable } from '../config/launchScope';
+
 /** Guest may pay only in WaitingForPayment (after host approval / instant book hold). */
 
 const AWAITING_HOST = new Set([
@@ -26,6 +28,7 @@ export function canGuestPayBooking(b: {
   paid_at?: string | null;
 }): boolean {
   const kind = b.booking_kind ?? b.offering_type ?? 'home';
+  if (!isOfferingGuestBookable(kind)) return false;
   if (kind === 'experience') return false;
   if (b.paid_at) return false;
   const s = b.status.toLowerCase();

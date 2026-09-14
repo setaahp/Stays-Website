@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { staysApi, type HostPayout } from '../api/client';
+import { Link } from 'react-router-dom';
+import { staysApi, type HostPayout, type HostPayoutProfile } from '../api/client';
 import { RequireHost } from '../components/RequireHost';
 import { EmptyState, LoadingSkeleton } from '../components/PageState';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/LocaleContext';
+import { maskIranSheba } from '../lib/iranSheba';
 import { formatJalaliShort } from '../utils/jalaali';
 
 function formatToman(n: number): string {
@@ -22,8 +24,8 @@ function monthLabel(key: string, locale: string): string {
 function payoutStatusTone(status: string): string {
   const s = status.toLowerCase();
   if (s === 'paid' || s === 'succeeded') return 'ok';
-  if (s === 'pending' || s === 'scheduled') return 'pending';
-  if (s === 'failed' || s === 'canceled' || s === 'cancelled') return 'bad';
+  if (s === 'pending' || s === 'scheduled' || s === 'processing') return 'pending';
+  if (s === 'failed' || s === 'canceled' || s === 'cancelled' || s === 'rejected') return 'bad';
   return 'neutral';
 }
 
@@ -32,26 +34,42 @@ function payoutStatusLabel(status: string, m: ReturnType<typeof useI18n>['m']): 
   if (s === 'paid' || s === 'succeeded') return m.earnings.statusPaid;
   if (s === 'pending') return m.earnings.statusPending;
   if (s === 'scheduled') return m.earnings.statusScheduled;
-  if (s === 'failed') return m.earnings.statusFailed;
+  if (s === 'processing') return m.earnings.statusProcessing;
+  if (s === 'failed' || s === 'rejected') return m.earnings.statusFailed;
   return status;
+}
+
+function shabaStatusLabel(
+  status: HostPayoutProfile['shaba_verification_status'],
+  m: ReturnType<typeof useI18n>['m'],
+): string {
+  switch (status) {
+    case 'verified':
+      return m.settings.shabaStatusVerified;
+    case 'pending':
+      return m.settings.shabaStatusPending;
+    case 'rejected':
+      return m.settings.shabaStatusRejected;
+    default:
+      return m.settings.shabaStatusNotSubmitted;
+  }
 }
 
 function EarningsInner() {
   const { user } = useAuth();
   const { m, locale } = useI18n();
   const [payouts, setPayouts] = useState<HostPayout[]>([]);
+  const [profile, setProfile] = useState<HostPayoutProfile | null>(null);
   const [summary, setSummary] = useState({
     this_month_net: 0,
     this_month_count: 0,
     paid_total: 0,
     pending_total: 0,
+    unsettled_total: 0,
     payout_count: 0,
   });
   const [chartRaw, setChartRaw] = useState<Array<{ month: string; amount: number }>>([]);
-  const [stripeStatus, setStripeStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [onboarding, setOnboarding] = useState(false);
-  const [onboardError, setOnboardError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     if (!user) return;
@@ -60,21 +78,22 @@ function EarningsInner() {
       .hostPayouts()
       .then((r) => {
         setPayouts(r.data.payouts);
+        setProfile(r.data.payout_profile);
         setSummary(r.data.summary);
         setChartRaw(r.data.chart);
-        setStripeStatus(r.data.stripe?.onboarding_status ?? null);
       })
       .catch(() => {
         setPayouts([]);
+        setProfile(null);
         setSummary({
           this_month_net: 0,
           this_month_count: 0,
           paid_total: 0,
           pending_total: 0,
+          unsettled_total: 0,
           payout_count: 0,
         });
         setChartRaw([]);
-        setStripeStatus(null);
       })
       .finally(() => setLoading(false));
   }, [user]);
@@ -95,24 +114,9 @@ function EarningsInner() {
     }));
   }, [chartRaw, locale]);
 
-  const hasData = summary.payout_count > 0 || payouts.length > 0;
-  const stripeActive = (stripeStatus || '').toLowerCase() === 'active';
-  const stripePending = Boolean(stripeStatus) && !stripeActive;
-
-  const startOnboard = async () => {
-    setOnboardError(null);
-    setOnboarding(true);
-    try {
-      const res = await staysApi.hostStripeOnboard();
-      const url = res.data.url;
-      if (!url) throw new Error(m.earnings.connectError);
-      window.location.assign(url);
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : m.earnings.connectError;
-      setOnboardError(msg || m.earnings.connectError);
-      setOnboarding(false);
-    }
-  };
+  const maskedSheba = maskIranSheba(profile?.shaba_number);
+  const hasLedger = summary.payout_count > 0 || payouts.length > 0;
+  const hasUnsettled = summary.unsettled_total > 0;
 
   return (
     <div className="container page zw-earnings-page">
@@ -125,45 +129,49 @@ function EarningsInner() {
 
       {loading && <LoadingSkeleton rows={5} />}
 
-      {!loading && !stripeActive && (
-        <section className="zw-earnings-page__connect" aria-label={m.earnings.connectTitle}>
-          <div className="zw-earnings-page__connect-copy">
-            <h2>{m.earnings.connectTitle}</h2>
-            <p>{stripePending ? m.earnings.connectPending : m.earnings.connectBody}</p>
-            {onboardError && <p className="error">{onboardError}</p>}
+      {!loading && profile ? (
+        <section className="zw-earnings-page__payout-profile" aria-label={m.earnings.payoutProfileTitle}>
+          <div className="zw-earnings-page__payout-profile-head">
+            <h2>{m.earnings.payoutProfileTitle}</h2>
+            <Link to="/account-settings/payments" className="btn btn-outline btn-sm">
+              {m.earnings.editPayoutProfile}
+            </Link>
           </div>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={onboarding}
-            onClick={() => void startOnboard()}
-          >
-            {onboarding
-              ? m.earnings.connectLoading
-              : stripePending
-                ? m.earnings.connectContinue
-                : m.earnings.connectCta}
-          </button>
+          <dl className="zw-earnings-page__payout-dl">
+            <div>
+              <dt>{m.earnings.colSheba}</dt>
+              <dd dir="ltr">{maskedSheba ?? m.settings.notProvided}</dd>
+            </div>
+            <div>
+              <dt>{m.settings.shabaOwnerName}</dt>
+              <dd>{profile.shaba_owner_name?.trim() || m.settings.notProvided}</dd>
+            </div>
+            <div>
+              <dt>{m.earnings.colShabaStatus}</dt>
+              <dd>{shabaStatusLabel(profile.shaba_verification_status, m)}</dd>
+            </div>
+            <div>
+              <dt>{m.earnings.settlementMode}</dt>
+              <dd>{m.earnings.settlementManualWeekly}</dd>
+            </div>
+          </dl>
+          <p className="muted zw-earnings-page__settlement-note">{m.earnings.settlementNote}</p>
         </section>
-      )}
+      ) : null}
 
-      {!loading && stripeActive && (
-        <p className="zw-earnings-page__connect-ok muted">{m.earnings.connectActive}</p>
-      )}
-
-      {!loading && !hasData && (
+      {!loading && !hasLedger && !hasUnsettled ? (
         <EmptyState title={m.earnings.empty} message={m.earnings.emptyHint} />
-      )}
+      ) : null}
 
-      {!loading && hasData && (
+      {!loading && (hasLedger || hasUnsettled) && (
         <>
           <section className="zw-earnings-page__spotlight" aria-label={m.earnings.net}>
             <div className="zw-earnings-page__spotlight-copy">
-              <span className="zw-earnings-page__spotlight-label">{m.earnings.net}</span>
+              <span className="zw-earnings-page__spotlight-label">{m.earnings.unsettledTotal}</span>
               <strong className="zw-earnings-page__spotlight-value">
-                {formatToman(summary.this_month_net)}
+                {formatToman(summary.unsettled_total)}
               </strong>
-              <p className="zw-earnings-page__spotlight-hint">{m.earnings.netHint}</p>
+              <p className="zw-earnings-page__spotlight-hint">{m.earnings.unsettledHint}</p>
             </div>
             <div className="zw-earnings-page__spotlight-meta">
               <div>
@@ -183,8 +191,8 @@ function EarningsInner() {
               <strong>{formatToman(summary.this_month_net)}</strong>
             </article>
             <article className="zw-earnings-page__stat">
-              <span className="zw-earnings-page__stat-label">{m.earnings.payoutCount}</span>
-              <strong>{summary.this_month_count.toLocaleString('fa-IR')}</strong>
+              <span className="zw-earnings-page__stat-label">{m.earnings.unsettledTotal}</span>
+              <strong>{formatToman(summary.unsettled_total)}</strong>
             </article>
             <article className="zw-earnings-page__stat">
               <span className="zw-earnings-page__stat-label">{m.earnings.paidTotal}</span>
@@ -196,75 +204,79 @@ function EarningsInner() {
             </article>
           </section>
 
-          <section className="zw-earnings-page__panel">
-            <div className="zw-earnings-page__panel-head">
-              <div>
-                <h2>{m.earnings.chartTitle}</h2>
-                <p className="muted">{m.earnings.chartHint}</p>
-              </div>
-            </div>
-            <div className="zw-earnings-chart__bars" role="img" aria-label={m.earnings.chartTitle}>
-              {chart.map((bar) => (
-                <div
-                  key={bar.key}
-                  className={`zw-earnings-chart__col${bar.isCurrent ? ' is-current' : ''}`}
-                >
-                  <div className="zw-earnings-chart__track">
-                    <div
-                      className="zw-earnings-chart__fill"
-                      style={{ height: `${bar.pct}%` }}
-                      title={formatToman(bar.amount)}
-                    />
+          {hasLedger ? (
+            <>
+              <section className="zw-earnings-page__panel">
+                <div className="zw-earnings-page__panel-head">
+                  <div>
+                    <h2>{m.earnings.chartTitle}</h2>
+                    <p className="muted">{m.earnings.chartHint}</p>
                   </div>
-                  <span className="zw-earnings-chart__label">{bar.label}</span>
-                  <span className="zw-earnings-chart__value">
-                    {bar.amount > 0 ? bar.amount.toLocaleString('fa-IR') : '—'}
-                  </span>
                 </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="zw-earnings-page__panel">
-            <div className="zw-earnings-page__panel-head">
-              <div>
-                <h2>{m.earnings.tableTitle}</h2>
-                <p className="muted">{m.earnings.tableHint}</p>
-              </div>
-            </div>
-            <div className="zw-earnings-table-wrap">
-              <table className="zw-earnings-table">
-                <thead>
-                  <tr>
-                    <th>{m.earnings.colAmount}</th>
-                    <th>{m.earnings.colStatus}</th>
-                    <th>{m.earnings.colScheduled}</th>
-                    <th>{m.earnings.colPaidAt}</th>
-                    <th>{m.earnings.colTransfer}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {payouts.map((p) => (
-                    <tr key={p.id}>
-                      <td>{formatToman(p.amount)}</td>
-                      <td>
-                        <span className={`zw-earnings-status zw-earnings-status--${payoutStatusTone(p.status)}`}>
-                          {payoutStatusLabel(p.status, m)}
-                        </span>
-                      </td>
-                      <td>{p.scheduled_for ? formatJalaliShort(p.scheduled_for) : '—'}</td>
-                      <td>{p.paid_at ? formatJalaliShort(p.paid_at) : '—'}</td>
-                      <td className="zw-earnings-table__mono" title={p.stripe_transfer_id ?? undefined}>
-                        {p.stripe_transfer_id
-                          ? `${p.stripe_transfer_id.slice(0, 18)}${p.stripe_transfer_id.length > 18 ? '…' : ''}`
-                          : '—'}
-                      </td>
-                    </tr>
+                <div className="zw-earnings-chart__bars" role="img" aria-label={m.earnings.chartTitle}>
+                  {chart.map((bar) => (
+                    <div
+                      key={bar.key}
+                      className={`zw-earnings-chart__col${bar.isCurrent ? ' is-current' : ''}`}
+                    >
+                      <div className="zw-earnings-chart__track">
+                        <div
+                          className="zw-earnings-chart__fill"
+                          style={{ height: `${bar.pct}%` }}
+                          title={formatToman(bar.amount)}
+                        />
+                      </div>
+                      <span className="zw-earnings-chart__label">{bar.label}</span>
+                      <span className="zw-earnings-chart__value">
+                        {bar.amount > 0 ? bar.amount.toLocaleString('fa-IR') : '—'}
+                      </span>
+                    </div>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+                </div>
+              </section>
+
+              <section className="zw-earnings-page__panel">
+                <div className="zw-earnings-page__panel-head">
+                  <div>
+                    <h2>{m.earnings.tableTitle}</h2>
+                    <p className="muted">{m.earnings.tableHint}</p>
+                  </div>
+                </div>
+                <div className="zw-earnings-table-wrap">
+                  <table className="zw-earnings-table">
+                    <thead>
+                      <tr>
+                        <th>{m.earnings.colAmount}</th>
+                        <th>{m.earnings.colStatus}</th>
+                        <th>{m.earnings.colScheduled}</th>
+                        <th>{m.earnings.colPaidAt}</th>
+                        <th>{m.earnings.colTracking}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {payouts.map((p) => (
+                        <tr key={p.id}>
+                          <td>{formatToman(p.amount)}</td>
+                          <td>
+                            <span
+                              className={`zw-earnings-status zw-earnings-status--${payoutStatusTone(p.status)}`}
+                            >
+                              {payoutStatusLabel(p.status, m)}
+                            </span>
+                          </td>
+                          <td>{p.scheduled_for ? formatJalaliShort(p.scheduled_for) : '—'}</td>
+                          <td>{p.paid_at ? formatJalaliShort(p.paid_at) : '—'}</td>
+                          <td className="zw-earnings-table__mono" dir="ltr">
+                            {p.bank_tracking_code || '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </>
+          ) : null}
         </>
       )}
     </div>

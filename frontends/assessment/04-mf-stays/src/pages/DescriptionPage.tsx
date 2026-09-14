@@ -1,6 +1,7 @@
-import { useSaveAndExit } from '../components/becomeHost';
+import { useSaveAndExit, WizardFooterBar } from '../components/becomeHost';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { WizardBrandLink } from '../components/becomeHost/WizardBrandLink';
 import {
   Frame,
   Gem,
@@ -164,14 +165,7 @@ export function DescriptionPage() {
       }}
     >
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '24px 40px', flexShrink: 0 }}>
-        <a href="/" aria-label="صفحه اصلی">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
-            <path
-              d="M16 1C9.925 1 5 5.925 5 12c0 3.516 1.613 6.664 4.15 8.78L16 31l6.85-10.22C25.387 18.664 27 15.516 27 12c0-6.075-4.925-11-11-11zm0 15.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"
-              fill="#FF385C"
-            />
-          </svg>
-        </a>
+        <WizardBrandLink size={32} />
         <div style={{ display: 'flex', gap: 12 }}>
           <button type="button" className="de-pill-btn">
             سوالی دارید؟
@@ -246,75 +240,42 @@ export function DescriptionPage() {
         )}
       </main>
 
-      <footer style={{ position: 'fixed', bottom: 0, left: 0, right: 0, backgroundColor: '#FFFFFF' }}>
-        <div style={{ display: 'flex', gap: 3, height: 4 }}>
-          <div style={{ flex: 1, backgroundColor: '#222222' }} />
-          <div style={{ flex: 1, backgroundColor: '#222222' }} />
-          <div style={{ flex: 1, backgroundColor: '#DDDDDD' }} />
-        </div>
-        <div style={{ padding: '20px 40px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
+      <WizardFooterBar sidebarWidth={0} progress={{ filled: 2, total: 3 }}>
+        <button type="button" className="wfb-back" onClick={handleBack}>
+          بازگشت
+        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              borderRadius: 9999,
+              border: '1px solid #DDDDDD',
+              padding: '4px 12px',
+              fontSize: 13,
+              color: '#717171',
+              backgroundColor: '#F7F7F7',
+            }}
+            aria-hidden
+          >
+            {connected ? 'متصل' : 'قطع شده'}
+          </span>
           <button
             type="button"
-            onClick={handleBack}
-            style={{
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-              fontSize: 15,
-              fontWeight: 600,
-              color: '#222222',
-              textDecoration: 'underline',
-              fontFamily: 'inherit',
-              padding: 0,
+            className={`wfb-next${!nextDisabled ? ' wfb-next--on' : ''}`}
+            disabled={nextDisabled}
+            onClick={handleNext}
+            onMouseEnter={e => {
+              if (!nextDisabled) e.currentTarget.style.backgroundColor = '#333333';
+            }}
+            onMouseLeave={e => {
+              if (!nextDisabled) e.currentTarget.style.backgroundColor = '#222222';
             }}
           >
-            بازگشت
+            بعدی
           </button>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                borderRadius: 9999,
-                border: '1px solid #DDDDDD',
-                padding: '4px 12px',
-                fontSize: 13,
-                color: '#717171',
-                backgroundColor: '#F7F7F7',
-              }}
-              aria-hidden
-            >
-              {connected ? 'متصل' : 'قطع شده'}
-            </span>
-            <button
-              type="button"
-              disabled={nextDisabled}
-              onClick={handleNext}
-              style={{
-                backgroundColor: nextDisabled ? '#EBEBEB' : '#222222',
-                color: nextDisabled ? '#B0B0B0' : '#FFFFFF',
-                border: 'none',
-                borderRadius: 12,
-                padding: '14px 32px',
-                fontSize: 16,
-                fontWeight: 600,
-                cursor: nextDisabled ? 'not-allowed' : 'pointer',
-                fontFamily: 'inherit',
-                transition: 'background-color .15s',
-              }}
-              onMouseEnter={e => {
-                if (!nextDisabled) e.currentTarget.style.backgroundColor = '#333333';
-              }}
-              onMouseLeave={e => {
-                if (!nextDisabled) e.currentTarget.style.backgroundColor = '#222222';
-              }}
-            >
-              بعدی
-            </button>
-          </div>
         </div>
-      </footer>
+      </WizardFooterBar>
 
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap');

@@ -6,6 +6,8 @@ import { useI18n } from '../i18n/LocaleContext';
 import { FieldEditModal } from '../components/FieldEditModal';
 import { DetailModal } from '../components/detail/DetailModal';
 import { LanguagesPanel } from '../components/LanguagesPanel';
+import { isDemoChromeEnabled } from '../config/launchScope';
+import { validatePassword } from '../lib/passwordPolicy';
 
 const SETTINGS_KEY = 'sabat_account_settings';
 
@@ -152,6 +154,9 @@ export function PersonalInformationSection() {
   const [activeField, setActiveField] = useState<PersonalField | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [phoneInput, setPhoneInput] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
 
   const modalInitialValues = useMemo((): Record<string, string> => {
     if (!user) return {};
@@ -160,8 +165,6 @@ export function PersonalInformationSection() {
         return { full_name: user.full_name };
       case 'preferred_first_name':
         return { preferred_first_name: user.preferred_first_name ?? '' };
-      case 'phone':
-        return { phone: user.phone ?? '' };
       case 'residential_address':
         return { residential_address: user.residential_address ?? '' };
       case 'mailing_address':
@@ -181,7 +184,17 @@ export function PersonalInformationSection() {
   const closeModal = () => {
     setActiveField(null);
     setError(null);
+    setOtpSent(false);
+    setOtpCode('');
   };
+
+  useEffect(() => {
+    if (activeField === 'phone' && user) {
+      setPhoneInput(user.phone ?? '');
+      setOtpSent(false);
+      setOtpCode('');
+    }
+  }, [activeField, user]);
 
   async function saveProfile(body: Parameters<typeof staysApi.updateProfile>[0]) {
     setBusy(true);
@@ -198,10 +211,51 @@ export function PersonalInformationSection() {
   }
 
   async function startIdentity() {
+    if (!isDemoChromeEnabled()) return;
     setBusy(true);
     setError(null);
     try {
-      await staysApi.verifyAccount({ channel: 'identity' });
+      await staysApi.verifyIdentityDemo();
+      await refresh();
+      closeModal();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendPhoneOtp() {
+    if (!phoneInput.trim()) {
+      setError(m.checkout.phoneRequired);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await staysApi.sendPhoneOtp({ phone: phoneInput.trim() });
+      setOtpSent(true);
+      setOtpCode('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmPhoneOtp() {
+    if (!phoneInput.trim()) {
+      setError(m.checkout.phoneRequired);
+      return;
+    }
+    if (!otpCode.trim()) {
+      setError(m.checkout.otpLabel);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await staysApi.verifyPhoneOtp({ phone: phoneInput.trim(), code: otpCode.trim() });
       await refresh();
       closeModal();
     } catch (e) {
@@ -215,7 +269,7 @@ export function PersonalInformationSection() {
     setBusy(true);
     setError(null);
     try {
-      await staysApi.verifyAccount({ channel: 'email' });
+      await staysApi.resendVerificationEmail();
       await refresh();
       closeModal();
     } catch (e) {
@@ -243,13 +297,6 @@ export function PersonalInformationSection() {
           fields: [{ key: 'preferred_first_name', label: m.settings.preferredFirstName }],
           onSave: (values: Record<string, string>) =>
             saveProfile({ preferred_first_name: values.preferred_first_name.trim() || null }),
-        };
-      case 'phone':
-        return {
-          title: m.settings.phoneNumbers,
-          hint: m.settings.phoneHint,
-          fields: [{ key: 'phone', label: m.profile.phone, type: 'tel' as const, dir: 'ltr' as const }],
-          onSave: (values: Record<string, string>) => saveProfile({ phone: values.phone.trim() }),
         };
       case 'residential_address':
         return {
@@ -310,10 +357,14 @@ export function PersonalInformationSection() {
         />
         <SettingsRow
           label={m.settings.phoneNumbers}
-          value={user.phone}
+          value={
+            user.phone
+              ? `${user.phone}${user.phone_verified ? ` · ${m.profile.phoneVerified}` : ` · ${m.profile.phoneUnverified}`}`
+              : null
+          }
           notProvidedLabel={m.settings.notProvided}
           hint={!user.phone ? m.settings.phoneHint : undefined}
-          actionLabel={user.phone ? m.settings.actionEdit : m.settings.actionAdd}
+          actionLabel={user.phone_verified ? m.settings.actionEdit : m.settings.actionAdd}
           onAction={() => setActiveField('phone')}
         />
         <SettingsRow
@@ -351,7 +402,7 @@ export function PersonalInformationSection() {
           open
           title={modalConfig.title}
           onClose={closeModal}
-          hint={modalConfig.hint}
+          hint={'hint' in modalConfig && typeof modalConfig.hint === 'string' ? modalConfig.hint : undefined}
           fields={modalConfig.fields}
           initialValues={modalInitialValues}
           onSave={modalConfig.onSave}
@@ -379,6 +430,54 @@ export function PersonalInformationSection() {
       </FieldEditModal>
 
       <FieldEditModal
+        open={activeField === 'phone'}
+        title={m.settings.phoneNumbers}
+        onClose={closeModal}
+        initialValues={{}}
+        hideSave
+        error={error}
+      >
+        <p className="muted">{m.checkout.phonePrompt}</p>
+        <label>
+          <span>{m.checkout.phoneLabel}</span>
+          <input
+            className="input"
+            type="tel"
+            dir="ltr"
+            value={phoneInput}
+            disabled={otpSent}
+            onChange={(e) => setPhoneInput(e.target.value)}
+          />
+        </label>
+        {otpSent ? (
+          <>
+            <p className="muted">{m.checkout.otpSentHint}</p>
+            <label>
+              <span>{m.checkout.otpLabel}</span>
+              <input
+                className="input"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                autoComplete="one-time-code"
+                dir="ltr"
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              />
+            </label>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void confirmPhoneOtp()}>
+              {m.checkout.verifyOtp}
+            </button>
+          </>
+        ) : (
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void sendPhoneOtp()}>
+            {m.checkout.sendOtpCode}
+          </button>
+        )}
+        {user.phone_verified ? <p className="muted">{m.profile.phoneVerified}</p> : null}
+      </FieldEditModal>
+
+      <FieldEditModal
         open={activeField === 'identity'}
         title={m.settings.identityVerification}
         onClose={closeModal}
@@ -387,10 +486,13 @@ export function PersonalInformationSection() {
         error={error}
       >
         <p className="muted">{identityValue}</p>
-        {!user.identity_verified ? (
+        {!user.identity_verified && isDemoChromeEnabled() ? (
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void startIdentity()}>
-            {m.settings.actionStart}
+            {m.profile.verifyIdentity}
           </button>
+        ) : null}
+        {!user.identity_verified && !isDemoChromeEnabled() ? (
+          <p className="muted">{m.settings.identityComingSoon}</p>
         ) : null}
       </FieldEditModal>
     </>
@@ -419,6 +521,17 @@ export function LoginSecuritySection() {
     setPasswordBusy(true);
     setPasswordError(null);
     setPasswordMsg(null);
+    const passwordCheck = validatePassword(newPassword, {
+      tooShort: m.settings.passwordTooShort,
+      tooLong: m.settings.passwordTooLong,
+      needsLetter: m.settings.passwordNeedsLetter,
+      needsDigit: m.settings.passwordNeedsDigit,
+    });
+    if (passwordCheck.ok === false) {
+      setPasswordError(passwordCheck.message);
+      setPasswordBusy(false);
+      return;
+    }
     try {
       await staysApi.changePassword({
         current_password: currentPassword,
@@ -457,6 +570,7 @@ export function LoginSecuritySection() {
       <section className="zw-acct-settings-block">
         <h3 className="zw-acct-settings-block__title">{m.settings.passwordTitle}</h3>
         <p className="muted zw-acct-settings-panel__lead">{m.settings.passwordHint}</p>
+        <p className="muted zw-acct-settings-panel__lead">{m.settings.passwordPolicyHint}</p>
         <form className="zw-acct-settings-form" onSubmit={(e) => void updatePassword(e)}>
           <label className="field">
             {m.settings.currentPassword}

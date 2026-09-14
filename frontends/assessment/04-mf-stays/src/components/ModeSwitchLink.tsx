@@ -18,18 +18,18 @@ export function ModeSwitchLink() {
 
   if (loading || !user) return null;
 
-  const switchToTraveling = async () => {
-    await setViewMode('guest');
+  const switchToTraveling = () => {
     nav('/');
+    void setViewMode('guest');
   };
 
-  const switchToHosting = async () => {
+  const switchToHosting = () => {
     if (!user.is_host) {
       setBecomeOpen(true);
       return;
     }
-    await setViewMode('host');
     nav('/host/today');
+    void setViewMode('host');
   };
 
   const label = isHostMode
@@ -47,7 +47,7 @@ export function ModeSwitchLink() {
       <button
         type="button"
         className="zw-header__host-link zw-header__mode-switch"
-        onClick={() => void (isHostMode ? switchToTraveling() : switchToHosting())}
+        onClick={() => (isHostMode ? switchToTraveling() : switchToHosting())}
       >
         {label}
       </button>

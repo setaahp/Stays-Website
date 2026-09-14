@@ -21,6 +21,12 @@ type Props = {
   attribution?: 'search' | 'wishlist' | 'direct';
 };
 
+const CARD_PHOTO_FALLBACK =
+  'https://images.unsplash.com/photo-1502672260266-1c1ef2d936bb?auto=format&fit=crop&w=800&q=80';
+
+/** Stub E2E uploads are often 1×1 px — treat as missing and use the card fallback. */
+const MIN_REAL_PHOTO_PX = 50;
+
 function priceUnit(listing: Listing): string {
   const m = getMessages();
   const offering = listing.offering_type ?? 'home';
@@ -100,12 +106,15 @@ export function ListingCard({
   const photos =
     listing.photos?.length
       ? listing.photos
-      : ['https://images.unsplash.com/photo-1502672260266-1c1ef2d936bb?auto=format&fit=crop&w=800&q=80'];
+      : [CARD_PHOTO_FALLBACK];
   const [photoIndex, setPhotoIndex] = useState(0);
+  const [photoFallback, setPhotoFallback] = useState(false);
   const [wishLocal, setWishLocal] = useState(!!listing.is_wishlisted);
   const [imgLoaded, setImgLoaded] = useState(false);
   const imgRef = useRef<HTMLImageElement>(null);
   const touchStartX = useRef<number | null>(null);
+  const rawPhoto = photos[staticPhoto ? 0 : photoIndex];
+  const displayPhoto = photoFallback ? CARD_PHOTO_FALLBACK : rawPhoto;
   const hasCarousel = !staticPhoto && photos.length > 1;
 
   const reviews = listing.review_count ?? 0;
@@ -121,10 +130,30 @@ export function ListingCard({
   }, [listing.is_wishlisted]);
 
   useEffect(() => {
+    setPhotoFallback(false);
     setImgLoaded(false);
     const el = imgRef.current;
-    if (el?.complete && el.naturalWidth > 0) setImgLoaded(true);
-  }, [photoIndex, listing.id]);
+    if (el?.complete && el.naturalWidth > 0) {
+      if (el.naturalWidth < MIN_REAL_PHOTO_PX || el.naturalHeight < MIN_REAL_PHOTO_PX) {
+        setPhotoFallback(true);
+      } else {
+        setImgLoaded(true);
+      }
+    }
+  }, [photoIndex, listing.id, rawPhoto]);
+
+  const handlePhotoLoad = (e: { currentTarget: HTMLImageElement }) => {
+    const el = e.currentTarget;
+    if (
+      !photoFallback &&
+      displayPhoto !== CARD_PHOTO_FALLBACK &&
+      (el.naturalWidth < MIN_REAL_PHOTO_PX || el.naturalHeight < MIN_REAL_PHOTO_PX)
+    ) {
+      setPhotoFallback(true);
+      return;
+    }
+    setImgLoaded(true);
+  };
 
   const typeLabel = (() => {
     if (offering === 'experience') return m.nav.experiences;
@@ -205,13 +234,13 @@ export function ListingCard({
         >
           <ListingPhoto
             imgRef={imgRef}
-            src={photos[staticPhoto ? 0 : photoIndex]}
+            src={displayPhoto}
             alt=""
             loading="lazy"
             decoding="async"
             className={imgLoaded ? 'is-loaded' : ''}
-            onLoad={() => setImgLoaded(true)}
-            onUnavailable={() => setImgLoaded(true)}
+            onLoad={handlePhotoLoad}
+            onUnavailable={() => setPhotoFallback(true)}
             draggable={false}
           />
 

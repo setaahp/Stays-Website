@@ -744,4 +744,24 @@
   .hac-action__dates {
     grid-template-columns: 1fr;
   }
+
+  /* Fit week grid to viewport — day columns shrink instead of forcing 720px scroll */
+  .hac-week__head,
+  .hac-week__allday,
+  .hac-week__body {
+    min-width: 0;
+  }
+
+  .hac-week__gutter {
+    padding: 8px 4px;
+    font-size: 0.65rem;
+  }
+
+  .hac-week__weekday {
+    font-size: 0.65rem;
+  }
+
+  .hac-week__daynum {
+    font-size: 0.8rem;
+  }
 }

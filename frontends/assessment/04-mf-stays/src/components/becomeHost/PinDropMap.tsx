@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { MapContainer, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import { Home } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
+import { ClickToScrollZoom } from './ClickToScrollZoom';
 
 function MapDragHandler({ onCenterChange }: { onCenterChange: (lat: number, lng: number) => void }) {
   useMapEvents({
@@ -37,6 +38,7 @@ export function PinDropMap({
   height = 450,
 }: PinDropMapProps) {
   const mapRef = useRef<L.Map | null>(null);
+  const [wheelZoomActive, setWheelZoomActive] = useState(false);
 
   const handleZoom = useCallback(
     (delta: number) => {
@@ -46,12 +48,24 @@ export function PinDropMap({
   );
 
   return (
-    <div className={`${classPrefix}-wrap`} style={{ position: 'relative', borderRadius: 16, overflow: 'hidden', height }}>
+    <div
+      className={`${classPrefix}-wrap${wheelZoomActive ? ' is-wheel-active' : ''}`}
+      style={{
+        position: 'relative',
+        borderRadius: 16,
+        // visible — overflow:hidden tears Leaflet tiles into stripes while the page scrolls
+        overflow: 'visible',
+        height,
+        isolation: 'isolate',
+        transform: 'translateZ(0)',
+      }}
+    >
       <MapContainer
         center={center}
         zoom={zoom}
-        style={{ width: '100%', height: '100%' }}
+        style={{ width: '100%', height: '100%', borderRadius: 16, overflow: 'hidden' }}
         zoomControl={false}
+        scrollWheelZoom={false}
         ref={mapRef as React.Ref<L.Map>}
       >
         <TileLayer
@@ -59,8 +73,15 @@ export function PinDropMap({
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         />
         <MapRecenter center={center} zoom={zoom} />
+        <ClickToScrollZoom onActiveChange={setWheelZoomActive} />
         <MapDragHandler onCenterChange={(lat, lng) => onCenterChange([lat, lng])} />
       </MapContainer>
+
+      {!wheelZoomActive && (
+        <div className="zw-map-zoom-hint" aria-hidden="true">
+          برای زوم کلیک کنید
+        </div>
+      )}
 
       <div
         className={`${classPrefix}-pin-overlay`}

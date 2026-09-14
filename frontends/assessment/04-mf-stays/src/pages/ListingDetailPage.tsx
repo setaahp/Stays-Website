@@ -38,7 +38,13 @@ import {
 } from '../bookingCalendar';
 import { pushRecentListing } from '../utils/recentListings';
 import { assertNotSelfBook } from '../utils/assertNotSelfBook';
+import {
+  hostShabaGuestBlockHint,
+  hostShabaGuestBlockMessage,
+} from '../utils/hostShabaGuestMessage';
+import { isOfferingGuestBookable } from '../config/launchScope';
 import { ensureVerifiedGuest, currentVerifiedUser } from '../utils/ensureVerifiedGuest';
+import { guestNeedsEmailVerifyForBooking } from '../utils/guestEmailVerified';
 import { ensureGalleryPhotos } from '../utils/ensureGalleryPhotos';
 import { localizeStaySelectionError } from '../utils/localizeStaySelectionError';
 import { listingInstantNightMarkers } from '../utils/instantBook';
@@ -226,6 +232,7 @@ export function ListingDetailPage() {
   };
 
   const onBookExperience = async (payload: { session_id: number; guests: number }) => {
+    if (!isOfferingGuestBookable('experience')) return;
     if (!user) {
       nav('/login');
       return;
@@ -240,6 +247,10 @@ export function ListingDetailPage() {
         return;
       }
       const booker = await currentVerifiedUser(user);
+      if (guestNeedsEmailVerifyForBooking(booker)) {
+        setError(m.detail.guestEmailVerifyRequired);
+        return;
+      }
       const verifiedOk = ensureVerifiedGuest(listing.require_verified_guest, booker, {
         required: m.detail.verifiedGuestRequired,
       });
@@ -267,6 +278,7 @@ export function ListingDetailPage() {
     service_type: string;
     guests: number;
   }) => {
+    if (!isOfferingGuestBookable('service')) return;
     if (!user) {
       nav('/login');
       return;
@@ -281,6 +293,10 @@ export function ListingDetailPage() {
         return;
       }
       const booker = await currentVerifiedUser(user);
+      if (guestNeedsEmailVerifyForBooking(booker)) {
+        setError(m.detail.guestEmailVerifyRequired);
+        return;
+      }
       const verifiedOk = ensureVerifiedGuest(listing.require_verified_guest, booker, {
         required: m.detail.verifiedGuestRequired,
       });
@@ -313,6 +329,16 @@ export function ListingDetailPage() {
       return;
     }
     if (!listing || !checkIn || !checkOut) return;
+    if (guestNeedsEmailVerifyForBooking(user)) {
+      setError(m.detail.guestEmailVerifyRequired);
+      return;
+    }
+    if (listing.host_payouts_ready === false) {
+      setError(
+        hostShabaGuestBlockMessage(listing, m.detail) ?? m.detail.hostShabaNotRegistered,
+      );
+      return;
+    }
     setBooking(true);
     setError(null);
     try {
@@ -401,6 +427,9 @@ export function ListingDetailPage() {
   const stayServiceFee = stayPricing?.serviceFee ?? 0;
   const stayTotal = stayPricing?.total ?? 0;
   const hostName = listing.host_name ?? host?.full_name ?? 'میزبان';
+  const hostPayoutsReady = listing.host_payouts_ready !== false;
+  const hostShabaBlockMsg = hostShabaGuestBlockMessage(listing, m.detail);
+  const hostShabaBlockHint = hostShabaGuestBlockHint(listing.host_shaba_verification_status, m.detail);
 
   const bookingPanel = (
     <>
@@ -410,7 +439,7 @@ export function ListingDetailPage() {
           <Link to="/profile">{m.detail.goVerify}</Link>
         </p>
       )}
-      {isExperience ? (
+      {isExperience && isOfferingGuestBookable('experience') ? (
         <div className="booking-sticky zw-booking-card" id="exp-booking">
           <ExperienceBookingWidget
             listingId={listing.id}
@@ -429,7 +458,7 @@ export function ListingDetailPage() {
             datesOpenRequest={expDatesOpenReq}
           />
         </div>
-      ) : isService ? (
+      ) : isService && isOfferingGuestBookable('service') ? (
         <div className="booking-sticky zw-booking-card">
           <ServiceBookingWidget
             listing={listing}
@@ -439,6 +468,11 @@ export function ListingDetailPage() {
             booking={booking}
             error={error}
           />
+        </div>
+      ) : isExperience || isService ? (
+        <div className="booking-sticky zw-booking-card" id="exp-booking">
+          <p className="zw-booking-card__title">{m.detail.bookingComingSoon}</p>
+          <p className="muted">{m.detail.bookingComingSoonHint}</p>
         </div>
       ) : (
         <BookingWidget
@@ -468,6 +502,9 @@ export function ListingDetailPage() {
           onBook={onBook}
           booking={booking}
           error={error}
+          hostPayoutsReady={hostPayoutsReady}
+          hostPayoutBlockedMessage={hostShabaBlockMsg ?? undefined}
+          hostPayoutBlockedHint={hostShabaBlockHint}
           onSelectDate={onSelectDate}
           onClearDates={clearDateSelection}
         />
