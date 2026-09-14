@@ -11,6 +11,19 @@ export function isProductionNodeEnv(): boolean {
   );
 }
 
+/**
+ * Local-only overlay: NODE_ENV=production gates (email/OTP/SHABA, no demo pay)
+ * while still using sandbox Postgres / HTTP / console SMS.
+ * Never set this on a public deploy.
+ */
+export function isLocalProductionSimulation(): boolean {
+  if (!isProductionNodeEnv()) return false;
+  const raw = String(process.env.STAYS_LOCAL_PRODUCTION ?? '')
+    .trim()
+    .toLowerCase();
+  return raw === '1' || raw === 'true' || raw === 'yes';
+}
+
 export function isPaymentModeDemo(): boolean {
   return (
     String(process.env.PAYMENT_MODE ?? '')
@@ -24,9 +37,19 @@ export function demoSandboxAllowed(): boolean {
 }
 
 /**
- * Loud boot warning when production is misconfigured with PAYMENT_MODE=demo.
+ * v1: guests may book homes in production. Experience/service stay in the
+ * catalog but POST /bookings is rejected. Non-production keeps all types.
+ */
+export function isOfferingGuestBookable(offering: string | null | undefined): boolean {
+  const key = String(offering ?? 'home').trim().toLowerCase();
+  if (key === 'home' || key === 'stay' || key === '') return true;
+  return !isProductionNodeEnv();
+}
+
+/**
+ * Fail-closed boot when production is misconfigured with PAYMENT_MODE=demo.
  * Demo HTTP routes and recordDemoPayment stay disabled via demoSandboxAllowed();
- * this only surfaces the misconfiguration so it cannot be silent.
+ * this refuses to start so the flag cannot ship on a public process.
  *
  * Call from bootstrap.ts after secret asserts.
  */
@@ -36,22 +59,15 @@ export function warnIfPaymentModeDemoInProduction(): void {
   const banner = [
     '',
     '╔══════════════════════════════════════════════════════════════════╗',
-    '║  [stays] WARNING: PAYMENT_MODE=demo while NODE_ENV=production     ║',
+    '║  [stays] FATAL: PAYMENT_MODE=demo while NODE_ENV=production       ║',
     '║                                                                  ║',
-    '║  Demo payments and sandbox HTTP routes remain DISABLED.          ║',
-    '║  Set PAYMENT_MODE to a real provider (e.g. unset / zarinpal)      ║',
-    '║  before a public launch. See DEPLOYMENT_CHECKLIST.md.            ║',
+    '║  Unset PAYMENT_MODE or set a real provider. See DEPLOYMENT_CHECKLIST.md. ║',
     '╚══════════════════════════════════════════════════════════════════╝',
     '',
   ].join('\n');
   console.error(banner);
-
-  // Hard block (optional — enable later when ready for fail-closed boots):
-  // if (String(process.env.ALLOW_DEMO_PAYMENTS_IN_PROD ?? '').trim().toLowerCase() !== 'true') {
-  //   throw new Error(
-  //     '[stays] FATAL: PAYMENT_MODE=demo is not allowed when NODE_ENV=production. ' +
-  //       'Unset PAYMENT_MODE or set a real provider. ' +
-  //       'Override only with ALLOW_DEMO_PAYMENTS_IN_PROD=true (not recommended).',
-  //   );
-  // }
+  throw new Error(
+    '[stays] FATAL: PAYMENT_MODE=demo is not allowed when NODE_ENV=production. ' +
+      'Unset PAYMENT_MODE or set a real provider.',
+  );
 }

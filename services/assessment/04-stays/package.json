@@ -17,11 +17,16 @@
     "test:integration": "node scripts/integrationTest.js",
     "test:workflow-sync": "node scripts/workflowSyncTest.js",
     "photos:refresh": "tsx src/scripts/refreshPhotos.ts",
+    "db:cleanup-test-listings": "tsx src/scripts/cleanupTestListings.ts",
+    "db:restore-catalog": "tsx src/scripts/cleanupTestListings.ts --apply --restore-catalog",
     "media:orphans": "tsx src/scripts/reportOrphanMedia.ts",
     "db:geocode-listings": "tsx src/scripts/geocodeListings.ts",
+    "db:backfill-coords": "tsx src/scripts/backfillListingCoordsFromCity.ts",
+    "db:update-curated-prices": "tsx src/scripts/updateCuratedHomePrices.ts",
     "dev:stack": "node scripts/dev-stack.mjs",
     "dev:stack:stop": "node scripts/stop-stack.mjs",
-    "dev:stack:check": "node scripts/checkPorts.mjs"
+    "dev:stack:check": "node scripts/checkPorts.mjs",
+    "backup": "bash scripts/backup.sh"
   },
   "dependencies": {
     "@integrated-systems/auth-guards": "*",
@@ -33,10 +38,12 @@
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.11.3",
-    "stripe": "^22.3.2"
+    "stripe": "^22.3.2",
+    "nodemailer": "^6.9.16"
   },
   "devDependencies": {
     "@types/bcrypt": "^5.0.2",
+    "@types/nodemailer": "^6.4.17",
     "@types/cors": "^2.8.17",
     "@types/express": "^4.17.21",
     "@types/jsonwebtoken": "^9.0.6",

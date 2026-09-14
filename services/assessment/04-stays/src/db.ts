@@ -1,11 +1,8 @@
 import 'dotenv/config';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { migrateLegacyWishlists } from './lib/wishlistHelpers.js';
+import { runStaysMigrations } from './lib/schemaMigrations.js';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
 const { Client } = pg;
 
 export function getDatabaseUrl(): string {
@@ -34,18 +31,7 @@ export async function ensureDatabaseReady(): Promise<void> {
     await admin.end();
   }
 
-  const sqlFiles = [
-    '../database/schema.sql',
-    '../database/reforms_v1.sql',
-    '../database/reforms_v2_iran.sql',
-    '../database/reforms_v3_auth_tokens.sql',
-    '../database/reforms_v4_admin_privilege_review.sql',
-    '../database/reforms_v5_listing_wizard_metadata.sql',
-  ];
-  for (const rel of sqlFiles) {
-    const sql = readFileSync(join(__dirname, rel), 'utf8');
-    await pool.query(sql);
-  }
+  await runStaysMigrations(pool);
   await migrateLegacyWishlists();
 }
 

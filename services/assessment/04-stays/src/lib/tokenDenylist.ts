@@ -72,6 +72,16 @@ export async function revokeRefreshToken(jti: string, replacedByJti?: string): P
   );
 }
 
+/** Logout / session hardening — invalidate all active refresh sessions for a user. */
+export async function revokeAllUserRefreshTokens(userId: number): Promise<void> {
+  await pool.query(
+    `UPDATE stays.auth_refresh_tokens
+     SET revoked_at = NOW()
+     WHERE user_id = $1 AND revoked_at IS NULL`,
+    [userId],
+  );
+}
+
 /** Best-effort cleanup of expired denylist rows (called occasionally). */
 export async function purgeExpiredDenylist(limit = 500): Promise<number> {
   const row = await pool.query(

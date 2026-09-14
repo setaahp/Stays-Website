@@ -67,11 +67,13 @@ Prints orphaned records (DB URL, file missing). Does not modify listings.
 
 ## Demo accounts
 
-Password for all: **`stays-demo`**
+Sandbox only (`PAYMENT_MODE=demo` and `NODE_ENV≠production`). Password for all: **`stays-demo1`** (8+ characters, letter + digit).
+
+`demo_guest` is pre-verified (`email_verified` + `phone_verified`) so checkout does not need OTP or a manual email link.
 
 | Email | Username | Role |
 |-------|----------|------|
-| `guest@stays.demo` | `demo_guest` | Guest |
+| `guest@stays.demo` | `demo_guest` | Guest (pre-verified) |
 | `host@stays.demo` | `demo_host` | Host |
 
 ## Core API

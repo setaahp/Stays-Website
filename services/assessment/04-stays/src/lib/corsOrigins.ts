@@ -56,8 +56,15 @@ export function resolveStaysCorsOrigins(): string[] {
     String(process.env.NODE_ENV ?? '')
       .trim()
       .toLowerCase() === 'production';
+  const localProd =
+    isProd &&
+    ['1', 'true', 'yes'].includes(
+      String(process.env.STAYS_LOCAL_PRODUCTION ?? '')
+        .trim()
+        .toLowerCase(),
+    );
 
-  if (!isProd) {
+  if (!isProd || localProd) {
     for (const o of LOCAL_DEV_ORIGINS) set.add(o);
   }
 

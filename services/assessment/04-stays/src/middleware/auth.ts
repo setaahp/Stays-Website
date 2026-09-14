@@ -174,7 +174,9 @@ export async function logoutTokens(input: {
   accessExp: Date;
   refreshToken?: string | null;
 }): Promise<void> {
-  await denyJti(input.accessJti, input.accessExp);
+  if (input.accessJti) {
+    await denyJti(input.accessJti, input.accessExp);
+  }
   const refresh = input.refreshToken?.trim();
   if (!refresh) return;
   try {

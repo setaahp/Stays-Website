@@ -15,11 +15,13 @@ import workflowsRouter from './routes/workflows.js';
 import notificationsRouter from './routes/notifications.js';
 import demoRouter from './routes/demo.js';
 import extrasRouter from './routes/extras.js';
+import giftCardsRouter from './routes/giftCards.js';
 import mediaRouter from './routes/media.js';
 import preapprovalsRouter from './routes/preapprovals.js';
 import analyticsRouter from './routes/analytics.js';
 import hostStripeRouter from './routes/hostStripe.js';
 import zarinpalPaymentsRouter from './routes/zarinpalPayments.js';
+import geoRouter from './routes/geo.js';
 import devRouter from './routes/dev.js';
 import { isFlowMonitorSyncEnabled } from './lib/flowOrchestratorSync.js';
 import { demoSandboxAllowed, isProductionNodeEnv } from './lib/demoSandbox.js';
@@ -50,6 +52,7 @@ const apiIndex: Record<string, unknown> = {
   health: '/health',
   listings: `${API}/listings`,
   auth: `${API}/auth`,
+  geo: `${API}/geo`,
   bookings: `${API}/bookings`,
   notifications: `${API}/notifications`,
   media: `${API}/media`,
@@ -140,6 +143,7 @@ app.get(API, (_req, res) => {
 });
 
 app.use(`${API}/auth`, authRouter);
+app.use(`${API}/geo`, geoRouter);
 app.use(`${API}/listings`, listingsRouter);
 app.use(`${API}/bookings`, bookingsRouter);
 app.use(`${API}/reviews`, reviewsRouter);
@@ -153,6 +157,9 @@ if (!isProductionNodeEnv()) {
   app.use(`${API}/demo`, demoRouter);
 }
 app.use(`${API}/extras`, extrasRouter);
+if (!isProductionNodeEnv()) {
+  app.use(`${API}/extras/gift-cards`, giftCardsRouter);
+}
 app.use(`${API}/media`, mediaRouter);
 app.use(`${API}/preapprovals`, preapprovalsRouter);
 app.use(`${API}/analytics`, analyticsRouter);
@@ -236,7 +243,7 @@ async function start() {
   // First sync shortly after boot (demo-friendly)
   setTimeout(runIcal, 15_000);
 
-  app.listen(PORT, () => {
+  const logReady = () => {
     console.log(`Stays assessment API http://localhost:${PORT}`);
     console.log(`  Health: http://localhost:${PORT}/health`);
     console.log(`  API:    http://localhost:${PORT}${API}`);
@@ -252,7 +259,23 @@ async function start() {
     } else {
       console.log('  Flow monitor sync: OFF (set FLOW_ORCHESTRATOR_DATABASE_URL)');
     }
-  });
+  };
+
+  // tsx watch / dual-boot races briefly leave :4013 bound — retry instead of crashing
+  // (crash → Vite proxy ECONNREFUSED → UI "خطای سرور").
+  const listenWithRetry = (attempt = 0) => {
+    const server = app.listen(PORT, logReady);
+    server.on('error', (err: NodeJS.ErrnoException) => {
+      if (err.code === 'EADDRINUSE' && attempt < 15) {
+        console.warn(`[stays] port ${PORT} busy — retry ${attempt + 1}/15…`);
+        setTimeout(() => listenWithRetry(attempt + 1), 400);
+        return;
+      }
+      console.error('[stays] listen failed:', err);
+      process.exit(1);
+    });
+  };
+  listenWithRetry();
 }
 
 start().catch((err) => {

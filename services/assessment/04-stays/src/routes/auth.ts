@@ -4,6 +4,7 @@ import { pool } from '../db.js';
 import {
   issueTokenPair,
   logoutTokens,
+  optionalAuth,
   requireAuth,
   rotateRefreshToken,
 } from '../middleware/auth.js';
@@ -15,22 +16,47 @@ import {
   refreshIpLimiter,
   registerIpLimiter,
   verifyUserLimiter,
+  otpSendUserLimiter,
+  otpSendIpLimiter,
+  emailOtpSendIpLimiter,
+  emailOtpSendAccountLimiter,
+  emailOtpVerifyIpLimiter,
+  emailOtpVerifyAccountLimiter,
 } from '../middleware/rateLimits.js';
-import { requireDemoSandbox, requireNonProduction } from '../middleware/requireDemoSandbox.js';
-import { slugUsername, uniqueUsername } from '../lib/username.js';
+import { normalizeRequiredUsername, usernameTaken } from '../lib/username.js';
 import { onProfileActivity } from '../lib/processHooks.js';
 import { INVALID_CREDENTIALS, passwordsMatchAntiEnum } from '../lib/authCredentials.js';
+import {
+  HOST_SHABA_SELECT,
+  normalizeIranSheba,
+  validateIranSheba,
+} from '../lib/hostPayout.js';
+import { sendEmailVerification, verifyEmailToken } from '../lib/emailVerification.js';
+import { issuePhoneOtp, verifyPhoneOtp, PhoneOtpError } from '../lib/phoneOtp.js';
+import {
+  issueEmailLoginOtp,
+  verifyEmailLoginOtp,
+  EmailOtpError,
+} from '../lib/emailOtp.js';
+import { validatePassword } from '../lib/passwordPolicy.js';
+import {
+  clearRefreshTokenCookie,
+  readRefreshTokenCookie,
+  setRefreshTokenCookie,
+} from '../lib/refreshCookie.js';
+import { revokeAllUserRefreshTokens } from '../lib/tokenDenylist.js';
 
 const router = Router();
 
 const PROFILE_SELECT = `
-  id, email, username, full_name, avatar_url, is_host, is_admin, email_verified, phone_verified,
+  id, email, username, full_name, avatar_url, is_host, is_admin, email_verified, email_verified_at, phone_verified,
   identity_verified, phone, notification_prefs, created_at,
   preferred_first_name, residential_address, mailing_address,
   emergency_contact_name, emergency_contact_phone, show_read_receipts, deactivated_at,
   COALESCE(profile_prompts, '{}'::jsonb) AS profile_prompts,
   profile_intro,
-  COALESCE(travel_stamps, '{"show_public":true,"places":[null,null,null,null,null]}'::jsonb) AS travel_stamps
+  COALESCE(travel_stamps, '{"show_public":true,"places":[null,null,null,null,null]}'::jsonb) AS travel_stamps,
+  ${HOST_SHABA_SELECT}
 `;
 
 function mapUser(row: Record<string, unknown>) {
@@ -57,11 +83,35 @@ router.post('/register', registerIpLimiter, async (req, res) => {
   void (req.body as { is_host?: unknown; is_admin?: unknown }).is_host;
   void (req.body as { is_admin?: unknown }).is_admin;
   if (!email?.trim() || !password || !full_name?.trim()) {
-    return res.status(400).json({ ok: false, error: 'email, password, full_name required' });
+    return res.status(400).json({
+      ok: false,
+      error: 'email, password, full_name, username required',
+      code: 'REGISTER_FIELDS_REQUIRED',
+    });
+  }
+  const finalUsername = normalizeRequiredUsername(username);
+  if (!finalUsername) {
+    const missing = !username?.trim();
+    return res.status(422).json({
+      ok: false,
+      error: missing
+        ? 'username required'
+        : 'username required: 1–40 characters, letters (English/Persian), numbers, underscore; no leading/trailing underscore',
+      code: missing ? 'USERNAME_REQUIRED' : 'USERNAME_INVALID',
+    });
+  }
+  const passwordCheck = validatePassword(password);
+  if (passwordCheck.ok === false) {
+    return res.status(422).json({ ok: false, error: passwordCheck.message, code: passwordCheck.code });
+  }
+  if (await usernameTaken(pool, finalUsername)) {
+    return res.status(409).json({
+      ok: false,
+      error: 'Username already registered',
+      code: 'USERNAME_TAKEN',
+    });
   }
   const hash = await bcrypt.hash(password, 10);
-  const requested = username?.trim() || slugUsername(email);
-  const finalUsername = await uniqueUsername(pool, requested);
   try {
     const row = await pool.query(
       `INSERT INTO stays.users (email, password_hash, full_name, username, is_host, is_admin)
@@ -70,23 +120,41 @@ router.post('/register', registerIpLimiter, async (req, res) => {
       [email.trim().toLowerCase(), hash, full_name.trim(), finalUsername],
     );
     const user = row.rows[0];
+    void sendEmailVerification(user.id, user.email).catch((err) => {
+      console.warn('[stays] register: verification email failed:', err);
+    });
     const tokens = await issueTokenPair({
       id: user.id,
       email: user.email,
       full_name: user.full_name,
       is_host: user.is_host,
     });
+    setRefreshTokenCookie(res, tokens.refresh_token);
     return res.status(201).json({
       ok: true,
       token: tokens.token,
       access_token: tokens.access_token,
-      refresh_token: tokens.refresh_token,
       expires_in: tokens.expires_in,
       user: mapUser(user),
     });
   } catch (e: unknown) {
     if ((e as { code?: string }).code === '23505') {
-      return res.status(409).json({ ok: false, error: 'Email or username already registered' });
+      const constraint = String((e as { constraint?: string }).constraint ?? '');
+      const detail = String((e as { detail?: string }).detail ?? '');
+      const looksUsername =
+        /username/i.test(constraint) || /username/i.test(detail) || /Key \(lower\(username\)\)/i.test(detail);
+      if (looksUsername) {
+        return res.status(409).json({
+          ok: false,
+          error: 'Username already registered',
+          code: 'USERNAME_TAKEN',
+        });
+      }
+      return res.status(409).json({
+        ok: false,
+        error: 'Email already registered',
+        code: 'EMAIL_TAKEN',
+      });
     }
     throw e;
   }
@@ -137,35 +205,132 @@ router.post('/login', loginIpLimiter, loginAccountLimiter, async (req, res) => {
     is_host: user.is_host,
   });
   onProfileActivity(user.id, 'VERIFY', 'login_success');
+  setRefreshTokenCookie(res, tokens.refresh_token);
   return res.json({
     ok: true,
     token: tokens.token,
     access_token: tokens.access_token,
-    refresh_token: tokens.refresh_token,
     expires_in: tokens.expires_in,
     user: mapUser(user),
   });
 });
 
-router.post('/refresh', refreshIpLimiter, async (req, res) => {
-  const refreshToken = String(
-    (req.body as { refresh_token?: string; refreshToken?: string })?.refresh_token ??
-      (req.body as { refreshToken?: string })?.refreshToken ??
-      '',
-  ).trim();
-  if (!refreshToken) {
-    return res.status(400).json({ ok: false, error: 'refresh_token required' });
-  }
-  try {
-    const tokens = await rotateRefreshToken(refreshToken);
+/** Public — email login OTP send (anti-enumeration: same message if unknown). */
+router.post(
+  '/email-otp/send',
+  emailOtpSendIpLimiter,
+  emailOtpSendAccountLimiter,
+  async (req, res) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email : '';
+    try {
+      const result = await issueEmailLoginOtp(email);
+      return res.json({ ok: true, message: result.message });
+    } catch (err) {
+      if (err instanceof EmailOtpError) {
+        if (err.code === 'OTP_COOLDOWN') {
+          return res.status(429).json({ ok: false, error: err.message, code: 'OTP_COOLDOWN' });
+        }
+        if (err.code === 'SMTP_NOT_CONFIGURED') {
+          return res.status(503).json({ ok: false, error: err.message, code: 'SMTP_NOT_CONFIGURED' });
+        }
+        if (err.code === 'INVALID_EMAIL') {
+          return res.status(400).json({ ok: false, error: err.message, code: 'INVALID_EMAIL' });
+        }
+        return res.status(400).json({ ok: false, error: err.message, code: err.code });
+      }
+      const message = err instanceof Error ? err.message : 'Failed to send verification code';
+      return res.status(503).json({ ok: false, error: message, code: 'SMTP_SEND_FAILED' });
+    }
+  },
+);
+
+/** Public — verify email login OTP and issue the same JWT + refresh cookie as password login. */
+router.post(
+  '/email-otp/verify',
+  emailOtpVerifyIpLimiter,
+  emailOtpVerifyAccountLimiter,
+  async (req, res) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email : '';
+    const code = typeof req.body?.code === 'string' ? req.body.code : '';
+    if (!email.trim() || !code.trim()) {
+      return res.status(400).json({
+        ok: false,
+        error: 'email and code required',
+        code: 'INVALID_OTP',
+      });
+    }
+    const result = await verifyEmailLoginOtp(email, code);
+    if (result.ok === false) {
+      if (result.code === 'ACCOUNT_DEACTIVATED') {
+        return res.status(403).json({ ok: false, error: 'Account deactivated', code: 'ACCOUNT_DEACTIVATED' });
+      }
+      const status =
+        result.code === 'EXPIRED_CODE'
+          ? 410
+          : result.code === 'TOO_MANY_ATTEMPTS'
+            ? 429
+            : 400;
+      const apiCode =
+        result.code === 'EXPIRED_CODE'
+          ? 'EXPIRED_OTP'
+          : result.code === 'TOO_MANY_ATTEMPTS'
+            ? 'TOO_MANY_OTP_ATTEMPTS'
+            : result.code === 'NO_ACTIVE_CODE'
+              ? 'NO_ACTIVE_OTP'
+              : result.code === 'INVALID_EMAIL'
+                ? 'INVALID_EMAIL'
+                : 'INVALID_OTP';
+      const message =
+        result.code === 'EXPIRED_CODE'
+          ? 'Verification code has expired'
+          : result.code === 'TOO_MANY_ATTEMPTS'
+            ? 'Too many incorrect attempts'
+            : result.code === 'NO_ACTIVE_CODE'
+              ? 'No active verification code — request a new one'
+              : result.code === 'INVALID_EMAIL'
+                ? 'Valid email required'
+                : 'Invalid verification code';
+      return res.status(status).json({ ok: false, error: message, code: apiCode });
+    }
+
+    const tokens = await issueTokenPair({
+      id: result.user.id,
+      email: result.user.email,
+      full_name: result.user.full_name,
+      is_host: result.user.is_host,
+    });
+    onProfileActivity(result.user.id, 'VERIFY', 'email_otp_login_success');
+    setRefreshTokenCookie(res, tokens.refresh_token);
     return res.json({
       ok: true,
       token: tokens.token,
       access_token: tokens.access_token,
-      refresh_token: tokens.refresh_token,
+      expires_in: tokens.expires_in,
+      user: mapUser(result.user),
+    });
+  },
+);
+
+router.post('/refresh', refreshIpLimiter, async (req, res) => {
+  const refreshToken = readRefreshTokenCookie(req)?.trim();
+  if (!refreshToken) {
+    return res.status(401).json({
+      ok: false,
+      error: 'Refresh token required',
+      code: 'REFRESH_REQUIRED',
+    });
+  }
+  try {
+    const tokens = await rotateRefreshToken(refreshToken);
+    setRefreshTokenCookie(res, tokens.refresh_token);
+    return res.json({
+      ok: true,
+      token: tokens.token,
+      access_token: tokens.access_token,
       expires_in: tokens.expires_in,
     });
   } catch (err) {
+    clearRefreshTokenCookie(res);
     const code =
       err && typeof err === 'object' && 'code' in err ? String((err as { code: string }).code) : '';
     return res.status(401).json({
@@ -176,15 +341,25 @@ router.post('/refresh', refreshIpLimiter, async (req, res) => {
   }
 });
 
-router.post('/logout', requireAuth, async (req, res) => {
-  const refreshToken = String(
-    (req.body as { refresh_token?: string })?.refresh_token ?? '',
-  ).trim();
-  await logoutTokens({
-    accessJti: req.authJti!,
-    accessExp: req.authTokenExp ?? new Date(Date.now() + 15 * 60 * 1000),
-    refreshToken: refreshToken || null,
-  });
+router.post('/logout', optionalAuth, async (req, res) => {
+  if (req.authUser && req.authJti) {
+    await logoutTokens({
+      accessJti: req.authJti,
+      accessExp: req.authTokenExp ?? new Date(Date.now() + 15 * 60 * 1000),
+      refreshToken: null,
+    });
+    await revokeAllUserRefreshTokens(req.authUser.id);
+  } else {
+    const refreshToken = readRefreshTokenCookie(req)?.trim();
+    if (refreshToken) {
+      await logoutTokens({
+        accessJti: '',
+        accessExp: new Date(),
+        refreshToken,
+      });
+    }
+  }
+  clearRefreshTokenCookie(res);
   return res.json({ ok: true });
 });
 
@@ -344,6 +519,65 @@ router.put('/profile', requireAuth, async (req, res) => {
   return res.json({ ok: true, user: row.rows[0] });
 });
 
+router.put('/profile/payout', requireAuth, async (req, res) => {
+  const { shaba_number, shaba_owner_name } = req.body as {
+    shaba_number?: string;
+    shaba_owner_name?: string;
+  };
+
+  if (typeof shaba_number !== 'string' || typeof shaba_owner_name !== 'string') {
+    return res.status(400).json({
+      ok: false,
+      error: 'shaba_number and shaba_owner_name required',
+      code: 'INVALID_SHABA',
+    });
+  }
+
+  const normalized = normalizeIranSheba(shaba_number);
+  if (!validateIranSheba(normalized)) {
+    return res.status(422).json({
+      ok: false,
+      error: 'Invalid SHABA format (expected IR + 24 digits)',
+      code: 'INVALID_SHABA',
+    });
+  }
+
+  const ownerName = shaba_owner_name.trim().slice(0, 255);
+  if (ownerName.length < 2) {
+    return res.status(422).json({
+      ok: false,
+      error: 'Account holder name required',
+      code: 'INVALID_SHABA_OWNER',
+    });
+  }
+
+  const userId = req.authUser!.id;
+  const prior = await pool.query(
+    `SELECT shaba_number FROM stays.users WHERE id = $1`,
+    [userId],
+  );
+  const previousSheba = prior.rows[0]?.shaba_number != null ? String(prior.rows[0].shaba_number) : null;
+  const shebaChanged = previousSheba !== normalized;
+
+  const row = await pool.query(
+    `UPDATE stays.users SET
+      shaba_number = $2,
+      shaba_owner_name = $3,
+      shaba_verification_status = CASE
+        WHEN $4::boolean THEN 'pending'
+        WHEN shaba_verification_status = 'not_submitted' THEN 'pending'
+        ELSE shaba_verification_status
+      END,
+      shaba_verified_at = CASE WHEN $4::boolean THEN NULL ELSE shaba_verified_at END
+     WHERE id = $1
+     RETURNING ${PROFILE_SELECT}`,
+    [userId, normalized, ownerName, shebaChanged],
+  );
+
+  onProfileActivity(userId, 'PROFILE_UPDATE', 'payout_shaba');
+  return res.json({ ok: true, user: row.rows[0] });
+});
+
 router.put('/password', passwordIpLimiter, requireAuth, passwordUserLimiter, async (req, res) => {
   const { current_password, new_password, confirm_password } = req.body as {
     current_password?: string;
@@ -356,8 +590,9 @@ router.put('/password', passwordIpLimiter, requireAuth, passwordUserLimiter, asy
   if (new_password !== confirm_password) {
     return res.status(422).json({ ok: false, error: 'New passwords do not match' });
   }
-  if (new_password.length < 6) {
-    return res.status(422).json({ ok: false, error: 'Password must be at least 6 characters' });
+  const passwordCheck = validatePassword(new_password);
+  if (passwordCheck.ok === false) {
+    return res.status(422).json({ ok: false, error: passwordCheck.message, code: passwordCheck.code });
   }
   const row = await pool.query(`SELECT password_hash FROM stays.users WHERE id = $1`, [req.authUser!.id]);
   const user = row.rows[0];
@@ -382,62 +617,130 @@ router.post('/deactivate', requireAuth, async (req, res) => {
   return res.json({ ok: true });
 });
 
-/**
- * Demo verification — body may select channels.
- * Empty / legacy body verifies email + phone (keeps flow seeds working).
- * Host identity: `{ identity: true }` or `{ channel: "identity" }`.
- * Hard-blocked in production (404) regardless of PAYMENT_MODE; also needs demo sandbox.
- */
+/** Public — consume email verification link token. */
+router.get('/verify-email', async (req, res) => {
+  const token = typeof req.query.token === 'string' ? req.query.token.trim() : '';
+  if (!token) {
+    return res.status(400).json({ ok: false, error: 'token required', code: 'EMAIL_VERIFY_INVALID_TOKEN' });
+  }
+  const result = await verifyEmailToken(token);
+  if (result.ok === false) {
+    const status = result.code === 'EXPIRED_TOKEN' ? 410 : 400;
+    const code =
+      result.code === 'INVALID_TOKEN' ? 'EMAIL_VERIFY_INVALID_TOKEN' : result.code;
+    const message =
+      result.code === 'EXPIRED_TOKEN'
+        ? 'Verification link has expired'
+        : result.code === 'ALREADY_VERIFIED'
+          ? 'Email is already verified'
+          : 'Invalid verification token';
+    return res.status(status).json({ ok: false, error: message, code });
+  }
+  onProfileActivity(result.userId, 'VERIFY', 'email_verified');
+  return res.json({ ok: true, message: 'Email verified' });
+});
+
+/** Authenticated — resend verification email (SMTP). */
+router.post('/resend-verification-email', requireAuth, verifyUserLimiter, async (req, res) => {
+  const userId = req.authUser!.id;
+  const row = await pool.query<{ email: string; email_verified: boolean }>(
+    `SELECT email, email_verified FROM stays.users WHERE id = $1`,
+    [userId],
+  );
+  const user = row.rows[0];
+  if (!user) return res.status(404).json({ ok: false, error: 'User not found' });
+  if (user.email_verified) {
+    return res.json({ ok: true, message: 'Email already verified' });
+  }
+  try {
+    await sendEmailVerification(userId, user.email);
+    onProfileActivity(userId, 'VERIFY', 'email_verification_sent');
+    return res.json({ ok: true, message: 'Verification email sent' });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Failed to send verification email';
+    return res.status(503).json({ ok: false, error: message, code: 'SMTP_NOT_CONFIGURED' });
+  }
+});
+
+/** Authenticated — send SMS OTP for phone verification. */
 router.post(
-  '/verify',
-  requireNonProduction,
-  requireDemoSandbox,
+  '/otp/send',
   requireAuth,
-  verifyUserLimiter,
+  otpSendIpLimiter,
+  otpSendUserLimiter,
   async (req, res) => {
-    const body = (req.body ?? {}) as {
-      email?: boolean;
-      phone?: boolean;
-      identity?: boolean;
-      channel?: string;
-    };
-
-    let email = body.email === true;
-    let phone = body.phone === true;
-    let identity = body.identity === true;
-
-    if (body.channel === 'email') email = true;
-    if (body.channel === 'phone') phone = true;
-    if (body.channel === 'identity') identity = true;
-
-    // Legacy / flow seed: no flags → verify email + phone
-    if (!email && !phone && !identity) {
-      email = true;
-      phone = true;
+    const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+    if (!phone) {
+      return res.status(400).json({ ok: false, error: 'phone required', code: 'INVALID_PHONE' });
     }
-
-    await pool.query(
-      `UPDATE stays.users SET
-      email_verified = CASE WHEN $2 THEN true ELSE email_verified END,
-      phone_verified = CASE WHEN $3 THEN true ELSE phone_verified END,
-      identity_verified = CASE WHEN $4 THEN true ELSE identity_verified END
-     WHERE id = $1`,
-      [req.authUser!.id, email, phone, identity],
-    );
-    onProfileActivity(
-      req.authUser!.id,
-      'VERIFY',
-      identity ? 'verify_identity' : email && phone ? 'verify_contact' : 'verify_partial',
-    );
-
-    const me = await pool.query(`SELECT ${PROFILE_SELECT} FROM stays.users WHERE id = $1`, [req.authUser!.id]);
-    return res.json({
-      ok: true,
-      message: 'Demo verification applied',
-      user: me.rows[0],
-    });
+    try {
+      await issuePhoneOtp(req.authUser!.id, phone);
+      onProfileActivity(req.authUser!.id, 'VERIFY', 'phone_otp_sent');
+      return res.json({ ok: true, message: 'Verification code sent' });
+    } catch (err) {
+      if (err instanceof PhoneOtpError) {
+        if (err.code === 'OTP_COOLDOWN') {
+          return res.status(429).json({ ok: false, error: err.message, code: 'OTP_COOLDOWN' });
+        }
+        if (err.code === 'SMS_NOT_CONFIGURED') {
+          return res.status(503).json({ ok: false, error: err.message, code: 'SMS_NOT_CONFIGURED' });
+        }
+        return res.status(400).json({ ok: false, error: err.message, code: err.code });
+      }
+      const message = err instanceof Error ? err.message : 'Failed to send verification code';
+      return res.status(503).json({ ok: false, error: message, code: 'SMS_SEND_FAILED' });
+    }
   },
 );
+
+/** Authenticated — verify SMS OTP and mark phone verified. */
+router.post('/otp/verify', requireAuth, verifyUserLimiter, async (req, res) => {
+  const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+  const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+  if (!phone || !code) {
+    return res.status(400).json({
+      ok: false,
+      error: 'phone and code required',
+      code: 'INVALID_OTP',
+    });
+  }
+  const result = await verifyPhoneOtp(req.authUser!.id, phone, code);
+  if (result.ok === false) {
+    const status =
+      result.code === 'EXPIRED_CODE'
+        ? 410
+        : result.code === 'TOO_MANY_ATTEMPTS'
+          ? 429
+          : 400;
+    const apiCode =
+      result.code === 'EXPIRED_CODE'
+        ? 'EXPIRED_OTP'
+        : result.code === 'TOO_MANY_ATTEMPTS'
+          ? 'TOO_MANY_OTP_ATTEMPTS'
+          : result.code === 'NO_ACTIVE_CODE'
+            ? 'NO_ACTIVE_OTP'
+            : result.code === 'INVALID_PHONE'
+              ? 'INVALID_PHONE'
+              : 'INVALID_OTP';
+    const message =
+      result.code === 'EXPIRED_CODE'
+        ? 'Verification code has expired'
+        : result.code === 'TOO_MANY_ATTEMPTS'
+          ? 'Too many incorrect attempts'
+          : result.code === 'NO_ACTIVE_CODE'
+            ? 'No active verification code — request a new one'
+            : result.code === 'INVALID_PHONE'
+              ? 'Invalid phone number'
+              : 'Invalid verification code';
+    return res.status(status).json({ ok: false, error: message, code: apiCode });
+  }
+  onProfileActivity(req.authUser!.id, 'VERIFY', 'phone_verified');
+  const me = await pool.query(`SELECT ${PROFILE_SELECT} FROM stays.users WHERE id = $1`, [
+    req.authUser!.id,
+  ]);
+  return res.json({ ok: true, message: 'Phone verified', user: me.rows[0] });
+});
+
 /**
  * @deprecated No-op for role flip. is_host is set only on listing publish
  * (completeWorkflow / POST /listings/:id/publish).

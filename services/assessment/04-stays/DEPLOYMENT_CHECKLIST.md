@@ -16,6 +16,7 @@ Use this before a public / soft launch. Paths relative to `services/assessment/0
 | `STAYS_CORS_ORIGINS` | legacy alias of above | same as `STAYS_ALLOWED_ORIGINS` if still used |
 | `STAYS_PUBLIC_APP_URL` | `http://localhost:3024/stays` | public HTTPS app URL |
 | `STAYS_DATABASE_URL` | sandbox Postgres | production Postgres URL |
+| `REQUIRE_EMAIL_VERIFIED_FOR_BOOKING` | `false` for local demo | **`true` or unset** — boot **fatals** if `false` |
 | `ZARINPAL_MERCHANT_ID` / Stripe keys | optional in demo | required for real payments |
 
 **CORS:** set `STAYS_ALLOWED_ORIGINS` to the real production UI origin(s) before deploy. Unknown `Origin` headers are rejected (no `Access-Control-Allow-Origin`). Localhost defaults are **not** added when `NODE_ENV=production`.
@@ -31,7 +32,7 @@ These only run when `PAYMENT_MODE=demo` **and** `NODE_ENV !== production`:
 - Demo user/listing seed on boot (`seedDemoData`)
 - `npm run db:reset` / local admin seed scripts
 
-If `NODE_ENV=production` and `PAYMENT_MODE` is still `demo`, the process **starts with a loud WARNING** (demo behavior stays disabled). A hard boot-fail is prepared in code (commented) for later.
+If `NODE_ENV=production` and `PAYMENT_MODE` is still `demo`, the process **refuses to start** (throw from `warnIfPaymentModeDemoInProduction`). Unset `PAYMENT_MODE` or set a real provider.
 
 ## Quick verify after deploy
 
@@ -50,5 +51,6 @@ Expect `404` for `/auth/verify`, `/demo/*`, and `/dev/*`.
 
 ## Related docs
 
-- [`.env.example`](./.env.example)
+- [`.env.example`](./.env.example) — local / sandbox
+- [`.env.production.example`](./.env.production.example) — production template
 - [`docs/13-stays-assessment.md`](../../../docs/13-stays-assessment.md)
