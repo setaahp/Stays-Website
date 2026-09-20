@@ -5,7 +5,7 @@
   "description": "سرویس کارورزی و کارآموزی — مجوز زمان‌بندی و گردش‌کار تایید",
   "type": "module",
   "scripts": {
-    "predev": "bash -c 'pids=$(lsof -nP -iTCP:${INTERNSHIP_SERVICE_PORT:-4012} -sTCP:LISTEN -t 2>/dev/null || true); [ -n \"$pids\" ] && kill -9 $pids 2>/dev/null || true'",
+    "predev": "node -e \"process.exit(0)\"",
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
